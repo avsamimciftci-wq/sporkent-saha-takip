@@ -637,7 +637,7 @@ async function muavinKlasoruSil() {
 const muavinOzet = (m: any) => ({ ortak_no: m.ortak_no, ad: m.ad, hesap_tarihi: m.bilgi?.hesap_tarihi ?? "", toplam: m.toplam ?? {} });
 // PDF bir kez üretilir, yükleme değişene kadar aynısı verilir; adres 10 dakika geçerlidir
 // PDF düzeni değişince sürüm artar: eski düzendeki PDF silinip yenisi üretilir
-const MUAVIN_PDF_SURUM = "v2";
+const MUAVIN_PDF_SURUM = "v3";
 async function muavinPdfAdresi(m: any) {
   if (m.pdf_yol && m.pdf_yol.includes(`/${MUAVIN_PDF_SURUM}-`)) {
     const { data } = await db.storage.from(BUCKET).createSignedUrl(m.pdf_yol, 600);

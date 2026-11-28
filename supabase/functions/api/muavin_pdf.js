@@ -1,5 +1,5 @@
 // Ortak muavini (Muhasebe İletişim Programı'nın faiz dökümü) → dikey A4 PDF, yaşlı ortakların da rahat okuyacağı büyük yazıyla.
-// Sıra: özet (güncel bakiye en üstte, büyük) → hesap hareketleri → kalem faizleri. Bağımlılıklar dışarıdan verilir (sunucu: npm:pdf-lib).
+// Sıra: özet (güncel bakiye en üstte, büyük) → hesap hareketleri. Bağımlılıklar dışarıdan verilir (sunucu: npm:pdf-lib).
 // d = { PDFDocument, rgb, fontkit, fontNormal, fontKalin, logo? }
 // m = { ortak_no, hesap, ad, bilgi: {hesap_tarihi, faiz_orani, mahsup}, satirlar: [...], toplam: {...}, kalemler: [...] }
 
@@ -176,21 +176,6 @@ export async function muavinPdf(d, m, uretim) {
   k1[1].w = GEN - k1.reduce((a, k) => a + k.w, 0);
   tablo("Hesap Hareketleri", "Tutarlar TL'dir. Bakiye sütununda B: borçlu, A: alacaklı (fazla ödeme) demektir. Açıklamaların altındaki gri yazılar muhasebe notudur.", k1,
     [...(m.satirlar || []), { kalin: true, tarih: "", aciklama: "TOPLAM", borc: t.borc, faiz: t.faiz, odeme: t.odeme, bakiye: t.bakiye }]);
-
-  // ---- Kalem faizleri ----
-  if ((m.kalemler || []).length) {
-    const k2 = [
-      { ad: "Tarih", w: 72, tek: true, deger: (s) => s.tarih },
-      { ad: "Borç kalemi", w: 0, deger: (s) => `${s.kalem}${/^hay/i.test(s.faizli || "") ? " (faizsiz)" : ""}` },
-      { ad: "Tutar", tek: true, w: 66, sag: true, deger: (s) => para(s.tutar) },
-      { ad: "Faiz başl.", tek: true, w: 70, deger: (s) => s.faiz_baslangic },
-      { ad: "Gün", tek: true, w: 34, sag: true, deger: (s) => bosMu(s.faizli_gun) ? "" : String(s.faizli_gun) },
-      { ad: "İşl. faiz", tek: true, w: 58, sag: true, deger: (s) => para(s.isletilen_faiz) },
-      { ad: "Kalan", tek: true, w: 62, sag: true, deger: (s) => para(s.odenmemis_anapara) },
-    ];
-    k2[1].w = GEN - k2.reduce((a, k) => a + k.w, 0);
-    tablo("Borç Kalemleri ve Faizleri", "Her borç kalemi için faizin başladığı tarih, faiz işletilen gün sayısı, işletilen faiz ve kalemden henüz ödenmemiş anapara (Kalan).", k2, m.kalemler, 10.5);
-  }
 
   // Alt bilgi: sayfa numarası ve gizlilik notu
   sayfalar.forEach((p, i) => {
