@@ -212,6 +212,7 @@
 
   let bekleyenSayisi = 0;
   let okunmamis = { duyuru: 0, restoran: 0 }; // ana sayfadaki Duyurular / Restoran rakamı
+  let smsBekleyen = 0; // muhasebe ve yönetici: SMS kodu bekleyen ortak sayısı
   let hesapOzetiVar = !!sakla.al("sk_hesap_ozeti"); // yönetici, YK, TG, Denetim Kurulu: adı ortak listesinde varsa
   let varsSure = null; // yeni işlerin yapılma süresi (yönetici ve yönetim kurulu görür)
   async function yenile() {
@@ -239,6 +240,7 @@
       }
       sunucuYenilik = r.yenilikler || [];
       if (r.okunmamis) { okunmamis = r.okunmamis; if (!$("#ekran-ana").hidden) duyuruRozeti(); }
+      if (typeof r.sms_bekleyen === "number" && r.sms_bekleyen !== smsBekleyen) { smsBekleyen = r.sms_bekleyen; if (!$("#ekran-ana").hidden) anaAc(); }
       if (typeof r.hesap_ozeti === "boolean" && r.hesap_ozeti !== hesapOzetiVar) { hesapOzetiVar = r.hesap_ozeti; sakla.koy("sk_hesap_ozeti", hesapOzetiVar); if (!$("#ekran-ana").hidden) anaAc(); }
       listeCiz();
       yenilikKontrol();
@@ -1001,6 +1003,8 @@
       : "Kaydınız yöneticiye (Yönetim Kurulu Başkanı) iletildi. Onaylandığında bu ekran kendiliğinden açılır.";
     if (!yakin) $("#bekle-temsilci").innerHTML = "";
     $("#bekle-metin").hidden = false;
+    $("#bekle-baslik").textContent = "Onay bekleniyor"; $("#bekle-sms").hidden = true;
+    if (oturum.sms) smsBekleCiz(oturum.sms);
     bildirimKutusu();
     clearInterval(bekleZamani);
     bekleZamani = setInterval(durumKontrol, 10000);
@@ -1023,7 +1027,8 @@
     if (!oturum?.anahtar) return clearInterval(bekleZamani);
     try {
       const r = await api("durum");
-      if (r.durum === "bekliyor" && /No'lu (Ortak$|Ortağın Yakını)/.test(r.unvan || "")) bekleTemsilciCiz(r.temsilci);
+      if (r.durum === "bekliyor" && r.sms) { if (r.sms !== oturum.sms || $("#bekle-sms").hidden) smsBekleCiz(r.sms); }
+      else if (r.durum === "bekliyor" && /No'lu (Ortak$|Ortağın Yakını)/.test(r.unvan || "")) bekleTemsilciCiz(r.temsilci);
       if (r.durum === "onayli") {
         clearInterval(bekleZamani);
         Object.assign(oturum, { durum: "onayli", rol: r.rol });
@@ -1072,12 +1077,16 @@
   // Linkten gelen seçim (…?giris=ortak / ?giris=tg, eski TG linki …?tg=1).
   // iPhone ana ekran uygulaması Safari'nin hafızasını görmez; orada seçim ekranı çıkar.
   if (/[?&](tg|giris=tg)/.test(location.search)) sakla.koy("sk_tg", 1);
-  if (/[?&]giris=ortak/.test(location.search)) sakla.koy("sk_tg", 0);
+  if (/[?&]giris=ortaklar\b/.test(location.search)) { sakla.sil("sk_tg"); sakla.koy("sk_ortak_linki", 1); }
+  else if (/[?&]giris=ortak\b/.test(location.search)) sakla.koy("sk_tg", 0);
+  else if (/[?&](tg|giris=tg)/.test(location.search)) sakla.sil("sk_ortak_linki");
   // kodla: true = şahsi kodla giriş, false = ortak kaydı, null = önce seçim ekranı
   function girisEkrani(kodla = ({ 1: true, 0: false })[sakla.al("sk_tg")] ?? null) {
     const kurulmali = kurulumGerekli();
     $("#kurulum").hidden = !kurulmali;
     $("#giris-secim").hidden = kurulmali || kodla !== null;
+    // Ortak linkiyle gelende TG / YK / görevli girişi gösterilmez (onların kendi linki ve kişisel kodu var)
+    $("#sec-tg").hidden = !!sakla.al("sk_ortak_linki");
     $("#kayit-form").hidden = kurulmali || kodla !== false;
     $("#giris-form").hidden = kurulmali || kodla !== true;
     kayitModu(!!sakla.al("sk_yakin"));
@@ -1107,7 +1116,7 @@
     $("#kayit-baslik").textContent = yakin ? "Ortak yakını kaydı" : "Ortak kaydı";
     $("#kayit-aciklama").innerHTML = yakin
       ? "Yakını olduğunuz ortağın adını ve ortaklık numarasını, sonra kendi cep telefonunuzu yazın. Telefonunuz ortağın kooperatifteki kaydında varsa uygulama <b>hemen açılır</b>; yoksa parsel temsilcisi onaylayınca açılır."
-      : "Bilgilerinizi yazın. Cep telefonunuz kooperatifte kayıtlı numaranızsa uygulama <b>hemen açılır</b>. Şifre ya da kod gerekmez.";
+      : "Bilgilerinizi yazın. Bilgileriniz kooperatif kayıtlarıyla eşleşirse muhasebe, <b>kooperatifte kayıtlı telefonunuza SMS ile 6 haneli giriş kodu</b> gönderir. Kodu girince uygulama açılır. Muhasebe kodları mesai saatleri içinde gönderir.";
     $("#ad-etiket").textContent = yakin ? "Ortağın adı ve soyadı" : "Adınız ve soyadınız";
     $("#no-etiket").textContent = yakin ? "Ortağın ortaklık numarası" : "Ortaklık numaranız";
     $("#tel-etiket").textContent = yakin ? "Kendi cep telefonunuz" : "Cep telefonunuz";
@@ -1236,7 +1245,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     try {
       const r = await api("ortak_kayit", { ad_soyad: String(f.get("ad_soyad")), ortak_no: String(f.get("ortak_no")), telefon: String(f.get("telefon")),
         yakin: !!sakla.al("sk_yakin") });
-      oturum = { ad: r.ad, rol: r.rol, unvan: r.unvan, durum: r.durum, anahtar: r.anahtar, vapid: r.vapid };
+      oturum = { ad: r.ad, rol: r.rol, unvan: r.unvan, durum: r.durum, anahtar: r.anahtar, vapid: r.vapid, sms: r.sms ? "istendi" : undefined };
       sakla.koy("sk_oturum", oturum);
       await basla();
       if (r.durum === "onayli") mesaj("Hoş geldiniz.");
@@ -1268,6 +1277,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         // Duyuru ve restoran bildirimi çubukta kalır: paylaşan kişi de bildirimin geldiğini görür
         if (!document.hidden && !["duyuru", "restoran"].includes(e.data.sayfa)) bildirimleriTemizle();
         if (e.data.sayfa === "uyeler") yonetimAc();
+        else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
@@ -1324,6 +1334,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
     if (location.hash === "#belgeler") return belgelerAc();
+    if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
@@ -1430,6 +1441,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         const k = ayniNoluar.filter((x) => !yakinMi(x));
         ek = k.length ? `<br><small class="ayni-no">ℹ️ Bu ortak başka telefonla da kayıtlı: ${k.map((x) => `<b>${kac(x.ad)}</b>${x.telefon ? " · " + kac(x.telefon) : ""}`).join(", ")}. Onaylamak onu silmez.</small>` : "";
       }
+      if (u.dogrulama === "sms") ek += `<br><small class="ayni-no">📩 Bilgileri eşleşti; <b>SMS kodu bekliyor</b>. Kodu girince kendiliğinden katılır; onaylamanız gerekmez.</small>`;
       return eslesmeKutusu(u) + ek;
     };
     // Resmi ortak listesiyle karşılaştırma: mavi örtüşüyor, kırmızı örtüşmüyor
@@ -1463,9 +1475,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <section class="davet-bolum">
         <h2>📨 Bütün ortakları davet edin</h2>
         <div class="tg-link-kutu">
-          <b>🏠 Bütün ortaklar için tek davet mesajı</b>
+          <b>🏠 Ortaklar ve ortak yakınları için tek link</b>
           <div class="tg-link">${kac(UYGULAMA_ADRESI.replace(/^https:\/\//, ""))}</div>
-          <small>Bu mesajı sitenin WhatsApp gruplarına bir kez gönderin. Kod yok: ortak adını, ortak numarasını ve cep telefonunu yazar. Telefonu kooperatif kayıtlarıyla eşleşen ortak <b>hemen girer</b>. Eşleşmeyeni parselinin temsilcisi onaylar; temsilcisi olmayan parsellerin başvurusu “Onay Bekleyenler”e düşer. Mesajda tanıtım ve kurulum videolarının linkleri de vardır.</small>
+          <small>Bu mesajı sitenin WhatsApp gruplarına bir kez gönderin. Linki açan kişi “Kooperatif Ortağıyım” ya da “Ortağın Yakınıyım”ı seçer; TG / YK / görevli girişi bu linkte görünmez. Ortak adını, ortak numarasını ve cep telefonunu yazar. Bilgileri kooperatif kayıtlarıyla eşleşen ortağa muhasebe (ya da siz) <b>SMS ile giriş kodu</b> gönderir; kodu girince katılır (Yönetim Kurulu → 📩 SMS Giriş Kodları). Eşleşmeyeni parselinin temsilcisi onaylar; temsilcisi olmayan parsellerin başvurusu “Onay Bekleyenler”e düşer. Mesajda tanıtım ve kurulum videolarının linkleri de vardır.</small>
           <details class="davet-onizle"><summary>Gidecek mesajı göster</summary><pre>${kac(genelDavetMetni)}</pre></details>
           <div class="davet-tel">
             <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(genelDavetMetni)}" target="_blank" rel="noopener">WhatsApp</a>
@@ -1473,12 +1485,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
             <button type="button" class="davet-dugme kopya genel-davet-kopyala">📋 Kopyala</button></div>
         </div>
         ${videoKutusu(false)}
-        <h2>Tek bir ortağa davet (isteğe bağlı)</h2>
-        <div>
-        <p>Ortaklık numarasını (örn. 12), telefon numarasını ya da ortağın adını / soyadını yazın. İsimde kelimenin tamamını yazın (örn. “Yılmaz”). Davet kodu ve mesajı o ortağa göre hazırlanır; WhatsApp ya da SMS açılınca kişiyi rehberinizden seçin.</p>
-        <input id="davet-ara" class="davet-ara" type="search" placeholder="Ortak no, telefon ya da isim" autocomplete="off">
-        <div id="davet-sonuc"></div>
-        </div>
+        <p class="ipucu">🔑 YK, TG ve DK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi bu linki kullanmaz: onlar kendi linkleri ve size ait <b>kişisel kod / giriş kodu</b> ile, SMS kodu beklemeden doğrudan girer (Kişisel Kodlar ve Giriş kodları).</p>
       </section>
       </details>
       <details class="ayar-kutu" data-ayar-pc><summary>💻 Bilgisayar kurulum linkleri</summary>
@@ -1685,7 +1692,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
 
   // ---------- Ortağa davet (yönetici) ----------
-  const UYGULAMA_ADRESI = "https://tinyurl.com/sporkent-ortak";
+  // Ortaklar ve ortak yakınları için tek link: seçim ekranında yalnızca "Kooperatif Ortağıyım" ve "Ortağın Yakınıyım" çıkar
+  const UYGULAMA_ADRESI = "https://avsamimciftci-wq.github.io/sporkent-saha-takip/?giris=ortaklar";
   // Bütün ortaklara tek mesaj: kod yok, kooperatifte kayıtlı telefonla hemen girilir
   // Kurulum ve tanıtım videoları: link açılınca telefona uygun video oynar (iPhone / Android)
   const SITE_ADRESI = "https://avsamimciftci-wq.github.io/sporkent-saha-takip/";
@@ -1705,11 +1713,11 @@ Katılmak için:
 2. Açılan sayfada "📲 Ana Ekrana Ekle" düğmesine basın. (iPhone'da bu düğme yerine adımlar çıkar; ekrandaki adımları izleyin.)
 3. Telefonunuzun ana ekranındaki Sporkent Asistan simgesinden programı açın.
 4. "Bildirimleri Aç" düğmesine dokunun, çıkan soruya "İzin Ver" deyin. Bildirimler açılmadan program kullanılamaz; duyurular ve yapılan işler size bildirimle gelir.
-5. "Kooperatif Ortağıyım"ı seçin. Adınızı soyadınızı, ortaklık numaranızı ve kooperatifte kayıtlı cep telefonunuzu yazıp "Kayıt ol"a basın.
+5. Ortaksanız "Kooperatif Ortağıyım"ı, ortağın eşi, çocuğu, damadı, gelini ya da misafiriyseniz "Ortağın Yakınıyım"ı seçin. Bilgileri yazıp "Kayıt ol"a basın.
 
-Telefonunuz kooperatifteki kaydınızla eşleşirse program hemen açılır; şifre ya da kod gerekmez. Eşleşmezse kaydınızı parselinizin temsilcisi (temsilci yoksa Yönetim Kurulu) onaylar; onaylanınca program kendiliğinden açılır.
+Bilgileriniz kooperatifteki kaydınızla eşleşirse muhasebe, kooperatifte kayıtlı telefonunuza SMS ile 6 haneli bir giriş kodu gönderir; kodu programa yazınca program açılır. Muhasebe kodları mesai saatleri içinde gönderir. Kooperatif bu kodu sizden asla istemez, kimseyle paylaşmayın. Eşleşmezse kaydınızı parselinizin temsilcisi (temsilci yoksa Yönetim Kurulu) onaylar; onaylanınca program kendiliğinden açılır.
 
-Ortağımızın eşi, çocukları, damadı, gelini ve misafirleri de "Ortağın Yakınıyım"ı seçip ortağın numarasıyla katılabilir; bu kayıtları parsel temsilcisi onaylar. Ortağın kendisi "Ortağın Yakınıyım"ı değil, "Kooperatif Ortağıyım"ı seçmelidir.
+Ortak yakınları ortağın adı ve numarasıyla, kendi cep telefonlarını yazarak başvurur; bu kayıtları parsel temsilcisi onaylar. Ortağın kendisi "Ortağın Yakınıyım"ı değil, "Kooperatif Ortağıyım"ı seçmelidir.
 
 Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Yalnızca video linkini göndermek için: WhatsApp / SMS / Kopyala
@@ -1751,7 +1759,7 @@ ${UYGULAMA_ADRESI}
 Davet kodunuz: ${r.kod.slice(0, 3)} ${r.kod.slice(3)}
 (Bu kod yalnızca size özeldir, ${r.gun} gün geçerlidir. Kimseyle paylaşmayın.)
 
-Bilgileriniz onaylandığında uygulama kendiliğinden açılır. Şifre gerekmez.
+Kayıt olduktan sonra muhasebe, kooperatifte kayıtlı telefonunuza SMS ile 6 haneli bir giriş kodu gönderir; kodu uygulamaya yazınca uygulama açılır. Muhasebe kodları mesai saatleri içinde gönderir. Kooperatif bu kodu sizden asla istemez, kimseyle paylaşmayın.
 
 Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
@@ -3206,6 +3214,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#muhasebe-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol) || muhasebeci;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !muhasebeci;
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
+    $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
+    $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri");
   }
@@ -3225,7 +3235,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3295,8 +3305,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     gorunen.forEach((k, i) => k.classList.toggle("tam", i === gorunen.length - 1 && gorunen.length % 2 === 1));
     for (const [kutu, rozet] of [["saha", "#saha-rozet"], ["yonetim", "#yk-rozet"]]) {
       const r = $(rozet), k = $(`#ana-kutular [data-ac=${kutu}] small`);
-      k.textContent = r && !r.hidden && r.textContent ? r.textContent : "";
+      if (k) k.textContent = r && !r.hidden && r.textContent ? r.textContent : "";
     }
+    // Muhasebe ve yönetici: SMS kodu bekleyen ortak varsa Yönetim Kurulu tuşunda yazar
+    if (smsBekleyen && ["muhasebe", "baskan"].includes(oturum?.rol)) { const k = $("#ana-kutular [data-ac=yonetim] small"); if (k) k.textContent = `📩 ${smsBekleyen} SMS kodu bekliyor`; }
     // Onayımı bekleyen kayıt (parsel temsilcisi / yönetim) varsa Saha Takip düğmesinde yazsın
     // Temsilcinin onayına düşen kayıtlar "Saha Takip Onayları" tuşunda yazar; Saha Takip tuşunda tekrar yazmaz
     const onayimda = kayitlar.filter((k) => benOnaylarim(k) && !(parsel?.temsilcilik && k.temsilci_id)).length;
@@ -3356,6 +3368,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
     try {
       const r = await api("muavin_benim");
+      if (!r.hak && r.dogrulama) { k.innerHTML = smsKodFormu(r.dogrulama, "hesap"); return; }
       if (!r.hak) {
         k.innerHTML = `<div class="kart muavin-kart"><p class="muavin-uyari">⚠️ ${kac(r.neden)}</p>
           <a class="iletisim-satir" href="tel:+905413253021"><span class="iletisim-ikon ara">📞</span><span><small>Muhasebe</small><b>0541 325 30 21</b><em>Aramak için dokunun</em></span></a></div>`;
@@ -3859,6 +3872,121 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       await belgelerAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Ekle"; }
   });
+  // ---------- SMS ile doğrulama: ortak kaydı ve Hesap Özeti ----------
+  // Ortağın ekranı: kodu bekler / girer. amac: "kayit" (bekleme ekranı) ya da "hesap" (Hesap Özeti)
+  function smsKodFormu(durum, amac) {
+    const neden = amac === "kayit"
+      ? "Bilgileriniz kooperatif kayıtlarıyla eşleşti. Güvenliğiniz için muhasebe, <b>kooperatifte kayıtlı telefonunuza</b> SMS ile 6 haneli bir giriş kodu gönderecek."
+      : "Kişisel bilgilerinizi korumak için hesap özetiniz, telefonunuz bir kez doğrulandıktan sonra açılır. Muhasebe, <b>kooperatifte kayıtlı telefonunuza</b> SMS ile 6 haneli bir kod gönderir.";
+    if (durum === "yok") return `<div class="kart sms-kutu"><h2>🔒 Telefon doğrulaması</h2><p>${neden}</p>
+      <button type="button" class="ana-dugme" data-hesap-iste>📩 Doğrulama kodu iste</button>
+      <p class="sms-mesai">🕘 Muhasebe kodları <b>mesai saatleri içinde</b> gönderir; mesai dışındaki isteğin kodu bir sonraki mesai gününde gelir.</p>
+      <p class="ipucu">Kodu yalnızca bir kez girersiniz; sonra hesap özetiniz bu telefonda hep açılır.</p></div>`;
+    const bitti = durum === "suresi_doldu" || durum === "kilitli";
+    return `<div class="kart sms-kutu"><h2>📩 SMS giriş kodu</h2>
+      <p>${neden}</p>
+      <p class="sms-durum ${durum}">${durum === "gonderildi" ? "✅ Kodunuz SMS ile gönderildi. Telefonunuza gelen kodu yazın."
+        : durum === "suresi_doldu" ? "⌛ Kodun süresi doldu (48 saat). Yeni kod isteyin."
+        : durum === "kilitli" ? "⛔ Çok fazla yanlış deneme yapıldı. Yeni kod isteyin."
+        : "⏳ Talebiniz muhasebeye iletildi. SMS gelince kodu buraya yazın."}</p>
+      ${bitti ? "" : `<form data-sms-form data-amac="${amac}">
+        <input name="kod" class="sms-kod" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="_ _ _ _ _ _" required aria-label="SMS kodu">
+        <button type="submit" class="ana-dugme">✔ Kodu gir</button>
+      </form>`}
+      <button type="button" class="${bitti ? "ana-dugme" : "metin-dugme"}" data-sms-tekrar>${bitti ? "📩 Yeni kod iste" : "Kod gelmedi mi? Yeniden iste"}</button>
+      <p class="sms-mesai">🕘 Muhasebe kodları <b>mesai saatleri içinde</b> gönderir. Mesai dışında ya da tatil gününde yaptığınız başvurunun kodu <b>bir sonraki mesai gününde</b> gelir.</p>
+      <p class="ipucu">🔒 Kooperatif bu kodu sizden telefonla ya da mesajla <b>asla istemez</b>. Kodu kimseyle paylaşmayın.</p></div>`;
+  }
+  document.addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-sms-form]"); if (!f) return;
+    e.preventDefault();
+    const d = f.querySelector("button[type=submit]"); d.disabled = true;
+    try {
+      const r = await api("sms_kod_dogrula", { kod: f.kod.value });
+      if (f.dataset.amac === "kayit") {
+        clearInterval(bekleZamani);
+        Object.assign(oturum, { durum: "onayli", sms: undefined }); sakla.koy("sk_oturum", oturum);
+        await basla(); mesaj("Telefonunuz doğrulandı. Hoş geldiniz.");
+      } else { mesaj("Telefonunuz doğrulandı."); await muavinAc(); }
+    } catch (err) { mesaj(err.message); d.disabled = false; f.kod.select(); }
+  });
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-sms-tekrar], [data-hesap-iste]"); if (!t) return;
+    t.disabled = true;
+    try {
+      if (t.matches("[data-hesap-iste]")) { await api("hesap_dogrulama_iste"); mesaj("Talebiniz muhasebeye iletildi. SMS gelince kodu girin."); return muavinAc(); }
+      const r = await api("sms_kod_tekrar");
+      mesaj("Muhasebeye yeniden haber verildi.");
+      if (!$("#ekran-muavin").hidden) return muavinAc();
+      smsBekleCiz(r.durum);
+    } catch (err) { mesaj(err.message); t.disabled = false; }
+  });
+  // Bekleme ekranında SMS kodu bölümü
+  function smsBekleCiz(durum) {
+    oturum.sms = durum; sakla.koy("sk_oturum", oturum);
+    const k = $("#bekle-sms"); if (!k) return;
+    k.innerHTML = smsKodFormu(durum, "kayit"); k.hidden = false;
+    $("#bekle-metin").hidden = true; $("#bekle-not").hidden = true; $("#bekle-temsilci").innerHTML = "";
+    $("#bekle-baslik").textContent = "Telefon doğrulaması";
+  }
+
+  // Muhasebe ve yönetici: kod bekleyen ortaklar; tek tuşla kod üretilir, telefonun mesaj uygulaması hazır metinle açılır
+  let smsVeri = null;
+  async function smsKodlariAc() {
+    if (!["muhasebe", "baskan"].includes(oturum?.rol)) return anaAc();
+    if (location.hash !== "#smskod") history.replaceState(history.state, "", "#smskod");
+    goster("smskod");
+    if (!smsVeri) $("#smskod").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { smsVeri = await api("sms_bekleyenler"); smsKodlariCiz(); }
+    catch (e) { $("#smskod").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  const smsTel = (t) => { const d = String(t || "").replace(/\D/g, ""); return String(t || "").startsWith("+") ? "+" + d : d.startsWith("0") ? "+90" + d.slice(1) : "+90" + d; };
+  function smsKodlariCiz() {
+    const v = smsVeri;
+    $("#smskod").innerHTML = `
+      <button class="geri geri-tam" type="button" data-geri-yk>← Geri</button>
+      <h2 class="sms-baslik">📩 SMS Giriş Kodları</h2>
+      <p class="ipucu">Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod 48 saat geçerlidir. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
+      ${v.bekleyenler.length ? v.bekleyenler.map((t) => `<div class="kart sms-talep ${t.gonderildi ? "gonderildi" : ""}" data-sms-talep="${t.id}">
+          <div class="sms-talep-ust"><b>${kac(t.ortak_no)} No'lu Ortak</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
+          <div>${kac(t.ad)} · 📞 ${kac(t.telefon)}</div>
+          ${t.eslesti === false ? `<p class="sms-uyari">⚠️ Davet koduyla geldi ama bu telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
+          <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}${t.suresi_doldu ? " · ⌛ süresi doldu" : ""}${t.kilitli ? " · ⛔ çok yanlış deneme" : ""}</small>
+          <div class="sms-hazir" data-sms-hazir></div>
+          <div class="dugmeler">
+            <button type="button" class="kucuk-dugme tehlike" data-sms-reddet="${t.id}">Reddet</button>
+            <button type="button" class="ana-dugme" data-sms-uret="${t.id}">📩 ${t.gonderildi ? "Yeni kod gönder" : "Kodu gönder"}</button>
+          </div>
+        </div>`).join("") : `<p class="bos">Kod bekleyen ortak yok. 👍</p>`}
+      ${v.dogrulananlar.length ? `<details class="sms-gecmis"><summary>Son doğrulananlar (${v.dogrulananlar.length})</summary>
+        ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${kac(x.ortak_no)} No'lu Ortak · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}`;
+  }
+  $("#smskod").addEventListener("click", async (e) => {
+    const u = e.target.closest("[data-sms-uret]");
+    if (u) {
+      u.disabled = true;
+      try {
+        const r = await api("sms_kod_uret", { id: Number(u.dataset.smsUret) });
+        // Telefonu kayıtla eşleşmeyen (davet koduyla gelen) talepte numara hazır getirilmez: kayıttaki numara seçilir
+        const eslesti = smsVeri.bekleyenler.find((x) => x.id === Number(u.dataset.smsUret))?.eslesti !== false;
+        const tel = eslesti ? smsTel(r.telefon) : "", govde = encodeURIComponent(r.metin);
+        const href = `sms:${tel}${iosCihaz ? "&" : "?"}body=${govde}`;
+        u.closest("[data-sms-talep]").querySelector("[data-sms-hazir]").innerHTML = `
+          <div class="sms-kod-goster">Kod: <b>${kac(r.kod.slice(0, 3))} ${kac(r.kod.slice(3))}</b>${eslesti ? ` · ${kac(r.telefon)}` : ""}</div>
+          <a class="ana-dugme sms-gonder" href="${kac(href)}">📲 Mesaj uygulamasını aç ve gönder</a>
+          <small class="ipucu">${eslesti ? `Mesaj uygulaması açılmazsa kodu ${kac(r.telefon)} numarasına kendiniz yazıp gönderin.` : "⚠️ Alıcı olarak ortağın <b>kooperatifte kayıtlı numarasını</b> siz seçin."}</small>`;
+        location.href = href; // çoğu telefonda mesaj uygulaması hemen açılır
+        u.textContent = "📩 Yeni kod gönder"; u.disabled = false;
+      } catch (err) { mesaj(err.message); u.disabled = false; }
+      return;
+    }
+    const r = e.target.closest("[data-sms-reddet]");
+    if (r) {
+      if (!confirm("Bu talep reddedilsin mi? Katılım talebiyse o telefonun kaydı silinir; gerçek ortak yeniden başvurabilir.")) return;
+      try { await api("sms_reddet", { id: Number(r.dataset.smsReddet) }); mesaj("Talep reddedildi."); await smsKodlariAc(); }
+      catch (err) { mesaj(err.message); }
+    }
+  });
   // ---------- Tam ekran resim: iki parmakla büyütülür; telefonun geri tuşu da kapatır ----------
   let resimHarita = null;
   async function resimGoster(url) {
@@ -4155,6 +4283,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   for (const [id, alt] of [["#m-sporkent-ac", "sporkent"], ["#m-restoran-ac", "restoran"], ["#m-masraf-ac", "masraf"]])
     $(id).addEventListener("click", () => { muhasebeAlt = alt; history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
+  $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
   $("#program-ac").addEventListener("click", () => {
@@ -4276,6 +4405,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
     if (location.hash === "#belgeler") return belgelerAc();
+    if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();

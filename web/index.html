@@ -155,10 +155,11 @@
   <main id="ekran-bekle" class="ekran" hidden>
     <div class="kart" style="text-align:center">
       <div style="font-size:44px">⏳</div>
-      <h1>Onay bekleniyor</h1>
+      <h1 id="bekle-baslik">Onay bekleniyor</h1>
       <p><b id="bekle-ad"></b> · <span id="bekle-rol"></span></p>
       <p id="bekle-not" class="bekle-not" hidden>⚠️ Girilen bilgiler kooperatifteki bilgilerle eşleşmiyor.<br><b>Lütfen parsel temsilciniz ile görüşün.</b></p>
       <div id="bekle-temsilci" style="text-align:left"></div>
+      <div id="bekle-sms" style="text-align:left" hidden></div>
       <p id="bekle-metin" class="ipucu" style="font-size:15px">Kaydınız yöneticiye (Yönetim Kurulu Başkanı) iletildi. Onaylandığında bu ekran kendiliğinden açılır.</p>
       <button id="bekle-bildirim" class="ikincil" style="width:100%">🔔 Onaylanınca bildirim gelsin</button>
     </div>
@@ -182,6 +183,7 @@
       <button id="m-sporkent-ac" class="yonetim-kutu kutu-m-sporkent" hidden><span>🏢</span>Sporkent 87</button>
       <button id="m-restoran-ac" class="yonetim-kutu kutu-m-restoran" hidden><span>🍽️</span>Restoran<small>Muhasebe</small></button>
       <button id="m-masraf-ac" class="yonetim-kutu kutu-m-masraf" hidden><span>📋</span>Aylık Masraflar Listesi</button>
+      <button id="smskod-ac" class="yonetim-kutu kutu-smskod" hidden><span>📩</span>SMS Giriş Kodları<small id="smskod-sayi"></small></button>
       <button id="muavinler-ac" class="yonetim-kutu kutu-muavinler" hidden><span>📒</span>Hesap Özetleri<small>Ortakların hesap dökümleri</small></button>
       <button id="program-ac" class="yonetim-kutu kutu-program"><span class="isci-ikon" aria-hidden="true">👷<b>⛏️</b></span>İş Programı</button>
       <button id="gorevler-ac" class="yonetim-kutu kutu-gorev"><span>🚶</span>Devriye</button>
@@ -209,6 +211,11 @@
   <!-- Aylık Faaliyet Raporu (yalnızca yönetici) -->
   <main id="ekran-faaliyet" class="ekran" hidden>
     <div id="faaliyet" class="kart"></div>
+  </main>
+
+  <!-- Muhasebe ve yönetici: SMS kodu bekleyen ortaklar -->
+  <main id="ekran-smskod" class="ekran" hidden>
+    <div id="smskod"></div>
   </main>
 
   <!-- Genel Kurul / Bütçe: PDF belgeler -->
