@@ -70,7 +70,7 @@
     if (o?.rol === "uye") return "Ortağımız Sayın";
     return "Sayın";
   }
-  const ROL_ADI = { baskan: "Yönetim Kurulu Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "Ortak", restoran: "Restoran Yetkilisi" };
+  const ROL_ADI = { baskan: "Yönetim Kurulu Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "Ortak", restoran: "Restoran Yetkilisi", animator: "Animatör" };
   // Yönetici ve yönetim kurulu, TG üyesi / muhasebe kayıtlarını onaylar; bu dört görevin kaydı onaysız düşer
   const kayitOnaylar = () => ["baskan", "yonetim"].includes(oturum?.rol);
   const onayBekliyor = (k) => k.onay_durumu === "bekliyor";
@@ -2844,6 +2844,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (p.tur === "gorsel") ic = p.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(p.url)}" aria-label="Tam ekran aç"><img src="${kac(p.url)}" alt=""></button>` : `<div class="foto-bos">Görsel açılamadı</div>`;
     else if (["pdf", "excel"].includes(p.tur)) ic = p.url ? `<a class="paylasim-pdf" href="${kac(p.url)}" target="_blank" rel="noopener">📎 Dosyayı aç</a>` : "";
     return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·") ? " masraf" : ""}">
+      ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
+        <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
         ${(p.silebilir ?? yonetir) ? `<button type="button" class="kucuk-dugme tehlike" data-paylasim-sil="${p.id}">🗑 Sil</button>` : ""}</div>
       ${ic}
@@ -2877,7 +2879,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <textarea name="metin" rows="${masraf ? 2 : 4}" maxlength="3000" placeholder="${masraf ? ayar.ornekAciklama : ayar.ornekMetin}"></textarea>
         </label>
         <div data-link-onizleme class="paylasim-onizleme" hidden></div>
-        <button class="ana-dugme" type="submit">📣 ${b === "duyuru" ? "Duyur ve herkese bildir" : b === "muhasebe" ? "Paylaş ve yönetime bildir" : "Paylaş ve herkese bildir"}</button>
+        <button class="ana-dugme" type="submit">📣 ${b === "duyuru" ? (v.onayli_paylasir ? "Onaya gönder" : "Duyur ve herkese bildir") : b === "muhasebe" ? "Paylaş ve yönetime bildir" : "Paylaş ve herkese bildir"}</button>
+        ${b === "duyuru" && v.onayli_paylasir ? `<small class="ipucu">Duyurunuz önce Yönetim Kurulu Başkanının onayına gider; onaylanınca herkese yayınlanır ve bildirim gider.</small>` : ""}
         ${b === "muhasebe" ? `<small class="ipucu">Muhasebe bölümünü yalnızca yönetici, yönetim kurulu üyeleri ve muhasebe görür; ortaklar görmez.</small>` : ""}
         ${b === "restoran" && oturum?.rol === "restoran" ? `<details class="restoran-tel-ayar"><summary>📞 Sipariş telefonunu değiştir</summary>
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
@@ -2913,6 +2916,17 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (!r.ok) throw new Error("Dosya yüklenemedi, tekrar deneyin.");
     return yol;
   }
+  $("#duyuru").addEventListener("click", async (e) => {
+    const o = e.target.closest("[data-duyuru-onay]"); if (!o) return;
+    const onay = o.dataset.onay === "1";
+    if (!onay && !confirm("Bu duyuru reddedilsin mi? Yayınlanmaz ve silinir; animatöre bildirilir.")) return;
+    o.disabled = true;
+    try {
+      await api("duyuru_onayla", { id: Number(o.dataset.duyuruOnay), onay });
+      mesaj(onay ? "Duyuru onaylandı ve herkese yayınlandı." : "Duyuru reddedildi.");
+      await paylasimAc("duyuru");
+    } catch (err) { mesaj(err.message); o.disabled = false; }
+  });
   for (const b of ["restoran", "duyuru", "muhasebe"]) {
     const kutu = $("#" + b);
     kutu.addEventListener("click", async (e) => {
@@ -2975,7 +2989,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         const yol = dosya ? await paylasimDosyaYukle(b, dosya) : null;
         d.textContent = "Gönderiliyor…";
         const r = await api(b + "_paylas", { tur, metin, yol, masraf, ...altParam(b) });
-        mesaj(b === "duyuru"
+        mesaj(b === "duyuru" && r?.onay_bekliyor ? "Duyurunuz Yönetim Kurulu Başkanının onayına gönderildi. Onaylanınca herkese yayınlanır."
+          : b === "duyuru"
           ? (typeof r?.basarili === "number" ? `Duyuru yayımlandı. ${r.basarili} telefona bildirim gönderildi (sizinki dahil).` : "Duyuru yayımlandı. Herkese bildirim gönderildi.")
           : (typeof r?.basarili === "number" ? `Paylaşıldı. ${r.basarili} telefona bildirim gönderildi${b === "muhasebe" ? "" : " (sizinki dahil)"}.` : b === "muhasebe" ? "Paylaşıldı. Yönetime bildirim gönderildi." : "Paylaşıldı. Herkese bildirim gönderildi."));
         await paylasimAc(b);
@@ -3306,14 +3321,22 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
-    $("#ana-kutular [data-ac=ykiletisim]").hidden = oturum?.rol !== "uye";
+    $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator"].includes(oturum?.rol);
     $("#ana-kutular [data-ac=belgeler]").hidden = !belgeGorur();
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
     // Restoran yetkilisi yalnızca Restoran bölümünü görür
     // (duyuruları o da görür)
-    if (oturum?.rol === "restoran") for (const k of document.querySelectorAll("#ana-kutular .ana-kutu")) k.hidden = !["restoran", "duyuru"].includes(k.dataset.ac);
+    // Restoran yetkilisi ve animatör: Duyurular, Restoran, Yönetim Kurulu kartları, Servis, Sokak Numaraları, İletişim
+    if (["restoran", "animator"].includes(oturum?.rol)) for (const k of document.querySelectorAll("#ana-kutular .ana-kutu"))
+      k.hidden = !["ykiletisim", "duyuru", "restoran", "servis", "sokaklar", "iletisim"].includes(k.dataset.ac);
+    // Restoran yetkilisi ve animatörde tuş adları: Kooperatif Duyuruları / Restoran Duyuruları
+    const restoranGibi = ["restoran", "animator"].includes(oturum?.rol);
+    for (const [ac, ozel, olagan] of [["duyuru", "Kooperatif Duyuruları", "Duyurular"], ["restoran", "Restoran Duyuruları", "Restoran"]]) {
+      const yazi = [...$(`#ana-kutular [data-ac=${ac}]`).childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+      if (yazi) yazi.textContent = restoranGibi ? ozel : olagan;
+    }
     duyuruRozeti();
     // Yönetim Kurulu'nu görenlerde o en üstte tam genişlik, Parsel Temsilcisi hemen arkasında yarım kutu.
     // Ortaklarda Parsel Temsilcisi en üstte tam genişlik kalır.

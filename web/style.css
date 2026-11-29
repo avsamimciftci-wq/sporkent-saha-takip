@@ -1722,3 +1722,6 @@ html:not(.ana-acik) .ust-ana span { font-size: 20px; }
 .faaliyet-satir b { font-size: 17px; }
 .faaliyet-paylas .davet-dugme { font-size: 14.5px; padding: 8px 6px; }
 .faaliyet-paylas { display: block !important; } .faaliyet-paylas .davet-dugme { display: block; width: 100%; text-align: center; }
+/* Animatörün onay bekleyen duyurusu */
+.onay-bekleyen-duyuru { background: #fff4e0; color: #7a4a00; border: 1.5px dashed #e0a040; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 14.5px; }
+.onay-bekleyen-duyuru .dugmeler { margin-top: 8px; }

@@ -36,7 +36,7 @@ class Hata extends Error {
 // baskan: YK başkanı ve yönetici (onay, üye çıkarma, kodlar, tümden silme)
 // baskan, mudur ve sef işi "yapıldı" olarak kapatır; onaylı her üye bütün kayıtları görür.
 // restoran: restoran yetkilisi; şahsi kodla girer, yalnızca Restoran bölümünü görür ve yönetir
-type Rol = "baskan" | "mudur" | "sef" | "yonetim" | "muhasebe" | "uye" | "restoran";
+type Rol = "baskan" | "mudur" | "sef" | "yonetim" | "muhasebe" | "uye" | "restoran" | "animator";
 const ROLLER: Rol[] = ["baskan", "mudur", "sef", "yonetim", "muhasebe", "uye"];
 const KAPATABILIR: Rol[] = ["baskan", "mudur", "sef"];
 // Yönetim işleri: yönetici ve yönetim kurulu girer; yalnızca bu dört görev görür, bildirim de yalnızca onlara gider
@@ -184,7 +184,11 @@ const ROL_ADI: Record<Rol, string> = {
   baskan: "YK Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "TG Üyesi", restoran: "Restoran Yetkilisi",
 };
 // Restoran yetkilisinin yapabileceği işlemler (başka hiçbir bölüme erişemez)
-const RESTORAN_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim"];
+const RESTORAN_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim",
+  "servis", "yk_iletisim_liste", "paylasim_goruldu"];
+// Animatör: Duyurular (paylaşımı Yönetim Kurulu Başkanının onayıyla yayına girer), Restoran, Yönetim Kurulu kartları, Servis
+const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "kullanim",
+  "servis", "yk_iletisim_liste", "paylasim_goruldu"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
   "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler"];
@@ -363,7 +367,7 @@ async function okunmamisSay(u: any) {
     gorulmeBaslangic = ilk?.ilk_at ?? new Date().toISOString();
   }
   const bas = [gorulmeBaslangic, u.created_at].filter(Boolean).sort().pop() as string;
-  const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, cihaz").in("bolum", ["duyuru", "restoran"])
+  const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, cihaz").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
     .gte("created_at", bas).order("created_at", { ascending: false }).limit(200);
   const ids = (pp ?? []).map((p: any) => p.id);
   const { data: gr } = ids.length ? await db.from("paylasim_gorulme").select("paylasim_id").eq("cihaz", u.cihaz).in("paylasim_id", ids) : { data: [] };
@@ -394,8 +398,8 @@ async function yenilikBul(u: any, rol: Rol) {
   const son = (tablo: string, alan: string, zaman = "created_at") =>
     db.from(tablo).select(alan).gte(zaman, once).order(zaman, { ascending: false }).limit(20) as any;
   const [pay, aidat, prog, uye, plaka, dev] = await Promise.all([
-    son("restoran_paylasim", "id, bolum, tur, metin, rol, cihaz, created_at"),
-    rol === "restoran" ? bos : son("aidat_resimleri", "id, baslik, ekleyen, created_at"),
+    db.from("restoran_paylasim").select("id, bolum, tur, metin, rol, cihaz, created_at").eq("onay_bekliyor", false).gte("created_at", once).order("created_at", { ascending: false }).limit(20),
+    rol === "restoran" || rol === "animator" ? bos : son("aidat_resimleri", "id, baslik, ekleyen, created_at"),
     PROGRAM_GIREN.includes(rol) ? son("is_programi", "id, tarih, saat, baslik, ekleyen, cihaz, created_at") : bos,
     rol === "baskan" ? son("uyeler", "cihaz, ad, rol, unvan, durum, created_at, onay_at") : bos,
     rol === "baskan" || rol === "muhasebe" ? son("plaka_talepleri", "id, cihaz, ad, plaka, created_at") : bos,
@@ -1114,6 +1118,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     throw new Hata("Kaydınız yönetici onayını bekliyor.", 403, { bekliyor: true });
   }
   if (rol === "restoran" && !RESTORAN_ISLEMLERI.includes(eylem)) throw new Hata("Restoran yetkilisi yalnızca Restoran bölümünü kullanabilir.", 403);
+  if (rol === "animator" && !ANIMATOR_ISLEMLERI.includes(eylem)) throw new Hata("Bu bölüm animatöre açık değil.", 403);
   // Restoranı yöneten: restoran yetkilisi ve yönetici
   const restoranYonetir = () => { if (rol !== "restoran" && rol !== "baskan") throw new Hata("Bu işlemi yalnızca restoran yetkilisi ve yönetici yapabilir.", 403); };
 
@@ -1134,7 +1139,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "liste": {
       // Restoran yetkilisi saha kayıtlarını görmez
-      if (rol === "restoran") return { kayitlar: [], rol, unvan: (u as any).unvan ?? null, yenilikler: await yenilikBul(u, rol), okunmamis: await okunmamisSay(u).catch(() => null) };
+      if (rol === "restoran" || rol === "animator") return { kayitlar: [], rol, unvan: (u as any).unvan ?? null, yenilikler: await yenilikBul(u, rol), okunmamis: await okunmamisSay(u).catch(() => null) };
       let q = db.from("kayitlar").select("*").order("created_at", { ascending: false }).limit(300);
       if (!YONETIM_ISI_GOREN.includes(rol)) q = q.eq("gizli", false);
       // Onay bekleyen kaydı yazan kişi ve onaylayacak olan görür: ortağın kaydını parsel temsilcisi,
@@ -1223,7 +1228,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "yukleme_adresi": {
       // Duyuru ve restoran paylaşımında PDF de yüklenir; diğer her şey JPEG fotoğraf
       // Duyuru dosyasını yalnızca yönetici yükler
-      if (g.tur === "duyuru") { if (!DUYURU_PAYLASAN.includes(rol)) throw new Hata("Duyuru dosyasını yalnızca yönetici ve YK üyeleri yükler.", 403); }
+      if (g.tur === "duyuru") { if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuru dosyasını yalnızca yönetici, YK üyeleri ve animatör yükler.", 403); }
       else if (g.tur === "temsilci" || g.tur === "ykiletisim" || g.tur === "belge") yonetici();
       else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca yönetici yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
@@ -1850,29 +1855,37 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- Restoran: paylaşımlar (görsel, metin, PDF) ve sipariş telefonu ----------
     // ---------- Duyurular: yalnızca yönetici paylaşır, herkes görür, her paylaşım herkese bildirilir ----------
     case "duyuru_liste": {
-      const { data, error } = await db.from("restoran_paylasim").select("*").eq("bolum", "duyuru").order("created_at", { ascending: false }).limit(100);
+      const { data: hepsi, error } = await db.from("restoran_paylasim").select("*").eq("bolum", "duyuru").order("created_at", { ascending: false }).limit(100);
+      const data = (hepsi ?? []).filter((x: any) => !x.onay_bekliyor || rol === "baskan" || x.cihaz === u.cihaz);
       if (error) throw error;
       const yollar = (data ?? []).map((x: any) => x.yol).filter(Boolean);
       const { data: u2 } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
         paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, created_at: x.created_at,
-          ekleyen: "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
-          silebilir: rol === "baskan" || (rol === "yonetim" && x.cihaz === u.cihaz) })),
-        yonetir: DUYURU_PAYLASAN.includes(rol),
+          ekleyen: x.rol === "animator" ? "Animatör" : "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
+          onay_bekliyor: !!x.onay_bekliyor, onaylayabilir: rol === "baskan" && !!x.onay_bekliyor,
+          silebilir: rol === "baskan" || (["yonetim", "animator"].includes(rol) && x.cihaz === u.cihaz) })),
+        yonetir: DUYURU_PAYLASAN.includes(rol) || rol === "animator",
+        onayli_paylasir: rol === "animator",
       };
     }
 
     case "duyuru_paylas": {
-      if (!DUYURU_PAYLASAN.includes(rol)) throw new Hata("Duyuruyu yalnızca yönetici ve yönetim kurulu üyeleri paylaşır.", 403);
+      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca yönetici, yönetim kurulu üyeleri ve animatör paylaşır.", 403);
+      const onayBekler = rol === "animator"; // animatörün duyurusu Yönetim Kurulu Başkanı onaylayınca yayına girer
       const tur = ["gorsel", "metin", "pdf", "excel"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Duyuru türünü seçin.");
       const metin = temiz(g.metin, 3000);
       const yol = tur === "metin" ? null : temiz(g.yol, 200);
       if (tur === "metin" && !metin) throw new Hata("Duyuru metnini yazın.");
       if (tur !== "metin" && !yol?.startsWith("duyuru/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
-      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
+      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler }).select("id").single();
       if (error) throw error;
+      if (onayBekler) {
+        await duyur(["baskan"], "📢 Onayınızı bekleyen duyuru", `Animatör: ${(metin || "Dosyalı duyuru").slice(0, 150)}`, { sayfa: "duyuru" });
+        return { id: p.id, onay_bekliyor: true };
+      }
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       const ek = { gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)" }[tur as "gorsel"];
@@ -1881,8 +1894,28 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { id: p.id, ...giden };
     }
 
+    case "duyuru_onayla": {
+      // Animatörün duyurusu: Yönetim Kurulu Başkanı onaylarsa herkese yayınlanır, reddederse silinir
+      yonetici();
+      const { data: x } = await db.from("restoran_paylasim").select("id, tur, metin, yol, cihaz").eq("id", Number(g.id)).eq("bolum", "duyuru").eq("onay_bekliyor", true).maybeSingle();
+      if (!x) throw new Hata("Onay bekleyen duyuru bulunamadı.");
+      if (g.onay === true) {
+        await db.from("restoran_paylasim").update({ onay_bekliyor: false, created_at: new Date().toISOString() }).eq("id", x.id);
+        let resim: string | null = null;
+        if (x.tur === "gorsel" && x.yol) { const { data: im } = await db.storage.from(BUCKET).createSignedUrl(x.yol, 60 * 60 * 24); resim = im?.signedUrl ?? null; }
+        const ek = ({ gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)" } as Record<string, string>)[x.tur] ?? "";
+        const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (x.metin || "Duyurular bölümünde yeni bir duyuru var.").slice(0, 180), { sayfa: "duyuru", resim });
+        if (x.cihaz) await duyur({ cihaz: x.cihaz }, "✅ Duyurunuz yayınlandı", "Yönetim Kurulu Başkanı duyurunuzu onayladı; herkese bildirildi.", { sayfa: "duyuru" });
+        return { tamam: true, ...giden };
+      }
+      if (x.yol) await db.storage.from(BUCKET).remove([x.yol]);
+      await db.from("restoran_paylasim").delete().eq("id", x.id);
+      if (x.cihaz) await duyur({ cihaz: x.cihaz }, "Duyurunuz yayınlanmadı", "Yönetim Kurulu Başkanı duyurunuzu onaylamadı.", { sayfa: "duyuru" });
+      return { tamam: true };
+    }
+
     case "duyuru_sil": {
-      if (!DUYURU_PAYLASAN.includes(rol)) throw new Hata("Duyuruyu yalnızca yönetici ve yönetim kurulu üyeleri siler.", 403);
+      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca yönetici, yönetim kurulu üyeleri ve animatör siler.", 403);
       const { data: x } = await db.from("restoran_paylasim").select("id, yol, cihaz").eq("id", g.id).eq("bolum", "duyuru").maybeSingle();
       if (!x) throw new Hata("Duyuru bulunamadı.");
       if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi paylaştığınız duyuruyu silebilirsiniz; yönetici her duyuruyu silebilir.", 403);
@@ -2083,7 +2116,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "paylasim_gorulme": {
       // Yalnızca yönetici: son paylaşımlar ve kaç kişinin gördüğü
       yonetici();
-      const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, tur, metin, created_at").in("bolum", ["duyuru", "restoran"])
+      const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, tur, metin, created_at").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
         .order("created_at", { ascending: false }).limit(40);
       const ids = (pp ?? []).map((p: any) => p.id);
       const { data: gr } = ids.length ? await db.from("paylasim_gorulme").select("paylasim_id").in("paylasim_id", ids).neq("rol", "baskan") : { data: [] };
