@@ -3223,6 +3223,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri");
+    // İkili ızgarada tek kalan son tuş tam genişlik olsun (YK Saha Takip zaten tam genişlik)
+    const ikili = [...document.querySelectorAll("#ekran-yonetimisleri .yonetim-kutu")].filter((k) => !k.hidden && !k.classList.contains("kutu-yksaha"));
+    ikili.forEach((k, i) => k.classList.toggle("tek-son", i === ikili.length - 1 && ikili.length % 2 === 1));
   }
   // İletişim açılınca siteyle bağlantı önceden kurulsun: dokununca daha çabuk açılır
   let siteHazir = false;
