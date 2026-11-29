@@ -3293,14 +3293,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     ko.querySelector("small").textContent = koSay ? `⏳ ${koSay} kayıt onay bekliyor` : "Bekleyen yok";
     // Parsel Temsilcisi düğmesi ortaklarda ve yöneticide (resmi o ekler); Saha Takip herkeste ayrı düğme
     const pk = $("#ana-kutular [data-ac=parsel]");
-    const hepsiniGorur = ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol);
+    // Yönetim, TG ve DK üyeleri (parsel temsilcileri dahil) bütün temsilcileri görür; temsilcinin tuşunda kendi resmi çıkar
+    const hepsiniGorur = ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol) || tgGibi() || !!parsel?.temsilciler;
     const benTemsilci = !ortakMi() && !hepsiniGorur ? parsel?.temsilcilik?.[0] : null;
     pk.hidden = !(ortakMi() || hepsiniGorur || benTemsilci);
     pk.querySelector(".parsel-yazi b").textContent = hepsiniGorur ? "Parsel Temsilcileri" : "Parsel Temsilcisi";
-    const pt = ortakMi() ? parsel.temsilci : benTemsilci || parsel?.temsilciler?.[0];
+    const pt = ortakMi() ? parsel.temsilci : parsel?.temsilcilik?.[0] || benTemsilci || parsel?.temsilciler?.[0];
     $("#ana-parsel-foto").innerHTML = pt?.resim_url ? `<img src="${kac(pt.resim_url)}" alt="">` : "👤";
     pk.querySelector("small").textContent = ortakMi() || benTemsilci ? (pt ? `${pt.ad} · ${telefonYaz(pt.telefon)}` : "Henüz belirlenmedi")
-      : parsel?.temsilciler?.length ? parsel.temsilciler.map((t) => t.ad).join(", ") : "";
+      : parsel?.temsilciler?.length ? `${parsel.temsilciler.length} temsilci` : "";
     // Üyeler ve Ayarlar yalnızca yöneticide; onay bekleyen üye varsa sayısı yazar
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
