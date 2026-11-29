@@ -1598,3 +1598,23 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .belge-form label.aidat-bildir { display: flex; }
 .ayar-kutu > p, .ayar-kutu > section, .ayar-kutu > div, .ayar-kutu > form, .ayar-kutu > .uye { margin-left: 12px !important; margin-right: 12px !important; }
 .ayar-kutu > button { display: block; width: calc(100% - 24px) !important; margin: 8px 12px !important; }
+
+/* SMS ile doğrulama */
+.sms-kutu h2 { margin: 0 0 8px; font-size: 21px; }
+.sms-kutu p { font-size: 16px; line-height: 1.45; }
+.sms-durum { font-weight: 800; padding: 10px 12px; border-radius: 12px; background: #fff4e0; color: #7a4a00; }
+.sms-durum.gonderildi { background: #e6f4ea; color: #1b5e20; }
+.sms-durum.suresi_doldu, .sms-durum.kilitli { background: #fdecea; color: #8e1b1b; }
+.sms-kod { width: 100%; font-size: 30px; letter-spacing: .35em; text-align: center; font-weight: 800; padding: 10px; margin: 8px 0; }
+.sms-kutu .metin-dugme { display: block; margin: 10px auto 0; }
+.kutu-smskod, .yonetim-kutu.kutu-smskod { background: #fde2c8; color: #7a3500; border: 1.5px solid #7a350033; grid-column: 1 / -1; }
+.sms-baslik { margin: 8px 0 4px; font-size: 22px; }
+.sms-talep { margin-bottom: 10px; border-left: 6px solid #e07b00; }
+.sms-talep.gonderildi { border-left-color: #2e7d32; }
+.sms-talep-ust { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 18px; }
+.sms-amac { font-size: 14px; font-weight: 700; background: #eef1f6; border-radius: 99px; padding: 2px 10px; }
+.sms-kod-goster { margin: 8px 0; font-size: 18px; } .sms-kod-goster b { letter-spacing: .1em; font-size: 22px; }
+.sms-gonder { display: block; text-align: center; text-decoration: none; margin: 6px 0; }
+.sms-gecmis { margin-top: 12px; } .sms-gecmis-satir { font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--cizgi); }
+.sms-mesai { background: #eef3fb; color: #1f3a5f; border-radius: 12px; padding: 10px 12px; font-size: 15px !important; }
+.sms-uyari { background: #fdecea; color: #8e1b1b; border-radius: 10px; padding: 8px 10px; font-size: 15px; margin: 6px 0; }
