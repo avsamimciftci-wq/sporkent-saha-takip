@@ -1322,6 +1322,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#uyeler" && yonetici()) return yonetimAc();
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
+    if (location.hash === "#yk-iletisim") return ykIletisimAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
@@ -1483,6 +1484,10 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>yönetici</b> ve <b>muhasebe</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: yönetici linkine yalnızca yönetici kodu, muhasebe linkine yalnızca muhasebe kodu geçer.</p>
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
       </details>
+      <details class="ayar-kutu"><summary>🗂️ Yönetim Kurulu iletişim kartları</summary>
+        <p class="ipucu">Ortakların ana sayfasındaki <b>Yönetim Kurulu</b> tuşunda görünen kartlar: ad, görev, telefon ve fotoğraf. Ortaklar buradan arar, WhatsApp'tan yazar ya da SMS gönderir.</p>
+        <button type="button" class="ana-dugme" data-ykiletisim-git>🗂️ Kartları aç ve düzenle</button>
+      </details>
       <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
         <p class="ipucu">Müdür ve şef devriyeyi yalnızca bu saatler arasında başlatabilir.</p>
         <form class="ayar-form" data-ayar-form="devriye">
@@ -1642,6 +1647,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   }, true);
   $("#yonetim").addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.matches("[data-ykiletisim-git]")) { history.pushState({ uyeler: 1 }, "", "#yk-iletisim"); return ykIletisimAc(); }
     if (b.dataset.pcKopya) {
       try { await navigator.clipboard.writeText(pcMetni(b.dataset.pcKopya, b.dataset.pcAnahtar)); mesaj("Bilgisayar linki ve açıklaması kopyalandı."); }
       catch { mesaj("Kopyalanamadı; WhatsApp ya da SMS düğmesini kullanın."); }
@@ -2794,13 +2800,16 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function restoranAc() { return paylasimAc("restoran"); }
   function duyuruAc() { return paylasimAc("duyuru"); }
   function muhasebeAc() { if (MUHASEBE_GOREN.includes(oturum?.rol)) return paylasimAc("muhasebe"); }
+  // Muhasebeci: Yönetim Kurulu ekranındaki Sporkent 87 / Restoran / Aylık Masraflar tuşu doğrudan o bölümü açar
+  const muhasebeDogrudan = () => oturum?.rol === "muhasebe";
+  const MUHASEBE_BASLIK = { sporkent: "🏢 Sporkent 87", restoran: "🍽️ Restoran", masraf: "📋 " + "Aylık Masraflar Listesi" };
   function paylasimHtml(b, p, yonetir) {
     let ic = "";
     if (p.tur === "gorsel") ic = p.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(p.url)}" aria-label="Tam ekran aç"><img src="${kac(p.url)}" alt=""></button>` : `<div class="foto-bos">Görsel açılamadı</div>`;
     else if (["pdf", "excel"].includes(p.tur)) ic = p.url ? `<a class="paylasim-pdf" href="${kac(p.url)}" target="_blank" rel="noopener">📎 Dosyayı aç</a>` : "";
     return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·") ? " masraf" : ""}">
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
-        ${yonetir ? `<button type="button" class="kucuk-dugme tehlike" data-paylasim-sil="${p.id}">🗑 Sil</button>` : ""}</div>
+        ${(p.silebilir ?? yonetir) ? `<button type="button" class="kucuk-dugme tehlike" data-paylasim-sil="${p.id}">🗑 Sil</button>` : ""}</div>
       ${ic}
       ${p.metin ? (() => { const ilk = String(p.metin).match(URL_RE)?.[0]; return `${ilk ? linkKarti(urlTemiz(ilk)) : ""}<p class="paylasim-metin">${linkliMetin(p.metin)}</p>`; })() : ""}
     </article>`;
@@ -2838,15 +2847,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button>
         </details>` : ""}
-      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Sporkent 87, Restoran ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}.</p>` : "";
+      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Sporkent 87, Restoran ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap özetleri Yönetim Kurulu ekranındaki <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
     const liste = v.paylasimlar.length ? v.paylasimlar.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : ayar.bos}</p>`;
     // Muhasebe: üstte Sporkent 87 / Restoran alt tuşları, altında seçilenin masraf listesi durumu
     if (b === "muhasebe" && v.masraf) {
       const m = v.masraf;
-      siparis = `<div class="muhasebe-altlar">${MUHASEBE_ALTLAR.map(([k, i, ad]) => `<button type="button" class="muhasebe-alt alt-${k} ${k === muhasebeAlt ? "secili" : ""}" data-muhasebe-alt="${k}"><span>${i}</span>${ad}</button>`).join("")}</div>
+      siparis = `${muhasebeDogrudan() ? `<h2 class="muhasebe-baslik">${MUHASEBE_BASLIK[muhasebeAlt] || ""}${masraf ? ` · ${kac(m.liste_ayi)}` : ""}</h2>` : `<div class="muhasebe-altlar">${MUHASEBE_ALTLAR.map(([k, i, ad]) => `<button type="button" class="muhasebe-alt alt-${k} ${k === muhasebeAlt ? "secili" : ""}" data-muhasebe-alt="${k}"><span>${i}</span>${ad}</button>`).join("")}</div>
       <button type="button" class="masraf-tus ${m.paylasildi_at ? "tamam" : "bekliyor"} ${masraf ? "secili" : ""}" data-masraf-ac>
-        <span>📋</span><b>${MASRAF_BASLIK}</b><small>${kac(m.liste_ayi)} · ${m.paylasildi_at ? "✅ Paylaşıldı" : "⏳ Henüz paylaşılmadı"}</small></button>
-      <button type="button" class="masraf-tus muavin-tus" data-muavinler-ac><span>📒</span><b>Ortak Muavinleri</b><small>Ortakların hesap dökümleri</small></button>
+        <span>📋</span><b>${MASRAF_BASLIK}</b><small>${kac(m.liste_ayi)} · ${m.paylasildi_at ? "✅ Paylaşıldı" : "⏳ Henüz paylaşılmadı"}</small></button>`}
       ${masraf ? `<div class="masraf-durum ${m.paylasildi_at ? "tamam" : "bekliyor"}">
         <span>${m.paylasildi_at ? `✅ Paylaşıldı: ${tarihSaat(m.paylasildi_at)}` : `⏳ Bu ay henüz paylaşılmadı. Her ayın ilk iş gününde paylaşılır (1'i cumartesi, pazar ya da resmî tatilse sonraki ilk iş günü). Bu ay: <b>${m.gun ? new Date(m.gun + "T00:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }) : "ayın 1'i"}</b>. O gün paylaşılmazsa akşam 20.00'de muhasebeye, yöneticiye ve YK üyelerine bildirim gider.`}</span>
       </div>` : ""}`;
@@ -2953,7 +2961,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // ---------- Kullanım raporu (yalnızca yönetici) ----------
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
-    aidat: "💳 Aidat", personel: "👷 Personel", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
+    aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Aylık Faaliyet Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
@@ -3158,7 +3166,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       html = parsel.temsilci
         ? temsilciKart(parsel.temsilci) + `<p class="parsel-not">Saha Takip'e yazdığınız yeni kayıt önce parsel temsilcinize gider. Onaylarsa genel Saha Takip'e düşer ve herkes görür.</p>`
         : `<p class="parsel-not">Ortak numaranız için parsel temsilcisi henüz belirlenmedi.</p>`;
-    } else if (parsel?.temsilcilik?.length && !yonetici()) {
+    } else if (parsel?.temsilcilik?.length && !parsel?.temsilciler) {
       // Parsel temsilcisinin kendisi: kendi kartı, ortakların onu nasıl gördüğü
       html = parsel.temsilcilik.map((t) => temsilciKart(t)).join("") + `<p class="parsel-not">Siz ${parsel.temsilcilik.map((t) => `<b>${kac(t.baslik.replace(/ Parsel Temsilcisi$/, ""))}</b> parselinin (${t.no_bas}–${t.no_bit} numaralı ortaklar)`).join(", ")} temsilcisisiniz. Bu ortaklar sizi böyle görür. Saha Takip'e yazdıkları kayıt ve yakınlarının başvurusu önce size gelir.</p>`;
     } else if (parsel?.temsilciler) {
@@ -3193,7 +3201,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (!programGorur()) return;
     for (const id of ["#program-ac", "#gorevler-ac", "#kontrol-ac", "#haftalik-ac"]) $(id).hidden = !gorevGorur();
     $("#faaliyet-ac").hidden = !yonetici();
-    $("#muhasebe-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
+    const muhasebeci = oturum?.rol === "muhasebe";
+    $("#muhasebe-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol) || muhasebeci;
+    for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !muhasebeci;
+    $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri");
   }
@@ -3213,7 +3224,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3241,8 +3252,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     ko.querySelector("small").textContent = koSay ? `⏳ ${koSay} kayıt onay bekliyor` : "Bekleyen yok";
     // Parsel Temsilcisi düğmesi ortaklarda ve yöneticide (resmi o ekler); Saha Takip herkeste ayrı düğme
     const pk = $("#ana-kutular [data-ac=parsel]");
-    const benTemsilci = !ortakMi() && !yonetici() ? parsel?.temsilcilik?.[0] : null;
-    pk.hidden = !(ortakMi() || yonetici() || benTemsilci);
+    const hepsiniGorur = ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol);
+    const benTemsilci = !ortakMi() && !hepsiniGorur ? parsel?.temsilcilik?.[0] : null;
+    pk.hidden = !(ortakMi() || hepsiniGorur || benTemsilci);
+    pk.querySelector(".parsel-yazi b").textContent = hepsiniGorur ? "Parsel Temsilcileri" : "Parsel Temsilcisi";
     const pt = ortakMi() ? parsel.temsilci : benTemsilci || parsel?.temsilciler?.[0];
     $("#ana-parsel-foto").innerHTML = pt?.resim_url ? `<img src="${kac(pt.resim_url)}" alt="">` : "👤";
     pk.querySelector("small").textContent = ortakMi() || benTemsilci ? (pt ? `${pt.ad} · ${telefonYaz(pt.telefon)}` : "Henüz belirlenmedi")
@@ -3251,6 +3264,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
+    $("#ana-kutular [data-ac=ykiletisim]").hidden = oturum?.rol !== "uye";
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -3261,19 +3275,18 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Yönetim Kurulu'nu görenlerde o en üstte tam genişlik, Parsel Temsilcisi hemen arkasında yarım kutu.
     // Ortaklarda Parsel Temsilcisi en üstte tam genişlik kalır.
     const kutular = $("#ana-kutular"), ykKutu = $("#ana-kutular [data-ac=yonetim]"), rsKutu = $("#ana-kutular [data-ac=restoran]");
-    const takas = !ykKutu.hidden && !pk.hidden;
+    const ykVar = !ykKutu.hidden, takas = ykVar && !pk.hidden;
     // Servis hep Restoran'ın hemen yanında
     const svKutu = $("#ana-kutular [data-ac=servis]");
     rsKutu.after(svKutu);
-    if (takas) {
+    const ykIl = $("#ana-kutular [data-ac=ykiletisim]");
+    if (!ykIl.hidden) { kutular.prepend(pk); kutular.prepend(ykIl); ykIl.classList.add("sabit-tam", "tam"); }
+    else if (ykVar) {
       kutular.prepend(ykKutu);
       ykKutu.after(pk);
-      if (!ortakMi() && parsel?.temsilciler?.length) pk.querySelector("small").textContent = `${parsel.temsilciler.length} temsilci`;
-    } else {
-      kutular.prepend(pk);
-      svKutu.after(ykKutu);
-    }
-    ykKutu.classList.toggle("sabit-tam", takas); ykKutu.classList.toggle("tam", takas);
+      if (takas && !ortakMi() && parsel?.temsilciler?.length) pk.querySelector("small").textContent = `${parsel.temsilciler.length} temsilci`;
+    } else kutular.prepend(pk);
+    ykKutu.classList.toggle("sabit-tam", ykVar); ykKutu.classList.toggle("tam", ykVar);
     pk.classList.toggle("sabit-tam", !takas); pk.classList.toggle("tam", !takas); pk.classList.toggle("yarim", takas);
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay)")].filter((k) => !k.hidden);
@@ -3289,7 +3302,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     history.pushState({ ana: 1 }, "", "#" + MODUL_ADRES[b.dataset.ac]);
@@ -3404,7 +3417,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     muavinAra = e.target.value; $("#muavinler [data-muavin-liste]").innerHTML = muavinListeHtml();
   });
   $("#muavinler").addEventListener("click", async (e) => {
-    if (e.target.closest("[data-muavin-geri]")) { if (history.state?.muh) history.back(); else muhasebeAc(); return; }
+    if (e.target.closest("[data-muavin-geri]")) { if (history.state?.yk || history.state?.muh) history.back(); else yonetimIsleriAc(); return; }
     const satir = e.target.closest("[data-muavin-satir]");
     if (satir && e.target.closest("[data-muavin-pdf]")) return muavinPdfHazirla(satir, Number(satir.dataset.muavinSatir));
     const kb = e.target.closest("[data-muavin-kod]");
@@ -3578,7 +3591,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
   // ---------- Personel: mesai saatleri, görev, telefon, fotoğraf; Ara / WhatsApp ----------
   const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
-  let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni-genel" | "yeni-guvenlik" | id
+  let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni" | id
   const personelTel = (t) => telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
   async function personelAc() {
     if (!PERSONEL_GOREN.includes(oturum?.rol)) return anaAc();
@@ -3589,10 +3602,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     try { personelVeri = await api("personel_liste"); personelCiz(); }
     catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
-  function personelForm(p, bolum = p?.bolum || "genel") {
-    return `<form class="kart personel-form" data-personel-form="${p?.id ?? "yeni"}" data-bolum="${bolum}">
-      <h3>${p ? "Personeli düzenle" : bolum === "guvenlik" ? "➕ Yeni güvenlik personeli" : "➕ Yeni personel"}</h3>
-      <label>Bölüm<select name="bolum"><option value="genel"${bolum === "genel" ? " selected" : ""}>👷 Personel</option><option value="guvenlik"${bolum === "guvenlik" ? " selected" : ""}>🛡️ Güvenlik Personeli</option></select></label>
+  function personelForm(p) {
+    return `<form class="kart personel-form" data-personel-form="${p?.id ?? "yeni"}">
+      <h3>${p ? "Personeli düzenle" : "➕ Yeni personel"}</h3>
       <label>Adı soyadı<input name="ad" required maxlength="80" value="${kac(p?.ad || "")}"></label>
       <label>Görevi<input name="gorev" maxlength="80" value="${kac(p?.gorev || "")}" placeholder="Örn. Bahçıvan, Güvenlik, Temizlik"></label>
       <label>Cep telefonu<input name="telefon" type="tel" inputmode="tel" maxlength="20" value="${kac(p?.telefon ? personelTel(p.telefon) : "")}" placeholder="0532 123 45 67"></label>
@@ -3634,15 +3646,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       : `<section class="kart personel-mesai">
           <h2>🕘 Mesai Saatleri</h2>
           ${v.mesai ? `<p class="mesai-metin">${kac(v.mesai)}</p>` : `<p class="bos">Mesai saatleri henüz yazılmadı.</p>`}
-          ${v.duzenler ? `<button type="button" class="ikincil" data-mesai-duzenle>✏️ Mesai saatlerini değiştir</button>` : ""}
+          ${v.mesai_duzenler ? `<button type="button" class="ikincil" data-mesai-duzenle>✏️ Mesai saatlerini değiştir</button>` : ""}
         </section>`}
-      ${[["genel", "👷 Personel", "Personel ekle"], ["guvenlik", "🛡️ Güvenlik Personeli", "Güvenlik personeli ekle"]].map(([b, baslik, ekle]) => {
-        const liste = v.personel.filter((p) => (p.bolum || "genel") === b);
-        return `<section class="personel-bolum bolum-${b}">
-          <h2 class="personel-baslik">${baslik} <small>${liste.length}</small></h2>
-          ${liste.length ? liste.map(kart).join("") : `<p class="bos">${b === "guvenlik" ? "Henüz güvenlik personeli eklenmedi." : "Henüz personel eklenmedi."}</p>`}
-          ${v.duzenler ? (personelDuzen === "yeni-" + b ? personelForm(null, b) : `<button type="button" class="ana-dugme" data-personel-yeni="${b}">➕ ${ekle}</button>`) : ""}
-        </section>`; }).join("")}`;
+      <section class="personel-bolum">
+        <h2 class="personel-baslik">👷 Personel <small>${v.personel.length}</small></h2>
+        ${v.personel.length ? v.personel.map(kart).join("") : `<p class="bos">Henüz personel eklenmedi.</p>`}
+        ${v.duzenler ? (personelDuzen === "yeni" ? personelForm(null) : `<button type="button" class="ana-dugme" data-personel-yeni>➕ Personel ekle</button>`) : ""}
+      </section>`;
     if (personelDuzen !== null)
       $("#personel [data-personel-form], #personel [data-mesai-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
@@ -3650,7 +3660,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
     const b = e.target.closest("button"); if (!b) return;
     if (b.matches("[data-mesai-duzenle]")) { personelDuzen = "mesai"; personelCiz(); }
-    else if (b.matches("[data-personel-yeni]")) { personelDuzen = "yeni-" + b.dataset.personelYeni; personelCiz(); }
+    else if (b.matches("[data-personel-yeni]")) { personelDuzen = "yeni"; personelCiz(); }
     else if (b.matches("[data-personel-duzenle]")) { personelDuzen = Number(b.dataset.personelDuzenle); personelCiz(); }
     else if (b.matches("[data-personel-vazgec]")) { personelDuzen = null; personelCiz(); }
     else if (b.matches("[data-personel-sil]")) {
@@ -3681,11 +3691,103 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         const id = f.dataset.personelForm === "yeni" ? null : Number(f.dataset.personelForm);
         const dosya = f.foto.files?.[0];
         const resim = dosya ? await fotoYukle(await kucult(dosya, 900), "personel") : undefined;
-        await api("personel_kaydet", { id, bolum: f.bolum.value, ad: f.ad.value, gorev: f.gorev.value, telefon: f.telefon.value, resim, resim_sil: !!f.resim_sil?.checked });
+        await api("personel_kaydet", { id, ad: f.ad.value, gorev: f.gorev.value, telefon: f.telefon.value, resim, resim_sil: !!f.resim_sil?.checked });
         mesaj(id ? "Personel bilgileri kaydedildi." : "Personel eklendi.");
       }
       personelDuzen = null;
       await personelAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+  });
+  // ---------- Yönetim Kurulu iletişim kartları (ortaklar görür; yönetici girer): Ara / WhatsApp / SMS ----------
+  let ykIletisimVeri = null, ykIletisimDuzen = null; // null | "yeni" | id
+  async function ykIletisimAc() {
+    if (location.hash !== "#yk-iletisim") history.replaceState(history.state, "", "#yk-iletisim");
+    goster("ykiletisim");
+    const k = $("#ykiletisim");
+    if (!ykIletisimVeri) k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { ykIletisimVeri = await api("yk_iletisim_liste"); ykIletisimCiz(); }
+    catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function ykIletisimForm(p) {
+    return `<form class="kart personel-form" data-ykiletisim-form="${p?.id ?? "yeni"}">
+      <h3>${p ? "Bilgileri düzenle" : "➕ Yönetim Kurulu üyesi ekle"}</h3>
+      <label>Adı soyadı<input name="ad" required maxlength="80" value="${kac(p?.ad || "")}"></label>
+      <label>Görevi<input name="gorev" maxlength="80" value="${kac(p?.gorev || "")}" placeholder="Örn. Yönetim Kurulu Başkanı, Sayman, Üye"></label>
+      <label>Cep telefonu<input name="telefon" type="tel" inputmode="tel" maxlength="20" value="${kac(p?.telefon ? personelTel(p.telefon) : "")}" placeholder="0532 123 45 67"></label>
+      <label>Sıra (küçük sayı üstte)<input name="sira" type="number" min="0" max="99" inputmode="numeric" value="${kac(p?.sira ?? (ykIletisimVeri?.kisiler.length || 0) + 1)}"></label>
+      <div class="personel-foto-sec">
+        <span class="personel-foto" data-personel-onizle>${p?.resim_url ? `<img src="${kac(p.resim_url)}" alt="">` : "👤"}</span>
+        <label class="foto-dugme"><input type="file" accept="image/*" name="foto" hidden><span>📷 ${p?.resim_url ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}</span></label>
+        ${p?.resim_url ? `<label class="personel-resim-sil"><input type="checkbox" name="resim_sil"> Fotoğrafı kaldır</label>` : ""}
+      </div>
+      <div class="dugmeler">
+        ${p ? `<button type="button" class="kucuk-dugme tehlike" data-ykiletisim-sil="${p.id}">🗑 Sil</button>` : ""}
+        <button type="button" class="ikincil" data-ykiletisim-vazgec>Vazgeç</button>
+        <button type="submit" class="ana-dugme">💾 Kaydet</button>
+      </div>
+    </form>`;
+  }
+  function ykIletisimCiz() {
+    const v = ykIletisimVeri; if (!v) return;
+    const kart = (p) => {
+      if (ykIletisimDuzen === p.id) return ykIletisimForm(p);
+      const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
+      return `<div class="parsel-kart yk-kart">
+        <div class="parsel-kimlik">
+          <div class="parsel-resim">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "<span>👤</span>"}</div>
+          <div>
+            ${p.gorev ? `<small>${kac(p.gorev)}</small>` : ""}
+            <b>${kac(p.ad)}</b>
+            ${p.telefon ? `<span class="parsel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}
+          </div>
+          ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-ykiletisim-duzenle="${p.id}">✏️</button>` : ""}
+        </div>
+        ${tel ? `<div class="parsel-dugmeler">
+          <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
+          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          <a class="parsel-sms" href="sms:+${kac(tel)}">✉️ SMS</a>
+        </div>` : ""}
+      </div>`;
+    };
+    $("#ykiletisim").innerHTML = `
+      <h2 class="yk-iletisim-baslik">🗂️ Yönetim Kurulu</h2>
+      <p class="modul-alt">Yönetim Kurulu üyelerimize buradan ulaşabilirsiniz.</p>
+      ${v.kisiler.length ? v.kisiler.map(kart).join("") : `<p class="bos">${v.duzenler ? "Henüz kimse eklenmedi. Aşağıdaki tuşla Yönetim Kurulu üyelerini ekleyin." : "Bilgiler yakında eklenecek."}</p>`}
+      ${v.duzenler ? (ykIletisimDuzen === "yeni" ? ykIletisimForm(null) : `<button type="button" class="ana-dugme" data-ykiletisim-yeni>➕ Yönetim Kurulu üyesi ekle</button>`) : ""}`;
+    if (ykIletisimDuzen !== null) $("#ykiletisim [data-ykiletisim-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  $("#ykiletisim").addEventListener("click", async (e) => {
+    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.matches("[data-ykiletisim-yeni]")) { ykIletisimDuzen = "yeni"; ykIletisimCiz(); }
+    else if (b.matches("[data-ykiletisim-duzenle]")) { ykIletisimDuzen = Number(b.dataset.ykiletisimDuzenle); ykIletisimCiz(); }
+    else if (b.matches("[data-ykiletisim-vazgec]")) { ykIletisimDuzen = null; ykIletisimCiz(); }
+    else if (b.matches("[data-ykiletisim-sil]")) {
+      const p = ykIletisimVeri.kisiler.find((x) => x.id === Number(b.dataset.ykiletisimSil));
+      if (!confirm(`${p?.ad || "Bu kişi"} listeden silinsin mi?`)) return;
+      b.disabled = true;
+      try { await api("yk_iletisim_sil", { id: p.id }); ykIletisimDuzen = null; mesaj("Silindi."); await ykIletisimAc(); }
+      catch (err) { mesaj(err.message); b.disabled = false; }
+    }
+  });
+  $("#ykiletisim").addEventListener("change", (e) => {
+    if (e.target.name !== "foto") return;
+    const f = e.target.files?.[0]; if (!f) return;
+    e.target.closest("form").querySelector("[data-personel-onizle]").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+    e.target.nextElementSibling.textContent = "📷 Fotoğrafı değiştir";
+  });
+  $("#ykiletisim").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    d.disabled = true; d.textContent = "Kaydediliyor…";
+    try {
+      const id = f.dataset.ykiletisimForm === "yeni" ? null : Number(f.dataset.ykiletisimForm);
+      const dosya = f.foto.files?.[0];
+      const resim = dosya ? await fotoYukle(await kucult(dosya, 900), "ykiletisim") : undefined;
+      await api("yk_iletisim_kaydet", { id, ad: f.ad.value, gorev: f.gorev.value, telefon: f.telefon.value, sira: Number(f.sira.value) || 0, resim, resim_sil: !!f.resim_sil?.checked });
+      mesaj(id ? "Bilgiler kaydedildi." : "Eklendi.");
+      ykIletisimDuzen = null;
+      await ykIletisimAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
   });
   // ---------- Tam ekran resim: iki parmakla büyütülür; telefonun geri tuşu da kapatır ----------
@@ -3981,6 +4083,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     } catch (err) { mesaj(err.message); b.disabled = false; b.textContent = eski; }
   });
   $("#muhasebe-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
+  for (const [id, alt] of [["#m-sporkent-ac", "sporkent"], ["#m-restoran-ac", "restoran"], ["#m-masraf-ac", "masraf"]])
+    $(id).addEventListener("click", () => { muhasebeAlt = alt; history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
+  $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
   $("#program-ac").addEventListener("click", () => {
@@ -4100,6 +4205,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#uyeler") return yonetimAc();
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
+    if (location.hash === "#yk-iletisim") return ykIletisimAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
