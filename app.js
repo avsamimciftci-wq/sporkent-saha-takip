@@ -1013,7 +1013,12 @@
   // Onay bekleyen yakına parsel temsilcisinin kartı (resim, ad, telefon, Ara / WhatsApp / Mesaj)
   function bekleTemsilciCiz(t) {
     // Temsilci yoksa tek parça not; altında yalnızca müdür ve muhasebenin telefonları
-    $("#bekle-not").innerHTML = t
+    // Ortak yakınının başvurusu (bilgileri eşleşse de) her zaman parsel temsilcisinin onayına gider
+    const yakinim = /Yakını/.test(oturum?.unvan || "");
+    $("#bekle-not").innerHTML = yakinim
+      ? (t ? `📨 Başvurunuz ortağın <b>parsel temsilcisine</b> iletildi. Temsilci onaylamadan uygulama açılmaz.<br><b>Lütfen parsel temsilciniz ile görüşün.</b>`
+          : `📨 Başvurunuz <b>Kooperatif yönetimine</b> iletildi (bu ortağın parselinde temsilci belirlenmemiş). Onaylanmadan uygulama açılmaz.`)
+      : t
       ? `⚠️ Girilen bilgiler kooperatifteki bilgilerle eşleşmiyor.<br><b>Lütfen parsel temsilciniz ile görüşün.</b>`
       : `⚠️ Girilen bilgiler kooperatifteki bilgilerle eşleşmiyor. Bu ortağın bulunduğu parselde <b>PARSEL TEMSİLCİSİ</b> belirlenmemiş. Bu nedenle <b>Kooperatif yönetimiyle görüşün.</b>`;
     $("#bekle-metin").textContent = "Parsel temsilciniz onay verdikten sonra uygulama bu telefonda kendiliğinden açılır.";
@@ -1115,7 +1120,7 @@
   function kayitModu(yakin) {
     $("#kayit-baslik").textContent = yakin ? "Ortak yakını kaydı" : "Ortak kaydı";
     $("#kayit-aciklama").innerHTML = yakin
-      ? "Yakını olduğunuz ortağın adını ve ortaklık numarasını, sonra kendi cep telefonunuzu yazın. Telefonunuz ortağın kooperatifteki kaydında varsa uygulama <b>hemen açılır</b>; yoksa parsel temsilcisi onaylayınca açılır."
+      ? "Yakını olduğunuz ortağın adını ve ortaklık numarasını, sonra kendi cep telefonunuzu yazın. Başvurunuz ortağın <b>parsel temsilcisine</b> gider; temsilci onaylayınca uygulama açılır."
       : "Bilgilerinizi yazın. Bilgileriniz kooperatif kayıtlarıyla eşleşirse muhasebe, <b>kooperatifte kayıtlı telefonunuza SMS ile 6 haneli giriş kodu</b> gönderir. Kodu girince uygulama açılır. Muhasebe kodları mesai saatleri içinde gönderir.";
     $("#ad-etiket").textContent = yakin ? "Ortağın adı ve soyadı" : "Adınız ve soyadınız";
     $("#no-etiket").textContent = yakin ? "Ortağın ortaklık numarası" : "Ortaklık numaranız";
