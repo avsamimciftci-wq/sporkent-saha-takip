@@ -984,7 +984,8 @@ async function ortakKayit(g: any) {
   // yazdıysa) yönetici onayı beklemeden hemen girer. Tutmazsa yönetici onayına düşer.
   // Yöneticinin daha önce çıkardığı ortak numarası ve dolu grup otomatik giremez.
   const { uyuyor } = await listeyleKarsilastir(listede, yazilanAd, telefon);
-  let otomatik = uyuyor || !!davetId;
+  // Ortak yakını, bilgileri eşleşse de eşleşmese de hemen girmez: başvurusu parsel temsilcisine (temsilci yoksa yöneticiye) gider
+  let otomatik = !yakinlik && (uyuyor || !!davetId);
   // Bilgileri tutan ya da davet koduyla gelen ortak hemen girmez: muhasebe kayıtlı telefonuna SMS ile giriş kodu gönderir
   const smsIle = !yakinlik && (uyuyor || !!davetId) && !(ayni && var_.durum === "onayli");
   if (otomatik && var_?.durum === "cikarildi") otomatik = false;
@@ -1027,7 +1028,7 @@ async function ortakKayit(g: any) {
     if (durum === "bekliyor" && !smsBekler) {
       const t = await temsilciBul(no);
       const govde = yakinlik
-        ? `${ad}, ${no} No'lu ortağın yakını olarak katılmak istiyor (${telefon}). Telefonu ortağın kooperatif kayıtlarında yok.`
+        ? `${ad}, ${no} No'lu ortağın yakını olarak katılmak istiyor (${telefon}). ${uyuyor ? "🔵 Telefonu ortağın kooperatif kayıtlarında var." : "🔴 Telefonu ortağın kooperatif kayıtlarında yok."}`
         : `${ad} (${no} No'lu Ortak, ${telefon}) katılmak istiyor. ${uyuyor ? "🔵 Bilgileri örtüşüyor." : "🔴 Telefonu kooperatif kayıtlarıyla örtüşmüyor!"}`;
       if (t) await temsilciyeBildir(t, yakinlik ? "👨‍👩‍👧 Onayınızı bekleyen ortak yakını" : "🏠 Onayınızı bekleyen ortak", govde, { sayfa: "yakinlar" });
       else await bildir(["baskan"], yakinlik ? "Onay bekleyen ortak yakını" : "Onay bekleyen ortak", govde, { sayfa: "uyeler" });
