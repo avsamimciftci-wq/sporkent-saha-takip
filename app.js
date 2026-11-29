@@ -292,7 +292,7 @@
     onay: ["⏳", "Onayınızı bekleyen kayıt", "onay"], sorun: ["🛠️", "Yeni sorun", "saha"], emir: ["🔒", "Yeni YK iş emri", "yk"], yapildi: ["✅", "İş yapıldı", "yapildi"],
     cevap: ["💬", "Yeni cevap", "cevap"], gecikti: ["⚠", "Süresinde yapılmadı", "gecikti"], yakin: ["👨‍👩‍👧", "Onayınızı bekleyen ortak yakını", "onay"],
     duyuru: ["📢", "Yeni duyuru", "duyuru"], restoran: ["🍽️", "Restoran", "restoran"], muhasebe: ["🧾", "Muhasebe", "muhasebe"], aidat: ["💳", "Aidat bilgisi eklendi", "aidat"], program: ["📅", "İş programına eklendi", "program"],
-    uyebekler: ["👤", "Onay bekleyen üye", "onay"], uye: ["🎉", "Programa yeni katılım", "uye"], plaka: ["🚗", "Plaka-Kimlik bildirimi", "plaka"], devriye: ["🚶", "Devriye tamamlandı", "devriye"],
+    uyebekler: ["👤", "Onay bekleyen üye", "onay"], uye: ["🎉", "Programa yeni katılım", "uye"], plaka: ["🚗", "Plaka bildirimi", "plaka"], devriye: ["🚶", "Devriye tamamlandı", "devriye"],
   };
   const YENILIK_AC = { duyuru: "duyuru", restoran: "restoran", muhasebe: "muhasebe", aidat: "aidat", uyebekler: "uyeler", uye: "uyeler", yakin: "yakinlar" };
   // Bir kaydın yenilikleri; kişinin kendi yaptığı iş kendisine yenilik sayılmaz
@@ -947,7 +947,13 @@
   async function bildirimKutusu() {
     if (!oturum?.vapid) return;
     if (!bildirimDestek()) return izinBildir("desteklenmiyor");
-    if (await bildirimAcik()) return bildirimAc(true);
+    if (await bildirimAcik()) {
+      // Bildirim servisi eski kaydı reddedince sunucu onu siler; telefon ise aynı kaydı tutmaya devam eder.
+      // Sunucuda bu telefonun kaydı yoksa telefondakini bırakıp yepyeni kayıt alınır.
+      const { abone } = await api("abone_var").catch(() => ({ abone: true }));
+      if (!abone) { try { await (await bildirimAbonelik())?.unsubscribe(); } catch {} }
+      return bildirimAc(true);
+    }
     izinBildir(Notification.permission);
   }
 
@@ -1040,9 +1046,28 @@
   window.addEventListener("appinstalled", () => kurAdim(`✅ <b>Eklendi.</b> Şimdi bu sayfayı kapatın ve ana ekrandaki <b>Sporkent</b> simgesine dokunun.`));
 
   // Telefonda ana ekrana eklenmemiş (tarayıcıda açılmış) uygulama kullanılamaz: ortak, görevli, yönetici herkes için
-  // Bilgisayarda (telefon ya da tablet değil) hiç kullanılamaz
+  // Bilgisayarda (telefon ya da tablet değil) yalnızca yönetici ve muhasebe, yöneticinin verdiği kendilerine özel linkle kullanır
   const masaustu = !(iosCihaz || androidCihaz);
-  const kurulumGerekli = () => masaustu || !anaEkranda();
+  const BILGISAYAR_ADI = { baskan: "Yönetici", muhasebe: "Muhasebe" };
+  const bilgisayarRol = () => masaustu ? sakla.al("sk_bilgisayar_rol") : null;
+  const kurulumGerekli = () => masaustu ? !bilgisayarRol() : !anaEkranda();
+  // Link: …/?bilgisayar=pc-xxxx-xxxx-xxxx → anahtar saklanır, sunucuda doğrulanır, adres çubuğundan silinir
+  const pcLinki = location.search.match(/[?&]bilgisayar=([\w-]{6,60})/);
+  if (pcLinki && masaustu) {
+    sakla.koy("sk_bilgisayar", pcLinki[1]);
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
+  async function bilgisayarDogrula() {
+    const anahtar = sakla.al("sk_bilgisayar");
+    if (!masaustu || !anahtar) return;
+    try {
+      const { rol } = await api("bilgisayar_kontrol", { pc: anahtar });
+      if (sakla.al("sk_bilgisayar_rol") !== rol) { sakla.koy("sk_bilgisayar_rol", rol); sakla.koy("sk_tg", 1); location.reload(); }
+    } catch (e) {
+      // Link yenilendiyse ya da geçersizse bilgisayar izni kalkar
+      if (/geçersiz|yenilenmiş/.test(e?.message || "")) { sakla.sil("sk_bilgisayar"); sakla.sil("sk_bilgisayar_rol"); if (oturum) cikisYap(); else location.reload(); mesaj(e.message); }
+    }
+  }
 
   // Linkten gelen seçim (…?giris=ortak / ?giris=tg, eski TG linki …?tg=1).
   // iPhone ana ekran uygulaması Safari'nin hafızasını görmez; orada seçim ekranı çıkar.
@@ -1061,8 +1086,19 @@
     if (kurulmali && masaustu) {
       $("#kurulum").innerHTML = `<div class="kurulum-simge"><img src="icons/sk-mavi-192.png" alt="" width="84" height="84"></div>
         <h1>Telefonunuzdan açın</h1>
-        <p class="kurulum-metin">Bu otomasyon <b>yalnızca telefondan</b> kullanılabilir. Bilgisayardan kullanılamaz.</p>
+        <p class="kurulum-metin">Bu otomasyon <b>yalnızca telefondan</b> kullanılabilir. Bilgisayardan yalnızca yönetici ve muhasebe, kendilerine gönderilen <b>bilgisayar linkiyle</b> girer.</p>
         <p class="kur-adim">Aşağıdaki bağlantıyı telefonunuzda açın, sonra ana ekranınıza ekleyin:<br><b class="masaustu-link">tinyurl.com/sporkent-takip</b></p>`;
+    }
+    // Bilgisayar linkiyle gelen yönetici / muhasebe: doğrudan kodla giriş, isterse bilgisayara uygulama olarak kurar
+    const pc = $("#pc-giris"), pcRol = bilgisayarRol();
+    if (pc) {
+      pc.hidden = !pcRol;
+      if (pcRol) {
+        $("#giris-secim").hidden = true; $("#kayit-form").hidden = true; $("#giris-form").hidden = false;
+        pc.querySelector("b").textContent = `💻 ${BILGISAYAR_ADI[pcRol]} — bilgisayar girişi`;
+        $("#pc-kur").hidden = anaEkranda();
+      }
+      const geri = $("#kayda-don"); if (geri) geri.hidden = !!pcRol;
     }
   }
 
@@ -1151,6 +1187,19 @@
 
   function kurAdim(html) { const k = $("#kur-adim"); k.innerHTML = html; k.hidden = false; }
 
+  // Bilgisayara kurulum (Chrome / Edge "uygulama olarak yükle")
+  $("#pc-kur").addEventListener("click", async () => {
+    const a = $("#pc-kur-adim"); a.hidden = false;
+    if (kurulumIstegi) {
+      kurulumIstegi.prompt();
+      const { outcome } = await kurulumIstegi.userChoice;
+      kurulumIstegi = null;
+      a.innerHTML = outcome === "accepted" ? "✅ Kuruldu. Masaüstündeki ya da Başlat menüsündeki <b>Sporkent Asistan</b> simgesinden açabilirsiniz." : "Kurmadınız. İsterseniz kurmadan da buradan giriş yapabilirsiniz.";
+      return;
+    }
+    a.innerHTML = `Bu tarayıcı kurulum penceresini açmadı. <b>Google Chrome</b> ya da <b>Microsoft Edge</b> ile açın; adres çubuğunun sağındaki <b>🖥️ “Uygulamayı yükle”</b> simgesine tıklayın (Edge'de <b>⋯ → Uygulamalar → Bu siteyi uygulama olarak yükle</b>). Kurmadan da buradan giriş yapabilirsiniz.`;
+  });
+  bilgisayarDogrula();
   $("#kur-dugme").addEventListener("click", async () => {
     const adres = location.href.split("#")[0];
     if (kurulumIstegi) {
@@ -1197,7 +1246,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   });
 
   async function girisYap(ad, kod) {
-    const r = await api("giris", { ad, kod });
+    const r = await api("giris", { ad, kod, ...(masaustu ? { masaustu: true, bilgisayar: sakla.al("sk_bilgisayar") } : {}) });
     oturum = { ad: r.ad || ad, rol: r.rol, unvan: r.unvan || null, durum: r.durum, anahtar: r.anahtar, vapid: r.vapid };
     sakla.koy("sk_oturum", oturum);
     return r;
@@ -1272,6 +1321,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#rapor" && yonetici()) return raporAc();
     if (location.hash === "#uyeler" && yonetici()) return yonetimAc();
     if (location.hash === "#aidat") return aidatAc();
+    if (location.hash === "#personel") return personelAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
@@ -1312,7 +1362,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     goster("yonetim");
     $("#yonetim").innerHTML = `<p class="bos">Yükleniyor…</p>`;
     try {
-      const [{ uyeler }, { kodlar, varsayilan_sure }, { tg }] = await Promise.all([api("uye_listesi"), api("kodlar"), api("tg_listesi")]);
+      const [{ uyeler }, { kodlar, varsayilan_sure }, { tg }, ay] = await Promise.all([api("uye_listesi"), api("kodlar"), api("tg_listesi"), api("yonetici_ayarlari").catch(() => ({}))]);
+      ayarlar = ay || {};
       yonetimCiz(uyeler, kodlar, varsayilan_sure, tg);
     } catch (e) { $("#yonetim").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
@@ -1323,7 +1374,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       denied: "telefonda izin reddedilmiş",
       "ios-tarayici": "iPhone'da ana ekrana eklenmemiş",
       desteklenmiyor: "tarayıcı desteklemiyor",
-    }[u.bildirim_izni] || "bildirimleri açmamış";
+    }[u.bildirim_izni] || (u.bildirim_izni === "granted" ? "telefonda izin var, kaydı yenilenecek (uygulamayı açınca kendiliğinden düzelir)" : "bildirimleri açmamış");
     return `<br><small class="bildirim-kapali">🔕 Bildirim kapalı · ${neden}</small>`;
   }
 
@@ -1338,14 +1389,25 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   }
 
   // Üyeler ve Ayarlar: bölümler ayrı tuşlarda; seçili bölüm yeniden çizimde korunur
-  let uyeBolum = null;
+  let uyeBolum; // açık bölüm (undefined: ilk açılış)
   const UYE_BOLUMLER = [["onay", "⏳", "Onay Bekleyenler"], ["grup", "👥", "Gruptakiler"], ["cikan", "🚫", "Çıkarılanlar"],
-    ["kisisel", "🏅", "Kişisel Kodlar"], ["giris", "🔑", "Giriş Kodları"], ["ayar", "⚙️", "Davet ve Ayarlar"]];
+    ["kisisel", "🏅", "Kişisel Kodlar"], ["ayar", "⚙️", "Davet ve Ayarlar"]];
   function uyeBolumGoster(b) {
-    uyeBolum = b;
-    for (const x of document.querySelectorAll("#yonetim [data-bolum]")) x.hidden = x.dataset.bolum !== b;
-    for (const x of document.querySelectorAll("#yonetim [data-uye-bolum]")) { const s = x.dataset.uyeBolum === b; x.classList.toggle("secili", s); x.setAttribute("aria-pressed", s); }
+    uyeBolum = b || null;
+    const izgara = $("#yonetim .uye-sekmeler"); if (!izgara) return;
+    let panel = $("#uye-panel");
+    if (!panel) { panel = document.createElement("div"); panel.id = "uye-panel"; panel.className = "uye-panel"; }
+    // Önceki bölümün içeriği yerine döner (gizli)
+    const depo = $("#uye-depo");
+    for (const x of [...panel.children]) { x.hidden = true; depo.append(x); }
+    for (const x of document.querySelectorAll("#yonetim [data-uye-bolum]")) { const sec = x.dataset.uyeBolum === uyeBolum; x.classList.toggle("secili", sec); x.setAttribute("aria-expanded", sec); }
+    if (!uyeBolum) { panel.remove(); return; }
+    const tus = izgara.querySelector(`[data-uye-bolum="${uyeBolum}"]`);
+    panel.className = `uye-panel sekme-${uyeBolum}`;
+    for (const x of [...depo.querySelectorAll(`[data-bolum="${uyeBolum}"]`)]) { x.hidden = false; panel.append(x); }
+    tus.after(panel);
   }
+  let ayarlar = {}; // yönetici ayarlarının güncel değerleri (devriye mesaisi, servis saatleri, restoran telefonu)
   function yonetimCiz(uyeler, kodlar, varsSure, tg = []) {
     const bekleyen = uyeler.filter((u) => u.durum === "bekliyor");
     const gruptakiler = uyeler.filter((u) => u.durum === "onayli")
@@ -1389,10 +1451,13 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.length, giris: "", ayar: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
-        ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-pressed="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small></button>`).join("")}
+        ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
       </div>
+      <div id="uye-depo" hidden>
 
       <div data-bolum="ayar" hidden>
+      <p class="ipucu ayar-ust">Yöneticinin bütün ayarları burada. Bir başlığa dokunun, içi açılır; yeniden dokununca kapanır.</p>
+      <details class="ayar-kutu"><summary>📨 Ortakları davet et</summary>
       <section class="davet-bolum">
         <h2>📨 Bütün ortakları davet edin</h2>
         <div class="tg-link-kutu">
@@ -1413,6 +1478,30 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <div id="davet-sonuc"></div>
         </div>
       </section>
+      </details>
+      <details class="ayar-kutu" data-ayar-pc><summary>💻 Bilgisayar kurulum linkleri</summary>
+        <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>yönetici</b> ve <b>muhasebe</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: yönetici linkine yalnızca yönetici kodu, muhasebe linkine yalnızca muhasebe kodu geçer.</p>
+        <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
+      </details>
+      <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
+        <p class="ipucu">Müdür ve şef devriyeyi yalnızca bu saatler arasında başlatabilir.</p>
+        <form class="ayar-form" data-ayar-form="devriye">
+          <div class="ayar-saatler"><label>Başlangıç<input type="time" name="bas" required value="${kac((ayarlar.devriye_mesai || "08:00-18:00").split("-")[0])}"></label>
+          <label>Bitiş<input type="time" name="bit" required value="${kac((ayarlar.devriye_mesai || "08:00-18:00").split("-")[1])}"></label></div>
+          <button type="submit" class="ana-dugme">💾 Kaydet</button>
+        </form>
+      </details>
+      <details class="ayar-kutu"><summary>🚐 Servis sefer saatleri</summary>
+        <p class="ipucu">Servis ekranında herkesin gördüğü sefer saatleri.</p>
+        <div data-ayar-servis></div>
+      </details>
+      <details class="ayar-kutu"><summary>🍽️ Restoran sipariş telefonu</summary>
+        <p class="ipucu">Restoran bölümündeki “Sipariş için ara” tuşunun aradığı numara. Restoran yetkilisi de kendi ekranından değiştirebilir.</p>
+        <form class="ayar-form" data-ayar-form="restoran">
+          <label>Telefon<input name="tel" type="tel" inputmode="tel" maxlength="20" value="${kac(ayarlar.restoran_tel ? telefonYaz(ayarlar.restoran_tel) : "")}" placeholder="0532 123 45 67"></label>
+          <button type="submit" class="ana-dugme">💾 Kaydet</button>
+        </form>
+      </details>
       </div>
 
       <div data-bolum="onay" hidden>
@@ -1428,7 +1517,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>
 
       <div data-bolum="ayar" hidden>
-      <h2>Yönetici Değiştir</h2>
+      <details class="ayar-kutu"><summary>👑 Yönetici değiştir</summary>
       <p class="ipucu">Yöneticilik (YK Başkanı) gruptaki başka bir kişiye devredilir. Sizin ve diğer yönetici telefonlarının yetkisi kalkar, yönetici giriş kodu da yenilenir.</p>
       <button class="ikincil" style="width:100%" id="devret-ac" type="button">👑 Yönetici Değiştir</button>
       <div id="devret" class="devret" hidden>
@@ -1446,6 +1535,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         </label>
         <button class="ana-dugme" type="button" data-eylem="yonetici_degistir">Yöneticiyi devret</button>
       </div>
+      </details>
       </div>
 
       <div data-bolum="cikan" hidden>
@@ -1477,33 +1567,114 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>
 
       <div data-bolum="ayar" hidden>
-      <h2>Yeni işlerin yapılma süresi</h2>
+      <details class="ayar-kutu"><summary>⏱️ Yeni işlerin yapılma süresi</summary>
       <div class="uye">
         <div><b>${varsSure} gün</b><br><small>Her yeni kayda kendiliğinden verilir. Kayıt içinden tek tek değiştirebilirsiniz.</small></div>
         <div class="uye-dugmeler">${d("varsayilan_sure", "", "Değiştir")}</div>
       </div>
+      </details>
       </div>
 
-      <div data-bolum="giris" hidden>
-      <h2>Giriş kodları</h2>
+      <div data-bolum="ayar" hidden>
+      <details class="ayar-kutu"><summary>🔑 Giriş kodları</summary>
       <p class="ipucu">Kodu değiştirmek gruptakileri çıkarmaz; yalnızca yeni katılacaklar yeni kodu kullanır.</p>
       ${ROL_SIRASI.filter((r) => r !== "uye" && r !== "yonetim").map((r) => `<div class="uye">
         <div><b>${kac(ROL_ADI[r])}</b><br><code>${kac(kodlar[r] || "—")}</code></div>
         <div class="uye-dugmeler">${d("kod_degistir", r, "Değiştir")}</div>
       </div>`).join("")}
+      </details>
       </div>
 
       <div data-bolum="ayar" hidden>
-      <h2>Tüm kayıtları sil</h2>
+      <details class="ayar-kutu tehlikeli"><summary>🗑️ Tüm kayıtları sil</summary>
       <p class="ipucu">Bütün sorunlar ve fotoğraflar kalıcı olarak silinir, numaralar 001'den başlar. Üyeler silinmez. Geri alınamaz.</p>
       <button class="ikincil tehlike" style="width:100%" data-eylem="hepsini_sil">Tüm kayıtları sil</button>
+      </details>
+      </div>
       </div>`;
-    uyeBolumGoster(uyeBolum || (bekleyen.length ? "onay" : "grup"));
+    ayarServisCiz();
+    uyeBolumGoster(uyeBolum === undefined ? (bekleyen.length ? "onay" : null) : uyeBolum);
   }
   $("#yonetim").addEventListener("click", (e) => {
     const b = e.target.closest("[data-uye-bolum]"); if (!b) return;
-    uyeBolumGoster(b.dataset.uyeBolum);
-    b.closest(".uye-sekmeler").nextElementSibling?.scrollIntoView?.({ block: "nearest" });
+    uyeBolumGoster(uyeBolum === b.dataset.uyeBolum ? null : b.dataset.uyeBolum);
+    if (uyeBolum) b.scrollIntoView({ block: "start", behavior: "smooth" });
+  });
+
+  // ---------- Davet ve Ayarlar: yöneticinin ayarları ----------
+  let ayarServis = null; // düzenlenen servis saatleri
+  function ayarServisCiz() {
+    const k = $("[data-ayar-servis]"); if (!k) return;
+    const liste = ayarServis || ayarlar.servis_saatleri || [];
+    k.innerHTML = `<ul class="saat-duzen">${liste.map((x) => `<li>${kac(x)}<button type="button" data-ayar-saat-sil="${kac(x)}" aria-label="${kac(x)} seferini sil">✖</button></li>`).join("") || "<li class=\"bos\">Saat yok</li>"}</ul>
+      <div class="saat-ekle"><input data-ayar-saat-yeni type="time" aria-label="Yeni sefer saati"><button type="button" class="kucuk-dugme" data-ayar-saat-ekle>＋ Saat ekle</button></div>
+      ${ayarServis ? `<div class="dugmeler"><button type="button" class="ikincil" data-ayar-saat-vazgec>Vazgeç</button><button type="button" class="ana-dugme" data-ayar-saat-kaydet>💾 Kaydet</button></div>` : ""}`;
+  }
+  const pcLink = (anahtar) => `${SITE_ADRESI}?bilgisayar=${anahtar}`;
+  const pcMetni = (rol, anahtar) => `Sporkent Asistan — ${rol === "baskan" ? "Yönetici" : "Muhasebe"} bilgisayar girişi
+
+Bu link yalnızca sizin içindir, kimseyle paylaşmayın:
+${pcLink(anahtar)}
+
+1. Linki bilgisayarınızda Google Chrome ya da Microsoft Edge ile açın.
+2. "🖥️ Bilgisayara kur" tuşuna basıp "Yükle"yi seçin. Masaüstünde Sporkent Asistan simgesi oluşur.
+3. Adınızı ve size ait giriş kodunu yazıp "Giriş yap"a basın.
+
+Sporkent İşletme Kooperatifi Yönetim Kurulu`;
+  async function pcLinkleriCiz(yenile) {
+    const k = $("[data-pc-linkler]"); if (!k) return;
+    try {
+      const r = await api("bilgisayar_linkleri", yenile ? { yenile } : {});
+      k.innerHTML = [["baskan", "👑 Yönetici"], ["muhasebe", "🧾 Muhasebe"]].map(([rol, ad]) => `
+        <div class="tg-link-kutu pc-link">
+          <b>${ad} için bilgisayar linki</b>
+          <div class="tg-link">${kac(pcLink(r[rol]).replace(/^https:\/\//, ""))}</div>
+          <div class="davet-tel">
+            <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(pcMetni(rol, r[rol]))}" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(pcMetni(rol, r[rol]))}">SMS</a>
+            <button type="button" class="davet-dugme kopya" data-pc-kopya="${rol}" data-pc-anahtar="${kac(r[rol])}">📋 Kopyala</button></div>
+          <button type="button" class="ikincil pc-yenile" data-pc-yenile="${rol}">🔄 Linki yenile (eskisi geçersiz olur)</button>
+        </div>`).join("");
+    } catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  $("#yonetim").addEventListener("toggle", (e) => {
+    if (e.target.matches?.("[data-ayar-pc]") && e.target.open) pcLinkleriCiz();
+  }, true);
+  $("#yonetim").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.pcKopya) {
+      try { await navigator.clipboard.writeText(pcMetni(b.dataset.pcKopya, b.dataset.pcAnahtar)); mesaj("Bilgisayar linki ve açıklaması kopyalandı."); }
+      catch { mesaj("Kopyalanamadı; WhatsApp ya da SMS düğmesini kullanın."); }
+    } else if (b.dataset.pcYenile) {
+      if (!confirm(`${b.dataset.pcYenile === "baskan" ? "Yönetici" : "Muhasebe"} için yeni link hazırlansın mı? Eski link çalışmaz; o linkle kurulmuş bilgisayar bir sonraki açılışta girişten çıkar.`)) return;
+      b.disabled = true; await pcLinkleriCiz(b.dataset.pcYenile); mesaj("Yeni link hazırlandı.");
+    } else if (b.matches("[data-ayar-saat-sil]")) {
+      ayarServis = (ayarServis || [...(ayarlar.servis_saatleri || [])]).filter((x) => x !== b.dataset.ayarSaatSil); ayarServisCiz();
+    } else if (b.matches("[data-ayar-saat-ekle]")) {
+      const v = $("[data-ayar-saat-yeni]").value; if (!v) return mesaj("Önce saati seçin.");
+      const l = ayarServis || [...(ayarlar.servis_saatleri || [])];
+      if (l.includes(v)) return mesaj("Bu saat zaten var.");
+      ayarServis = [...l, v].sort(); ayarServisCiz();
+    } else if (b.matches("[data-ayar-saat-vazgec]")) { ayarServis = null; ayarServisCiz(); }
+    else if (b.matches("[data-ayar-saat-kaydet]")) {
+      b.disabled = true;
+      try { const r = await api("servis_saat_kaydet", { saatler: ayarServis }); ayarlar.servis_saatleri = r.saatler; sakla.koy("sk_servis_saat", r.saatler); ayarServis = null; ayarServisCiz(); mesaj("Servis saatleri kaydedildi."); }
+      catch (err) { mesaj(err.message); b.disabled = false; }
+    }
+  });
+  $("#yonetim").addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-ayar-form]"); if (!f) return;
+    e.preventDefault();
+    const d = f.querySelector("button[type=submit]"); d.disabled = true;
+    try {
+      if (f.dataset.ayarForm === "devriye") {
+        await api("devriye_mesai", { bas: f.bas.value, bit: f.bit.value });
+        ayarlar.devriye_mesai = `${f.bas.value}-${f.bit.value}`; mesaj("Devriye mesai saatleri kaydedildi.");
+      } else if (f.dataset.ayarForm === "restoran") {
+        const x = await api("restoran_tel", { tel: f.tel.value }); ayarlar.restoran_tel = x.tel; mesaj(`Sipariş telefonu kaydedildi: ${x.tel}`);
+      }
+    } catch (err) { mesaj(err.message); }
+    d.disabled = false;
   });
 
   // ---------- Ortağa davet (yönetici) ----------
@@ -2417,7 +2588,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <div class="saat-ekle"><input id="saat-yeni" type="time" aria-label="Yeni sefer saati"><button type="button" class="kucuk-dugme" id="saat-ekle">＋ Saat ekle</button></div>
       <div class="dugmeler"><button type="button" class="ikincil" id="saat-vazgec">Vazgeç</button><button type="button" class="ana-dugme" id="saat-kaydet">Kaydet</button></div>` : `
       <ul>${liste.map((x) => `<li>${kac(x)}</li>`).join("")}</ul>
-      ${yonetici() ? `<button type="button" class="ikincil saat-degistir" id="saat-degistir">✏️ Saatleri değiştir</button>` : ""}`;
+      ${yonetici() ? `<p class="ipucu">Saatleri Üyeler ve Ayarlar → Davet ve Ayarlar'dan değiştirebilirsiniz.</p>` : ""}`;
   }
   $("#servis-saatler").addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -2663,7 +2834,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <div data-link-onizleme class="paylasim-onizleme" hidden></div>
         <button class="ana-dugme" type="submit">📣 ${b === "duyuru" ? "Duyur ve herkese bildir" : b === "muhasebe" ? "Paylaş ve yönetime bildir" : "Paylaş ve herkese bildir"}</button>
         ${b === "muhasebe" ? `<small class="ipucu">Muhasebe bölümünü yalnızca yönetici, yönetim kurulu üyeleri ve muhasebe görür; ortaklar görmez.</small>` : ""}
-        ${b === "restoran" ? `<details class="restoran-tel-ayar"><summary>📞 Sipariş telefonunu değiştir</summary>
+        ${b === "restoran" && oturum?.rol === "restoran" ? `<details class="restoran-tel-ayar"><summary>📞 Sipariş telefonunu değiştir</summary>
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button>
         </details>` : ""}
@@ -2782,7 +2953,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // ---------- Kullanım raporu (yalnızca yönetici) ----------
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
-    aidat: "💳 Aidat", plaka: "🚗 Plaka-Kimlik Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
+    aidat: "💳 Aidat", personel: "👷 Personel", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Aylık Faaliyet Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
@@ -3042,7 +3213,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3079,6 +3250,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Üyeler ve Ayarlar yalnızca yöneticide; onay bekleyen üye varsa sayısı yazar
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
+    $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -3086,7 +3258,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // (duyuruları o da görür)
     if (oturum?.rol === "restoran") for (const k of document.querySelectorAll("#ana-kutular .ana-kutu")) k.hidden = !["restoran", "duyuru"].includes(k.dataset.ac);
     duyuruRozeti();
-    // Yönetim Kurulu'nu görenlerde o en üstte tam genişlik, Parsel Temsilcisi onun eski yerinde (Restoran'dan sonra) yarım kutu.
+    // Yönetim Kurulu'nu görenlerde o en üstte tam genişlik, Parsel Temsilcisi hemen arkasında yarım kutu.
     // Ortaklarda Parsel Temsilcisi en üstte tam genişlik kalır.
     const kutular = $("#ana-kutular"), ykKutu = $("#ana-kutular [data-ac=yonetim]"), rsKutu = $("#ana-kutular [data-ac=restoran]");
     const takas = !ykKutu.hidden && !pk.hidden;
@@ -3095,7 +3267,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     rsKutu.after(svKutu);
     if (takas) {
       kutular.prepend(ykKutu);
-      svKutu.after(pk);
+      ykKutu.after(pk);
       if (!ortakMi() && parsel?.temsilciler?.length) pk.querySelector("small").textContent = `${parsel.temsilciler.length} temsilci`;
     } else {
       kutular.prepend(pk);
@@ -3117,7 +3289,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     history.pushState({ ana: 1 }, "", "#" + MODUL_ADRES[b.dataset.ac]);
@@ -3288,37 +3460,233 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
 
-  function aidatCiz(v) {
-    $("#aidat").innerHTML = `
-      <p class="modul-alt">Yıl içinde ödenmesi gereken ödemeler. Resme dokunursanız tam ekran açılır, iki parmakla büyütebilirsiniz.</p>
-      ${v.resimler.length ? v.resimler.map((x) => `
-      <figure class="aidat-resim">
-        ${x.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(x.url)}" aria-label="Tam ekran aç"><img src="${kac(x.url)}" alt="${kac(x.baslik || "Aidat")}"></button>` : `<div class="foto-bos">Resim açılamadı</div>`}
-        <figcaption><span>${x.baslik ? `<b>${kac(x.baslik)}</b><br>` : ""}${tarihSaat(x.created_at)}</span>
-          ${v.ekleyebilir ? `<button type="button" class="kucuk-dugme tehlike" data-aidat-sil="${x.id}">🗑 Sil</button>` : ""}</figcaption>
-      </figure>`).join("") : `<p class="bos">Henüz aidat bilgisi eklenmedi.</p>`}
-      ${v.ekleyebilir ? `
-      <form class="kart aidat-ekle" id="aidat-form">
-        <label>Başlık (isteğe bağlı)
-          <input name="baslik" maxlength="120" placeholder="Örn. 2027 yılı aidat ve ödemeler">
-        </label>
-        <label class="foto-dugme"><input id="aidat-dosya" type="file" accept="image/*" hidden><span>➕ Resim ekle</span></label>
-        <small class="ipucu">Resmi seçtiğiniz anda eklenir ve herkese bildirilir.</small>
-      </form>` : ""}`;
+  // Aidat: aylık ödeme tablosu. Yönetici ve muhasebe "Düzenle" ile tutarları elle girer.
+  let aidatVeri = null, aidatTaslak = null;
+  const aidatTl = (n) => n === null || n === undefined || n === "" || !Number.isFinite(Number(n)) ? "–"
+    : Number(n).toLocaleString("tr-TR", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
+  // "1.250", "2.343,80", "2343.80", "6750" → sayı; boş → null; anlaşılmazsa NaN
+  function aidatSayi(m) {
+    let t = String(m ?? "").replace(/\s|TL|₺/gi, "");
+    if (!t) return null;
+    if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    const n = Number(t);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
   }
+  const aidatToplam = (dizi) => dizi.reduce((a, x) => a + (x !== null && Number.isFinite(Number(x)) ? Number(x) : 0), 0);
 
-  $("#aidat").addEventListener("change", async (e) => {
-    if (e.target.id !== "aidat-dosya") return;
+  function aidatCiz(v) {
+    if (v) aidatVeri = v;
+    v = aidatVeri;
+    if (aidatTaslak) return aidatDuzenleCiz();
+    const t = v.tablo;
+    if (!t) {
+      $("#aidat").innerHTML = `<p class="bos">Henüz aidat tablosu girilmedi.</p>${v.ekleyebilir ? `<button type="button" class="ana-dugme" data-aidat-duzenle>✏️ Tabloyu doldur</button>` : ""}`;
+      return;
+    }
+    const kol = t.kolonlar, sat = t.satirlar;
+    const kolTop = kol.map((_, i) => aidatToplam(sat.map((r) => r[i])));
+    $("#aidat").innerHTML = `
+      ${t.baslik ? `<h2 class="aidat-baslik">${kac(t.baslik)}</h2>` : ""}
+      <p class="modul-alt">Yıl içinde aylara göre ödenmesi gereken tutarlar (TL). Tabloyu büyütmek için telefonu yan çevirebilirsiniz.</p>
+      <div class="aidat-kap"><table class="aidat-tablo">
+        <thead><tr><th class="ay">Ay</th>${kol.map((k) => `<th>${kac(k)}</th>`).join("")}<th class="top">Aylık Toplam</th></tr></thead>
+        <tbody>${AYLAR.map((ay, a) => `<tr><th class="ay">${ay}</th>${kol.map((_, i) => {
+          const x = sat[a]?.[i], dolu = x !== null && x !== undefined && Number(x) !== 0;
+          return `<td class="${i === 0 ? "ilk" : dolu ? "vurgu" : ""}">${dolu ? aidatTl(x) : "–"}</td>`; }).join("")}
+          <td class="top">${aidatTl(aidatToplam(sat[a] || []))}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><th class="ay">Yıl Toplamı</th>${kolTop.map((x) => `<td>${aidatTl(x)}</td>`).join("")}<td>${aidatTl(aidatToplam(kolTop))}</td></tr></tfoot>
+      </table></div>
+      <p class="ipucu">Son güncelleme: ${tarihSaat(t.updated_at)}</p>
+      ${v.ekleyebilir ? `<button type="button" class="ana-dugme" data-aidat-duzenle>✏️ Tabloyu düzenle</button>` : ""}`;
+    aidatSigdir();
+  }
+  // Tablo telefonun genişliğine sığana kadar yazı küçülür (en az 10.5 px); yine sığmazsa yana kaydırılır
+  function aidatSigdir() {
+    const kap = $("#aidat .aidat-kap"), tb = kap?.querySelector(".aidat-tablo"); if (!kap || !tb || !kap.clientWidth) return;
+    let f = 16; tb.style.fontSize = f + "px";
+    while (tb.offsetWidth > kap.clientWidth - 8 && f > 10.5) { f -= 0.5; tb.style.fontSize = f + "px"; }
+  }
+  window.addEventListener("resize", () => { if (!$("#ekran-aidat").hidden && !aidatTaslak) aidatSigdir(); });
+
+  function aidatDuzenleCiz() {
+    const t = aidatTaslak;
+    const kolTop = t.kolonlar.map((_, i) => aidatToplam(t.satirlar.map((r) => aidatSayi(r[i]))));
+    $("#aidat").innerHTML = `
+      <div class="kart aidat-duzen">
+        <label>Başlık (isteğe bağlı)<input data-aidat-baslik maxlength="120" value="${kac(t.baslik || "")}" placeholder="Örn. 2027 Yılı Ödemeleri"></label>
+        <p class="ipucu">Tutarları yazın; boş bırakılan hücre “–” görünür. Kuruş için virgül kullanın (örn. 2.343,80). Sütun adlarını değiştirebilir, sütun ekleyip silebilirsiniz.</p>
+        <div class="aidat-kap"><table class="aidat-tablo duzen">
+          <thead><tr><th class="ay">Ay</th>${t.kolonlar.map((k, i) => `<th><textarea rows="2" data-aidat-kol="${i}" maxlength="60">${kac(k)}</textarea>
+            ${t.kolonlar.length > 1 ? `<button type="button" class="aidat-kol-sil" data-aidat-kol-sil="${i}">✕ Sil</button>` : ""}</th>`).join("")}<th class="top">Aylık Toplam</th></tr></thead>
+          <tbody>${AYLAR.map((ay, a) => `<tr><th class="ay">${ay}</th>${t.kolonlar.map((_, i) => {
+            const d = t.satirlar[a][i], hata = Number.isNaN(aidatSayi(d));
+            return `<td><input inputmode="decimal" data-aidat-h="${a},${i}" value="${kac(d ?? "")}" class="${hata ? "hatali" : ""}"></td>`; }).join("")}
+            <td class="top" data-aidat-ay-top="${a}">${aidatTl(aidatToplam(t.satirlar[a].map(aidatSayi)))}</td></tr>`).join("")}</tbody>
+          <tfoot><tr><th class="ay">Yıl Toplamı</th>${kolTop.map((x, i) => `<td data-aidat-kol-top="${i}">${aidatTl(x)}</td>`).join("")}<td data-aidat-genel>${aidatTl(aidatToplam(kolTop))}</td></tr></tfoot>
+        </table></div>
+        ${t.kolonlar.length < 8 ? `<button type="button" class="ikincil" data-aidat-kol-ekle>➕ Sütun ekle</button>` : ""}
+        <label class="aidat-bildir"><input type="checkbox" data-aidat-bildir> Kaydedince herkese bildirim gönder</label>
+        <div class="dugmeler"><button type="button" class="ikincil" data-aidat-vazgec>Vazgeç</button><button type="button" class="ana-dugme" data-aidat-kaydet>💾 Kaydet</button></div>
+      </div>`;
+  }
+  // Yazarken toplamlar güncellenir (ekran yeniden çizilmez, imleç kaybolmaz)
+  function aidatToplamlariYaz() {
+    const t = aidatTaslak;
+    t.satirlar.forEach((r, a) => { const e = $(`[data-aidat-ay-top="${a}"]`); if (e) e.textContent = aidatTl(aidatToplam(r.map(aidatSayi))); });
+    const kolTop = t.kolonlar.map((_, i) => aidatToplam(t.satirlar.map((r) => aidatSayi(r[i]))));
+    kolTop.forEach((x, i) => { const e = $(`[data-aidat-kol-top="${i}"]`); if (e) e.textContent = aidatTl(x); });
+    const g = $("[data-aidat-genel]"); if (g) g.textContent = aidatTl(aidatToplam(kolTop));
+  }
+  $("#aidat").addEventListener("input", (e) => {
+    const t = aidatTaslak; if (!t) return;
+    if (e.target.matches("[data-aidat-h]")) {
+      const [a, i] = e.target.dataset.aidatH.split(",").map(Number);
+      t.satirlar[a][i] = e.target.value;
+      e.target.classList.toggle("hatali", Number.isNaN(aidatSayi(e.target.value)));
+      aidatToplamlariYaz();
+    } else if (e.target.matches("[data-aidat-kol]")) t.kolonlar[Number(e.target.dataset.aidatKol)] = e.target.value;
+    else if (e.target.matches("[data-aidat-baslik]")) t.baslik = e.target.value;
+  });
+  $("#aidat").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.matches("[data-aidat-duzenle]")) {
+      const t = aidatVeri?.tablo;
+      aidatTaslak = t ? { baslik: t.baslik || "", kolonlar: [...t.kolonlar], satirlar: t.satirlar.map((r) => r.map((x) => x === null || x === undefined ? "" : aidatTl(x))) }
+        : { baslik: "", kolonlar: ["Aidat"], satirlar: AYLAR.map(() => [""]) };
+      aidatDuzenleCiz();
+    } else if (b.matches("[data-aidat-vazgec]")) { aidatTaslak = null; aidatCiz(); }
+    else if (b.matches("[data-aidat-kol-ekle]")) { aidatTaslak.kolonlar.push("Yeni sütun"); aidatTaslak.satirlar.forEach((r) => r.push("")); aidatDuzenleCiz(); }
+    else if (b.matches("[data-aidat-kol-sil]")) {
+      const i = Number(b.dataset.aidatKolSil);
+      if (!confirm(`“${aidatTaslak.kolonlar[i]}” sütunu ve içindeki tutarlar silinsin mi?`)) return;
+      aidatTaslak.kolonlar.splice(i, 1); aidatTaslak.satirlar.forEach((r) => r.splice(i, 1)); aidatDuzenleCiz();
+    } else if (b.matches("[data-aidat-kaydet]")) {
+      const t = aidatTaslak;
+      if (t.kolonlar.some((k) => !k.trim())) return mesaj("Her sütunun bir adı olmalı.");
+      const satirlar = t.satirlar.map((r) => r.map(aidatSayi));
+      if (satirlar.some((r) => r.some((x) => Number.isNaN(x)))) return mesaj("Kırmızı çerçeveli tutarlar anlaşılmadı. Yalnızca rakam yazın (örn. 6.750 ya da 2.343,80).");
+      b.disabled = true; b.textContent = "Kaydediliyor…";
+      try {
+        const bildir = !!$("[data-aidat-bildir]")?.checked;
+        await api("aidat_kaydet", { baslik: t.baslik.trim(), kolonlar: t.kolonlar.map((k) => k.trim()), satirlar, bildir });
+        aidatTaslak = null;
+        mesaj(bildir ? "Aidat tablosu kaydedildi. Herkese bildirildi." : "Aidat tablosu kaydedildi.");
+        await aidatAc();
+      } catch (err) { mesaj(err.message); b.disabled = false; b.textContent = "💾 Kaydet"; }
+    }
+  });
+  // ---------- Personel: mesai saatleri, görev, telefon, fotoğraf; Ara / WhatsApp ----------
+  const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
+  let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni-genel" | "yeni-guvenlik" | id
+  const personelTel = (t) => telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
+  async function personelAc() {
+    if (!PERSONEL_GOREN.includes(oturum?.rol)) return anaAc();
+    if (location.hash !== "#personel") history.replaceState(null, "", "#personel");
+    goster("personel");
+    const k = $("#personel");
+    if (!personelVeri) k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { personelVeri = await api("personel_liste"); personelCiz(); }
+    catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function personelForm(p, bolum = p?.bolum || "genel") {
+    return `<form class="kart personel-form" data-personel-form="${p?.id ?? "yeni"}" data-bolum="${bolum}">
+      <h3>${p ? "Personeli düzenle" : bolum === "guvenlik" ? "➕ Yeni güvenlik personeli" : "➕ Yeni personel"}</h3>
+      <label>Bölüm<select name="bolum"><option value="genel"${bolum === "genel" ? " selected" : ""}>👷 Personel</option><option value="guvenlik"${bolum === "guvenlik" ? " selected" : ""}>🛡️ Güvenlik Personeli</option></select></label>
+      <label>Adı soyadı<input name="ad" required maxlength="80" value="${kac(p?.ad || "")}"></label>
+      <label>Görevi<input name="gorev" maxlength="80" value="${kac(p?.gorev || "")}" placeholder="Örn. Bahçıvan, Güvenlik, Temizlik"></label>
+      <label>Cep telefonu<input name="telefon" type="tel" inputmode="tel" maxlength="20" value="${kac(p?.telefon ? personelTel(p.telefon) : "")}" placeholder="0532 123 45 67"></label>
+      <div class="personel-foto-sec">
+        <span class="personel-foto" data-personel-onizle>${p?.resim_url ? `<img src="${kac(p.resim_url)}" alt="">` : "👤"}</span>
+        <label class="foto-dugme"><input type="file" accept="image/*" name="foto" hidden><span>📷 ${p?.resim_url ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}</span></label>
+        ${p?.resim_url ? `<label class="personel-resim-sil"><input type="checkbox" name="resim_sil"> Fotoğrafı kaldır</label>` : ""}
+      </div>
+      <div class="dugmeler">
+        ${p ? `<button type="button" class="kucuk-dugme tehlike" data-personel-sil="${p.id}">🗑 Sil</button>` : ""}
+        <button type="button" class="ikincil" data-personel-vazgec>Vazgeç</button>
+        <button type="submit" class="ana-dugme">💾 Kaydet</button>
+      </div>
+    </form>`;
+  }
+  function personelCiz() {
+    const v = personelVeri; if (!v) return;
+    const kart = (p) => {
+      if (personelDuzen === p.id) return personelForm(p);
+      const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
+      return `<div class="kart personel-kart">
+        <div class="personel-kimlik">
+          <span class="personel-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "👤"}</span>
+          <div><b>${kac(p.ad)}</b>${p.gorev ? `<span class="personel-gorev">${kac(p.gorev)}</span>` : ""}${p.telefon ? `<span class="personel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}</div>
+          ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-personel-duzenle="${p.id}">✏️</button>` : ""}
+        </div>
+        ${tel ? `<div class="parsel-dugmeler personel-dugmeler">
+          <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
+          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+        </div>` : ""}
+      </div>`;
+    };
+    $("#personel").innerHTML = `
+      ${personelDuzen === "mesai" ? `<form class="kart personel-mesai" data-mesai-form>
+          <h2>🕘 Mesai Saatleri</h2>
+          <textarea name="mesai" rows="5" maxlength="800" placeholder="Örn.&#10;Hafta içi: 08:00 – 18:00&#10;Cumartesi: 09:00 – 14:00&#10;Pazar: Kapalı">${kac(v.mesai || "")}</textarea>
+          <div class="dugmeler"><button type="button" class="ikincil" data-personel-vazgec>Vazgeç</button><button type="submit" class="ana-dugme">💾 Kaydet</button></div>
+        </form>`
+      : `<section class="kart personel-mesai">
+          <h2>🕘 Mesai Saatleri</h2>
+          ${v.mesai ? `<p class="mesai-metin">${kac(v.mesai)}</p>` : `<p class="bos">Mesai saatleri henüz yazılmadı.</p>`}
+          ${v.duzenler ? `<button type="button" class="ikincil" data-mesai-duzenle>✏️ Mesai saatlerini değiştir</button>` : ""}
+        </section>`}
+      ${[["genel", "👷 Personel", "Personel ekle"], ["guvenlik", "🛡️ Güvenlik Personeli", "Güvenlik personeli ekle"]].map(([b, baslik, ekle]) => {
+        const liste = v.personel.filter((p) => (p.bolum || "genel") === b);
+        return `<section class="personel-bolum bolum-${b}">
+          <h2 class="personel-baslik">${baslik} <small>${liste.length}</small></h2>
+          ${liste.length ? liste.map(kart).join("") : `<p class="bos">${b === "guvenlik" ? "Henüz güvenlik personeli eklenmedi." : "Henüz personel eklenmedi."}</p>`}
+          ${v.duzenler ? (personelDuzen === "yeni-" + b ? personelForm(null, b) : `<button type="button" class="ana-dugme" data-personel-yeni="${b}">➕ ${ekle}</button>`) : ""}
+        </section>`; }).join("")}`;
+    if (personelDuzen !== null)
+      $("#personel [data-personel-form], #personel [data-mesai-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  $("#personel").addEventListener("click", async (e) => {
+    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.matches("[data-mesai-duzenle]")) { personelDuzen = "mesai"; personelCiz(); }
+    else if (b.matches("[data-personel-yeni]")) { personelDuzen = "yeni-" + b.dataset.personelYeni; personelCiz(); }
+    else if (b.matches("[data-personel-duzenle]")) { personelDuzen = Number(b.dataset.personelDuzenle); personelCiz(); }
+    else if (b.matches("[data-personel-vazgec]")) { personelDuzen = null; personelCiz(); }
+    else if (b.matches("[data-personel-sil]")) {
+      const p = personelVeri.personel.find((x) => x.id === Number(b.dataset.personelSil));
+      if (!confirm(`${p?.ad || "Bu personel"} listeden silinsin mi?`)) return;
+      b.disabled = true;
+      try { await api("personel_sil", { id: p.id }); personelDuzen = null; mesaj("Personel silindi."); await personelAc(); }
+      catch (err) { mesaj(err.message); b.disabled = false; }
+    }
+  });
+  // Seçilen fotoğraf hemen formda görünür
+  $("#personel").addEventListener("change", (e) => {
+    if (e.target.name !== "foto") return;
     const f = e.target.files?.[0]; if (!f) return;
-    const etiket = e.target.nextElementSibling;
-    etiket.textContent = "Yükleniyor…";
+    const o = e.target.closest("form").querySelector("[data-personel-onizle]");
+    o.innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+    e.target.nextElementSibling.textContent = "📷 Fotoğrafı değiştir";
+  });
+  $("#personel").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    d.disabled = true; d.textContent = "Kaydediliyor…";
     try {
-      const blob = await kucult(f, 2400);
-      const yol = await fotoYukle(blob, "aidat");
-      await api("aidat_ekle", { yol, baslik: $("#aidat-form").baslik.value });
-      mesaj("Resim eklendi. Herkese bildirildi.");
-      await aidatAc();
-    } catch (err) { mesaj(err.message); etiket.textContent = "➕ Resim ekle"; e.target.value = ""; }
+      if (f.matches("[data-mesai-form]")) {
+        await api("personel_mesai", { mesai: f.mesai.value });
+        mesaj("Mesai saatleri kaydedildi.");
+      } else {
+        const id = f.dataset.personelForm === "yeni" ? null : Number(f.dataset.personelForm);
+        const dosya = f.foto.files?.[0];
+        const resim = dosya ? await fotoYukle(await kucult(dosya, 900), "personel") : undefined;
+        await api("personel_kaydet", { id, bolum: f.bolum.value, ad: f.ad.value, gorev: f.gorev.value, telefon: f.telefon.value, resim, resim_sil: !!f.resim_sil?.checked });
+        mesaj(id ? "Personel bilgileri kaydedildi." : "Personel eklendi.");
+      }
+      personelDuzen = null;
+      await personelAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
   });
   // ---------- Tam ekran resim: iki parmakla büyütülür; telefonun geri tuşu da kapatır ----------
   let resimHarita = null;
@@ -3356,14 +3724,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#resim-kapat").addEventListener("click", () => resimKapat());
   window.addEventListener("popstate", () => resimKapat(true));
 
-  $("#aidat").addEventListener("click", async (e) => {
-    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
-    const b = e.target.closest("[data-aidat-sil]"); if (!b) return;
-    if (!confirm("Bu resim herkesten silinsin mi?")) return;
-    b.disabled = true;
-    try { await api("aidat_sil", { id: Number(b.dataset.aidatSil) }); mesaj("Resim silindi."); await aidatAc(); }
-    catch (err) { mesaj(err.message); b.disabled = false; }
-  });
 
   // ---------- Yönetim iş programı (takvim): gün / hafta / ay ----------
   const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -3739,6 +4099,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#sokak-numaralari" && $("#ekran-sokaklar").hidden) return sokaklarAc();
     if (location.hash === "#uyeler") return yonetimAc();
     if (location.hash === "#aidat") return aidatAc();
+    if (location.hash === "#personel") return personelAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
