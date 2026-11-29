@@ -3501,7 +3501,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const kolTop = kol.map((_, i) => aidatToplam(sat.map((r) => r[i])));
     $("#aidat").innerHTML = `
       ${t.baslik ? `<h2 class="aidat-baslik">${kac(t.baslik)}</h2>` : ""}
-      <p class="modul-alt">Yıl içinde aylara göre ödenmesi gereken tutarlar (TL). Tabloyu büyütmek için telefonu yan çevirebilirsiniz.</p>
+      <p class="modul-alt">Tabloyu büyütmek için telefonu yan çevirebilirsiniz.</p>
       <div class="aidat-kap"><table class="aidat-tablo">
         <thead><tr><th class="ay">Ay</th>${kol.map((k) => `<th>${kac(k)}</th>`).join("")}<th class="top">Aylık Toplam</th></tr></thead>
         <tbody>${AYLAR.map((ay, a) => `<tr><th class="ay">${ay}</th>${kol.map((_, i) => {
