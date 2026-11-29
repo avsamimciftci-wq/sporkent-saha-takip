@@ -283,8 +283,25 @@ const haftaBasi = (gun: string) => {
 };
 const gunEkle = (gun: string, n: number) => new Date(Date.parse(gun + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
+// Günlük Kontrol kalemleri veritabanında: Yönetim Kurulu Başkanı ekler / değiştirir / siler
+async function kontrolKalemleri(): Promise<{ id: string; baslik: string }[]> {
+  const { data, error } = await db.from("kontrol_kalemleri").select("id, baslik").eq("silindi", false).order("sira").order("created_at");
+  if (error || !data) return KONTROL.bolumler[0].kalemler.map((k) => ({ id: k.id, baslik: k.baslik }));
+  return data;
+}
+async function kontrolProgrami() {
+  const k = await kontrolKalemleri();
+  return { ...KONTROL, bolumler: [{ harf: "A", baslik: "", kalemler: k.map((x) => ({ ...x, aciklama: "" })) }] };
+}
+// Geçerli kalem: günlük / haftalık programdakiler ya da Günlük Kontrol'ün silinmemiş kalemleri
+function kalemGecerliMi(kontrolIdleri: Set<string>) {
+  return (k: string) => k.startsWith("K-") ? kontrolIdleri.has(k) : KALEM_IDLERI.has(k);
+}
+
 // gecmisli: geçmiş günler / haftalar özeti yalnızca yöneticiye gönderilir
 async function gorevDurumu(gun: string, gecmisli = false) {
+  const kontrol = await kontrolProgrami();
+  const gecerli = kalemGecerliMi(new Set(kontrol.bolumler[0].kalemler.map((k) => k.id)));
   const hafta = haftaBasi(gun);
   const { data: isaretler, error } = await db.from("gorev_isaretleri").select("tur, donem, kalem, ad, rol, isaret_at, foto")
     .or(`and(tur.in.(gunluk,kontrol),donem.eq.${gun}),and(tur.eq.haftalik,donem.eq.${hafta})`);
@@ -300,7 +317,7 @@ async function gorevDurumu(gun: string, gecmisli = false) {
     const { data: eski } = await db.from("gorev_isaretleri").select("tur, donem, kalem")
       .gte("donem", gunEkle(haftaBasi(bugun), -7 * 7));
     const say = (tur: string, donem: string) =>
-      (eski ?? []).filter((x: any) => x.tur === tur && x.donem === donem && KALEM_IDLERI.has(x.kalem)).length;
+      (eski ?? []).filter((x: any) => x.tur === tur && x.donem === donem && gecerli(x.kalem)).length;
     // Günlük: o gün devriye yapan kişi sayısı (müdür ve şef)
     const { data: dk } = await db.from("devriye_turlari").select("gun, ad").gte("gun", gunEkle(bugun, -13));
     const ugranan = (d: string) => new Set((dk ?? []).filter((x: any) => x.gun === d).map((x: any) => x.ad)).size;
@@ -309,12 +326,12 @@ async function gorevDurumu(gun: string, gecmisli = false) {
     kontrolGunler = Array.from({ length: 14 }, (_, i) => gunEkle(bugun, -i)).map((d) => ({ donem: d, yapilan: say("kontrol", d) }));
   }
   return {
-    program: { gunluk: GUNLUK, haftalik: HAFTALIK, kontrol: KONTROL },
+    program: { gunluk: GUNLUK, haftalik: HAFTALIK, kontrol },
     gun, hafta, bugun, buHafta: haftaBasi(bugun),
-    isaretler: (isaretler ?? []).filter((x: any) => KALEM_IDLERI.has(x.kalem))
+    isaretler: (isaretler ?? []).filter((x: any) => gecerli(x.kalem))
       .map(({ foto, ...x }: any) => ({ ...x, foto_url: foto ? fotoAdres.get(foto) ?? null : null })),
     gecmisGorur: gecmisli,
-    gecmis: { gunler, haftalar, kontrolGunler, gunlukToplam: await devriyeciSayisi(), haftalikToplam: kalemSayisi(HAFTALIK), kontrolToplam: kalemSayisi(KONTROL) },
+    gecmis: { gunler, haftalar, kontrolGunler, gunlukToplam: await devriyeciSayisi(), haftalikToplam: kalemSayisi(HAFTALIK), kontrolToplam: kalemSayisi(kontrol) },
   };
 }
 const devriyeciSayisi = async () => {
@@ -326,7 +343,7 @@ async function gorevHatirlat() {
   const bugun = sonGun(new Date(), 0);
   const sonuc: Record<string, unknown> = {};
   sonuc.gunluk = await bildir(GOREV_ISARETLEYEN, "📍 Günlük işler",
-    `Devriyeye çıkarken "Devriyeyi Başlat"a, bitince "Devriyeyi Bitir"e basın. Günlük Kontrol listesindeki ${kalemSayisi(KONTROL)} işi yapıldıkça işaretleyin.`, { sayfa: "gorevler" });
+    `Devriyeye çıkarken "Devriyeyi Başlat"a, bitince "Devriyeyi Bitir"e basın. Günlük Kontrol listesindeki ${(await kontrolKalemleri()).length} işi yapıldıkça işaretleyin.`, { sayfa: "gorevler" });
   // Pazartesi: haftalık program da hatırlatılır
   if (haftaBasi(bugun) === bugun) {
     sonuc.haftalik = await bildir(GOREV_ISARETLEYEN, "📋 Haftalık görevler",
@@ -1417,11 +1434,47 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { ...(await gorevDurumu(gun, gecmisli)), isaretleyebilir: GOREV_ISARETLEYEN.includes(rol), devriye: await devriyeVerisi(gun, u) };
     }
 
+    case "kontrol_kalem": {
+      // Günlük Kontrol kalemleri: yalnızca Yönetim Kurulu Başkanı (yönetici)
+      yonetici();
+      const islemTur = String(g.islem ?? "");
+      if (islemTur === "ekle") {
+        const baslik = temiz(g.baslik, 120);
+        if (!baslik) throw new Hata("Kalemin adını yazın.");
+        const { data: hepsi } = await db.from("kontrol_kalemleri").select("id, sira");
+        const enBuyuk = Math.max(0, ...(hepsi ?? []).map((x: any) => Number(String(x.id).slice(2)) || 0));
+        const sira = Math.max(0, ...(hepsi ?? []).map((x: any) => x.sira || 0)) + 1;
+        const { error } = await db.from("kontrol_kalemleri").insert({ id: `K-${enBuyuk + 1}`, baslik, sira });
+        if (error) throw error;
+      } else {
+        const id = temiz(g.id, 10);
+        const { data: k } = await db.from("kontrol_kalemleri").select("id, sira").eq("id", id).eq("silindi", false).maybeSingle();
+        if (!k) throw new Hata("Kalem bulunamadı.");
+        if (islemTur === "degistir") {
+          const baslik = temiz(g.baslik, 120);
+          if (!baslik) throw new Hata("Kalemin adını yazın.");
+          await db.from("kontrol_kalemleri").update({ baslik }).eq("id", id);
+        } else if (islemTur === "sil") {
+          // Geçmiş işaretler korunur; kalem listeden kalkar
+          await db.from("kontrol_kalemleri").update({ silindi: true }).eq("id", id);
+        } else if (islemTur === "yukari" || islemTur === "asagi") {
+          const liste = await kontrolKalemleri();
+          const i = liste.findIndex((x) => x.id === id), j = islemTur === "yukari" ? i - 1 : i + 1;
+          if (i >= 0 && j >= 0 && j < liste.length) {
+            [liste[i], liste[j]] = [liste[j], liste[i]];
+            for (const [n, x] of liste.entries()) await db.from("kontrol_kalemleri").update({ sira: n + 1 }).eq("id", x.id);
+          }
+        } else throw new Hata("Geçersiz işlem.");
+      }
+      const gun = sonGun(new Date(), 0);
+      return { ...(await gorevDurumu(gun, true)), isaretleyebilir: false, devriye: await devriyeVerisi(gun, u) };
+    }
+
     case "gorev_isaretle": {
       // Yalnızca müdür ve şef, yalnızca bugünün ve bu haftanın kalemlerini işaretler / geri alır
       if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Görevleri yalnızca müdür ve şef işaretleyebilir.", 403);
       const kalem = temiz(g.kalem, 10);
-      if (!KALEM_IDLERI.has(kalem)) throw new Hata("Böyle bir görev kalemi yok.");
+      if (!kalemGecerliMi(new Set((await kontrolKalemleri()).map((k) => k.id)))(kalem)) throw new Hata("Böyle bir görev kalemi yok.");
       const tur = kalem.startsWith("G-") ? "gunluk" : kalem.startsWith("K-") ? "kontrol" : "haftalik";
       const bugun = sonGun(new Date(), 0);
       const donem = tur === "haftalik" ? haftaBasi(bugun) : bugun;
@@ -2596,16 +2649,28 @@ async function eskiDevriyeSil() {
   const sinir = sonGun(new Date(Date.now() - DEVRIYE_SAKLAMA_GUN * 864e5), 0);
   await db.from("devriye_turlari").delete().lt("gun", sinir); // izleri de birlikte silinir
 }
-// ---------- Aylık Faaliyet Raporu ----------
+// ---------- Saha Takip Raporu (aylık) ----------
 type RaporTur = "tum" | "yk" | "saha";
 const RAPOR_TURLERI: RaporTur[] = ["tum", "yk", "saha"];
-const raporYolu = (ay: string, tur: RaporTur) => `raporlar/faaliyet-${ay}-${tur}.pdf`;
-// Paylaşım linki: WhatsApp'tan gönderilebilsin diye 1 yıl geçerli
-const raporLinkleri = async (ay: string) => {
-  const { data } = await db.storage.from(BUCKET).createSignedUrls(RAPOR_TURLERI.map((t) => raporYolu(ay, t)), 60 * 60 * 24 * 365);
-  return Object.fromEntries(RAPOR_TURLERI.map((t, i) => [t, data?.[i]?.error ? null : data?.[i]?.signedUrl ?? null]));
-};
 const AY_ADLARI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const RAPOR_ADI: Record<RaporTur, string> = { tum: "Saha Takip Raporu", yk: "YK Saha Takip Raporu", saha: "Saha Takip Raporu (Ortak Bildirimleri)" };
+// Dosya adı ayın adıyla: "Kasım 2026 Saha Takip Raporu.pdf" (depoda Türkçe harfsiz yazılır, indirilen dosyanın adı Türkçe)
+const raporAdi = (ay: string, tur: RaporTur) => `${AY_ADLARI[Number(ay.slice(5, 7)) - 1]} ${ay.slice(0, 4)} ${RAPOR_ADI[tur]}`;
+const asciiAd = (s: string) => s.replace(/ı/g, "i").replace(/İ/g, "I").replace(/ş/g, "s").replace(/Ş/g, "S").replace(/ğ/g, "g").replace(/Ğ/g, "G")
+  .replace(/ü/g, "u").replace(/Ü/g, "U").replace(/ö/g, "o").replace(/Ö/g, "O").replace(/ç/g, "c").replace(/Ç/g, "C").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const raporYolu = (ay: string, tur: RaporTur) => `raporlar/${ay}/${asciiAd(raporAdi(ay, tur))}.pdf`;
+const eskiRaporYolu = (ay: string, tur: RaporTur) => `raporlar/faaliyet-${ay}-${tur}.pdf`;
+// Paylaşım linki: WhatsApp'tan gönderilebilsin diye 1 yıl geçerli; inen dosyanın adı "Kasım 2026 Saha Takip Raporu.pdf"
+const raporLinkleri = async (ay: string) => {
+  const sonuc: Record<string, string | null> = {};
+  for (const t of RAPOR_TURLERI) {
+    const ad = `${raporAdi(ay, t)}.pdf`;
+    let { data } = await db.storage.from(BUCKET).createSignedUrl(raporYolu(ay, t), 60 * 60 * 24 * 365, { download: ad });
+    if (!data) ({ data } = await db.storage.from(BUCKET).createSignedUrl(eskiRaporYolu(ay, t), 60 * 60 * 24 * 365, { download: ad }));
+    sonuc[t] = data?.signedUrl ?? null;
+  }
+  return sonuc;
+};
 async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
   const [yil, a] = ay.split("-").map(Number);
   const bas = new Date(Date.UTC(yil, a - 1, 1) - 3 * 3600e3).toISOString(); // Türkiye saatiyle ayın başı
@@ -2636,7 +2701,7 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
   }
   const yol = raporYolu(ay, "tum");
   await db.from("faaliyet_raporlari").upsert({ ay, yol, is_sayisi: hepsi.length, program_sayisi: program?.length ?? 0, olusturma: new Date().toISOString() });
-  if (bildirimle) await bildir(["baskan"], `📑 ${ayAdi} faaliyet raporları hazır`, `${hepsi.length} yapılan iş: Tüm, YK Saha Takip ve Saha Takip raporları PDF olarak hazırlandı. Açmak için dokunun.`, { sayfa: "faaliyet" });
+  if (bildirimle) await bildir(["baskan"], `📑 ${ayAdi} Saha Takip Raporu hazır`, `${hepsi.length} yapılan iş: Saha Takip, YK Saha Takip ve Ortak Bildirimleri raporları PDF olarak hazırlandı. Açmak için dokunun.`, { sayfa: "faaliyet" });
   return { ay, ayAdi, yol, is_sayisi: isler?.length ?? 0, program_sayisi: program?.length ?? 0 };
 }
 // Her akşam çağrılır; yarın ayın 1'iyse bu ayın raporu hazırlanır

@@ -1,4 +1,4 @@
-// Aylık Faaliyet Raporu: o ay yapılan bütün işler (Saha Takip + YK iş emirleri) ve İş Programı'nda yapılanlar,
+// Saha Takip Raporu (aylık): o ay yapılan bütün işler (Saha Takip + YK iş emirleri) ve İş Programı'nda yapılanlar,
 // liste + fotoğraflı ayrıntı olarak A4 PDF. Bağımlılıklar dışarıdan verilir (sunucu: npm:pdf-lib; deneme: node).
 // d = { PDFDocument, rgb, fontkit, fontNormal, fontKalin, logo? }
 // veri = { ayAdi, hazirlanma, isler: [...], program: [...] }, foto = async (yol) => Uint8Array | null
@@ -17,7 +17,7 @@ export async function raporPdf(d, veri, foto) {
   pdf.registerFontkit(d.fontkit);
   // veri.tur: "tum" (hepsi + İş Programı), "yk" (YK Saha Takip + İş Programı), "saha" (Saha Takip); kişi adları yazılmaz
   const tur = veri.tur || "tum";
-  const ad = { tum: "Aylık Faaliyet Raporu", yk: "YK Saha Takip Faaliyet Raporu", saha: "Saha Takip Faaliyet Raporu" }[tur];
+  const ad = { tum: "Saha Takip Raporu", yk: "YK Saha Takip Raporu", saha: "Saha Takip Raporu (Ortak Bildirimleri)" }[tur];
   const programVar = tur !== "saha";
   pdf.setTitle(`Sporkent Asistan - ${ad} - ${veri.ayAdi}`);
   pdf.setAuthor("Sporkent İşletme Kooperatifi");

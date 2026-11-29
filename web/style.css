@@ -1703,3 +1703,22 @@ html:not(.ana-acik) .ust-ana span { font-size: 20px; }
 .belge-sekme { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 14.5px; line-height: 1.15; }
 .belge-sekme span { font-size: 22px; }
 .belge-sekme small { font-size: 12.5px; padding: 0 8px; }
+/* Günlük Kontrol: başkanın kalem düzenleme tuşları */
+.kontrol-duzen-not { background: #eef3fb; color: #1f3a5f; border-radius: 10px; padding: 8px 10px; font-size: 14.5px; }
+.kontrol-kalem-duzen { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--cizgi); }
+.kontrol-kalem-duzen .kucuk-dugme { padding: 4px 10px; font-size: 13.5px; }
+.kontrol-kalem-duzen .kucuk-dugme:disabled { opacity: .35; }
+.kontrol-kalem-ekle { width: 100%; margin: 4px 0 12px; }
+/* Günlük Kontrol: başkanın kalem düzenleme tuşları */
+.kontrol-duzen-not { background: #eef3fb; color: #1f3a5f; border-radius: 10px; padding: 8px 10px; font-size: 14.5px; }
+.kontrol-kalem-duzen { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--cizgi); }
+.kontrol-kalem-duzen .kucuk-dugme { padding: 4px 10px; font-size: 13.5px; }
+.kontrol-kalem-duzen .kucuk-dugme:disabled { opacity: .35; }
+.kontrol-kalem-ekle { width: 100%; margin: 4px 0 12px; }
+/* Saha Takip Raporu ekranı: kısa tür tuşları */
+.faaliyet-turler { gap: 6px !important; }
+.faaliyet-tur { min-height: 0 !important; padding: 8px 12px !important; font-size: 15.5px !important; gap: 10px !important; }
+.faaliyet-tur span { font-size: 24px !important; }
+.faaliyet-satir b { font-size: 17px; }
+.faaliyet-paylas .davet-dugme { font-size: 14.5px; padding: 8px 6px; }
+.faaliyet-paylas { display: block !important; } .faaliyet-paylas .davet-dugme { display: block; width: 100%; text-align: center; }
