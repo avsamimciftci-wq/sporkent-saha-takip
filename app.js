@@ -1979,9 +1979,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       ${!guncel ? `<p class="bilgi">Geçmiş gün: yalnızca görüntüleme. <button type="button" class="kucuk-dugme" data-gun="">Bugüne dön</button></p>` : ""}
       <p class="ipucu">${duzenler ? "Yapılan işin altındaki <b>✓ Yapıldı</b>'ya dokunun. İsterseniz <b>📷 Fotoğrafla</b> ile fotoğraf da ekleyin."
         : "Listeyi müdür ve şef işaretler; siz kimin, ne zaman yaptığını ve fotoğrafları görürsünüz."}</p>
-      ${p.bolumler.flatMap((b) => b.kalemler).map((k) => {
+      ${yonetici() && guncel ? `<p class="kontrol-duzen-not">✏️ Kalemleri siz düzenlersiniz: adını değiştirmek, sırasını değiştirmek ya da silmek için kalemin üstündeki tuşları kullanın; yeni kalemi en alttan ekleyin.</p>` : ""}
+      ${p.bolumler.flatMap((b) => b.kalemler).map((k, ki, tumu) => {
         const i = isaret.get(k.id); no++;
-        return `<div class="kontrol ${i ? "yapildi" : ""}">
+        const kalemDuzen = yonetici() && guncel ? `<div class="kontrol-kalem-duzen">
+            <button type="button" class="kucuk-dugme" data-kalem-islem="degistir" data-kalem-id="${k.id}" data-kalem-ad="${kac(k.baslik)}">✏️ Adını değiştir</button>
+            <button type="button" class="kucuk-dugme" data-kalem-islem="yukari" data-kalem-id="${k.id}" ${ki === 0 ? "disabled" : ""} aria-label="Yukarı taşı">⬆</button>
+            <button type="button" class="kucuk-dugme" data-kalem-islem="asagi" data-kalem-id="${k.id}" ${ki === tumu.length - 1 ? "disabled" : ""} aria-label="Aşağı taşı">⬇</button>
+            <button type="button" class="kucuk-dugme tehlike" data-kalem-islem="sil" data-kalem-id="${k.id}" data-kalem-ad="${kac(k.baslik)}">🗑 Sil</button></div>` : "";
+        return `<div class="kontrol ${i ? "yapildi" : ""}">${kalemDuzen}
           <div class="kontrol-ust"><span class="gorev-no">${i ? "✓" : no}</span>
             <span><b>${kac(k.baslik)}</b>${i ? `<em>✓ Yapıldı · ${kac(i.ad || "")} · ${saatYazisi(i.isaret_at)}</em>` : `<small class="kontrol-bekliyor">Henüz işaretlenmedi</small>`}</span></div>
           ${i?.foto_url ? `<button type="button" class="kontrol-resim" data-resim="${kac(i.foto_url)}" aria-label="Fotoğrafı tam ekran aç"><img src="${kac(i.foto_url)}" alt="${kac(k.baslik)} fotoğrafı"></button>` : ""}
@@ -1990,6 +1996,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
             : `<div class="kontrol-dugmeler"><button type="button" class="ana-dugme" data-kontrol-yap="${k.id}">✓ Yapıldı</button>${fotoDugme(k.id, "📷 Fotoğrafla")}</div>`}
         </div>`;
       }).join("")}
+      ${yonetici() && guncel ? `<button type="button" class="ana-dugme kontrol-kalem-ekle" data-kalem-islem="ekle">➕ Kontrol kalemi ekle</button>` : ""}
       ${v.gecmisGorur ? `<h2>Geçmiş günler</h2>
       <div class="gorev-gecmis">
         ${v.gecmis.kontrolGunler.map((x) => `<button type="button" data-gun="${x.donem}" class="${x.donem === v.gun ? "secili" : ""} ${x.yapilan === toplam ? "tam" : x.yapilan ? "" : "bos-gun"}">
@@ -1998,6 +2005,21 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     devriyeHaritaKur(null);
   }
 
+  // Yönetim Kurulu Başkanı: Günlük Kontrol kalemi ekle / adını değiştir / sırala / sil
+  $("#gorevler").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-kalem-islem]"); if (!b) return;
+    const islem = b.dataset.kalemIslem, id = b.dataset.kalemId, eskiAd = b.dataset.kalemAd || "";
+    let baslik;
+    if (islem === "ekle") { baslik = prompt("Yeni kontrol kaleminin adı (örn. Otopark temizliği):", ""); if (!baslik?.trim()) return; }
+    if (islem === "degistir") { baslik = prompt("Kalemin yeni adı:", eskiAd); if (!baslik?.trim() || baslik.trim() === eskiAd) return; }
+    if (islem === "sil" && !confirm(`“${eskiAd}” kontrol listesinden silinsin mi? Geçmiş günlerdeki işaretler kayıtlarda kalır.`)) return;
+    b.disabled = true;
+    try {
+      gorevVeri = await api("kontrol_kalem", { islem, id, baslik: baslik?.trim() });
+      mesaj({ ekle: "Kalem eklendi. Müdür ve şefin listesinde de görünür.", degistir: "Kalemin adı değiştirildi.", sil: "Kalem silindi." }[islem] || "Sıra değiştirildi.");
+      gorevCiz();
+    } catch (err) { mesaj(err.message); b.disabled = false; }
+  });
   async function kontrolIsaretle(kalem, yapildi, foto) {
     try { gorevVeri = await api("gorev_isaretle", { kalem, yapildi, ...(foto ? { foto } : {}) }); if (gorevSekme === "kontrol") gorevCiz(); }
     catch (err) { mesaj(err.message); if (gorevSekme === "kontrol") gorevCiz(); }
@@ -2976,7 +2998,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // ---------- Kullanım raporu (yalnızca yönetici) ----------
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
-    yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Aylık Faaliyet Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
+    yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
   let raporGun = 30, raporVeri = null, raporAra = "";
@@ -4230,7 +4252,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       await programAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Kaydet"; }
   });
-  // ---------- Aylık Faaliyet Raporu (yalnızca yönetici) ----------
+  // ---------- Saha Takip Raporu (aylık, yalnızca yönetici) ----------
   // Her ayın son günü akşam 20.00'de sunucu hazırlar ve yöneticiye bildirir; istenirse şimdi de hazırlanır.
   const ayAdi = (ay) => `${AYLAR[Number(ay.slice(5, 7)) - 1]} ${ay.slice(0, 4)}`;
   async function faaliyetAc() {
@@ -4241,26 +4263,26 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     try { faaliyetCiz(await api("faaliyet_raporlari")); }
     catch (e) { $("#faaliyet").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
-  const RAPOR_TUR = [["tum", "📑", "Tüm Aylık Faaliyet Raporu", "Saha Takip ve YK Saha Takip'teki bütün işler + İş Programı"],
-    ["yk", "🗂️", "YK Saha Takip Faaliyet Raporu", "Yalnızca YK Saha Takip işleri + İş Programı"],
-    ["saha", "🛠️", "Saha Takip Faaliyet Raporu", "Yalnızca Saha Takip'ten gelen işler"]];
+  const RAPOR_TUR = [["tum", "📑", "Saha Takip Raporu", "Saha Takip ve YK Saha Takip'teki bütün işler + İş Programı"],
+    ["yk", "🗂️", "YK Saha Takip Raporu", "Yalnızca YK Saha Takip işleri + İş Programı"],
+    ["saha", "🛠️", "Saha Takip Raporu (Ortak Bildirimleri)", "Yalnızca ortakların Saha Takip'e bildirdiği işler"]];
   let faaliyetTur = "tum", faaliyetVeri = null;
-  const raporPaylasMetni = (tur, ay, url) => `Sporkent İşletme Kooperatifi\n${RAPOR_TUR.find((x) => x[0] === tur)[2]} · ${ayAdi(ay)} (PDF):\n${url}`;
+  const raporPaylasMetni = (tur, ay, url) => `Sporkent İşletme Kooperatifi\n${ayAdi(ay)} ${RAPOR_TUR.find((x) => x[0] === tur)[2]} (PDF):\n${url}`;
   function faaliyetCiz(v = faaliyetVeri) {
     faaliyetVeri = v;
     const [, ikon, ad, acik] = RAPOR_TUR.find((x) => x[0] === faaliyetTur);
     $("#faaliyet").innerHTML = `
-      <button class="geri" data-geri-yk style="width:100%;margin-bottom:12px">← Geri</button>
+      <button class="geri geri-tam" data-geri-yk>← Geri</button>
       <div class="faaliyet-turler">${RAPOR_TUR.map(([k, i, a]) => `<button type="button" class="faaliyet-tur tur-${k} ${k === faaliyetTur ? "secili" : ""}" data-faaliyet-tur="${k}"><span>${i}</span>${a}</button>`).join("")}</div>
       <p class="ipucu"><b>${ikon} ${ad}:</b> ${acik}. Raporlarda bildiren ve yapan kişilerin adları yazmaz; fotoğraflar ve notlar vardır. Her ayın son günü akşam 20.00'de üç rapor birden kendiliğinden hazırlanır ve size bildirim gelir.</p>
       ${v.raporlar.length ? v.raporlar.map((r) => {
         const url = r.linkler?.[faaliyetTur];
         return `<div class="faaliyet-satir">
-          <div><b>${ayAdi(r.ay)}</b><small>${ad} · Hazırlandı: ${tarihSaat(r.olusturma)}</small></div>
+          <div><b>${ayAdi(r.ay)} ${ad}</b><small>Hazırlandı: ${tarihSaat(r.olusturma)}</small></div>
           ${url ? `<a class="faaliyet-ac" href="${kac(url)}" target="_blank" rel="noopener">📄 Aç</a>
           <div class="faaliyet-paylas">
             <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(raporPaylasMetni(faaliyetTur, r.ay, url))}" target="_blank" rel="noopener">WhatsApp ile paylaş</a>
-            <button type="button" class="davet-dugme kopya" data-faaliyet-kopya="${r.ay}">📋 Linki kopyala</button></div>`
+</div>`
           : `<small class="faaliyet-yok">Bu rapor henüz hazırlanmadı; aşağıdaki düğmeyle hazırlayın.</small>`}
           <button type="button" class="ikincil faaliyet-yenile" data-faaliyet-hazirla="${r.ay}">🔄 ${r.ay === v.bu_ay ? "Bugüne kadarki hâliyle yeniden hazırla" : "Yeniden hazırla"}</button>
         </div>`;
