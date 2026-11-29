@@ -1574,3 +1574,27 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .ana-kutu.ak-personel small { background: #1f3a5214; color: #1f3a52; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-personel { background: #3f5f7a; color: #fff; border-color: transparent; } }
 :root[data-theme="dark"] .ana-kutu.ak-personel { background: #3f5f7a; color: #fff; border-color: transparent; }
+
+/* Genel Kurul / Bütçe */
+.ana-kutu.ak-belgeler { background: #d9cfe8; color: #3d2563; border: 1.5px solid #3d256333; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-belgeler { background: #5e4a82; color: #fff; border-color: transparent; } }
+:root[data-theme="dark"] .ana-kutu.ak-belgeler { background: #5e4a82; color: #fff; border-color: transparent; }
+.belge-sekmeler { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 14px; }
+.belge-sekme { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border-radius: 16px; border: 2px solid transparent; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+.belge-sekme span { font-size: 30px; line-height: 1; }
+.belge-sekme small { font-size: 14px; background: rgba(0,0,0,.08); border-radius: 99px; padding: 1px 10px; }
+.belge-sekme.sekme-genelkurul { background: #d9cfe8; color: #3d2563; }
+.belge-sekme.sekme-butce { background: #cfe6d3; color: #1f5a2e; }
+.belge-sekme.secili { border-color: currentColor; box-shadow: 0 0 0 3px rgba(0,0,0,.08); }
+.belge-kart { margin-bottom: 10px; }
+.belge-ust { display: flex; gap: 12px; align-items: center; }
+.belge-ust > div { display: flex; flex-direction: column; gap: 2px; }
+.belge-ust b { font-size: 18px; }
+.belge-ust small { color: var(--soluk); font-size: 14px; }
+.belge-simge { font-size: 34px; }
+.belge-dugmeler { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.belge-dugmeler .belge-ac { flex: 1; text-align: center; text-decoration: none; }
+.belge-form label { display: block; margin: 8px 0; }
+.belge-form label.aidat-bildir { display: flex; }
+.ayar-kutu > p, .ayar-kutu > section, .ayar-kutu > div, .ayar-kutu > form, .ayar-kutu > .uye { margin-left: 12px !important; margin-right: 12px !important; }
+.ayar-kutu > button { display: block; width: calc(100% - 24px) !important; margin: 8px 12px !important; }

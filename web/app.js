@@ -70,7 +70,7 @@
     if (o?.rol === "uye") return "Ortağımız Sayın";
     return "Sayın";
   }
-  const ROL_ADI = { baskan: "YK Başkanı (Yönetici)", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "Ortak", restoran: "Restoran Yetkilisi" };
+  const ROL_ADI = { baskan: "Yönetim Kurulu Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "Ortak", restoran: "Restoran Yetkilisi" };
   // Yönetici ve yönetim kurulu, TG üyesi / muhasebe kayıtlarını onaylar; bu dört görevin kaydı onaysız düşer
   const kayitOnaylar = () => ["baskan", "yonetim"].includes(oturum?.rol);
   const onayBekliyor = (k) => k.onay_durumu === "bekliyor";
@@ -1323,6 +1323,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
+    if (location.hash === "#belgeler") return belgelerAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
@@ -1522,11 +1523,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>
 
       <div data-bolum="ayar" hidden>
-      <details class="ayar-kutu"><summary>👑 Yönetici değiştir</summary>
-      <p class="ipucu">Yöneticilik (YK Başkanı) gruptaki başka bir kişiye devredilir. Sizin ve diğer yönetici telefonlarının yetkisi kalkar, yönetici giriş kodu da yenilenir.</p>
-      <button class="ikincil" style="width:100%" id="devret-ac" type="button">👑 Yönetici Değiştir</button>
+      <details class="ayar-kutu"><summary>👑 Yönetim Kurulu Başkanını değiştir</summary>
+      <p class="ipucu">Yönetim Kurulu Başkanlığı ve program yöneticiliği <b>birlikte</b> devredilir; ikisi ayrılamaz. Yeni başkan bütün ayarları ve yetkileri alır, kendi kişisel koduyla girse de başkan olarak girer. Ortakların gördüğü Yönetim Kurulu kartlarında “Yönetim Kurulu Başkanı” görevi de ona geçer. Sizin yetkiniz kalkar, başkan giriş kodu yenilenir.</p>
+      <button class="ikincil" id="devret-ac" type="button">👑 Yeni başkanı seç</button>
       <div id="devret" class="devret" hidden>
-        <label>Yeni yönetici
+        <label>Yeni Yönetim Kurulu Başkanı
           <select id="devret-kim">
             <option value="">Kişi seçin…</option>
             ${gruptakiler.filter((u) => u.rol !== "baskan").map((u) => `<option value="${kac(u.cihaz)}">${kac(u.ad)} (${kac(ROL_ADI[u.rol] || u.rol)})</option>`).join("")}
@@ -1538,7 +1539,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
             <option value="uye">TG Üyesi</option>
           </select>
         </label>
-        <button class="ana-dugme" type="button" data-eylem="yonetici_degistir">Yöneticiyi devret</button>
+        <button class="ana-dugme" type="button" data-eylem="yonetici_degistir">Başkanlığı ve yöneticiliği devret</button>
       </div>
       </details>
       </div>
@@ -1846,16 +1847,16 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (eylem === "uye_cikar" && !confirm(`${ad} gruptan çıkarılsın mı? Bu telefon bir daha giremez (geri alabilirsiniz).`)) return;
     if (eylem === "yonetici_degistir") {
       const kim = $("#devret-kim");
-      if (!kim.value) return mesaj("Yeni yöneticiyi seçin.");
+      if (!kim.value) return mesaj("Yeni Yönetim Kurulu Başkanını seçin.");
       const kimAd = kim.selectedOptions[0].textContent;
-      if (!confirm(`Yöneticilik ${kimAd} kişisine devredilsin mi? Siz artık yönetici olmayacaksınız. Bunu yalnızca yeni yönetici geri verebilir.`)) return;
+      if (!confirm(`Yönetim Kurulu Başkanlığı ve program yöneticiliği ${kimAd} kişisine devredilsin mi? Siz artık başkan ve yönetici olmayacaksınız. Bunu yalnızca yeni başkan geri verebilir.`)) return;
       b.disabled = true;
       try {
         const r = await api("yonetici_degistir", { hedef: kim.value, eski_rol: $("#devret-rol").value });
         oturum.rol = r.rol; sakla.koy("sk_oturum", oturum);
         history.replaceState(null, "", location.pathname);
         goster("liste"); listeCiz();
-        mesaj("Yöneticilik devredildi. Yeni yöneticiye haber gitti.");
+        mesaj("Başkanlık ve yöneticilik devredildi. Yeni başkana haber gitti.");
       } catch (err) { mesaj(err.message); b.disabled = false; }
       return;
     }
@@ -2961,7 +2962,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // ---------- Kullanım raporu (yalnızca yönetici) ----------
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
-    aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
+    aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Aylık Faaliyet Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
@@ -3224,7 +3225,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3265,6 +3266,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = oturum?.rol !== "uye";
+    $("#ana-kutular [data-ac=belgeler]").hidden = !belgeGorur();
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -3302,7 +3304,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     history.pushState({ ana: 1 }, "", "#" + MODUL_ADRES[b.dataset.ac]);
@@ -3790,6 +3792,73 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       await ykIletisimAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
   });
+  // ---------- Genel Kurul / Bütçe: yöneticinin eklediği PDF'ler; yönetici, YK, TG ve Denetim Kurulu görür ----------
+  const belgeGorur = () => ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi();
+  const BELGE_BOLUM = [["genelkurul", "📜", "Genel Kurul Kararları"], ["butce", "💰", "Bütçe"]];
+  let belgeVeri = null, belgeBolum = "genelkurul";
+  async function belgelerAc() {
+    if (!belgeGorur()) return anaAc();
+    if (location.hash !== "#belgeler") history.replaceState(history.state, "", "#belgeler");
+    goster("belgeler");
+    if (!belgeVeri) $("#belgeler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { belgeVeri = await api("belge_liste"); belgelerCiz(); }
+    catch (e) { $("#belgeler").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function belgelerCiz() {
+    const v = belgeVeri; if (!v) return;
+    const liste = v.belgeler.filter((b) => b.bolum === belgeBolum);
+    const ad = BELGE_BOLUM.find((x) => x[0] === belgeBolum)[2];
+    $("#belgeler").innerHTML = `
+      <div class="belge-sekmeler">${BELGE_BOLUM.map(([k, i, a]) => `<button type="button" class="belge-sekme sekme-${k} ${k === belgeBolum ? "secili" : ""}" data-belge-bolum="${k}"><span>${i}</span>${a}<small>${v.belgeler.filter((b) => b.bolum === k).length}</small></button>`).join("")}</div>
+      ${liste.length ? liste.map((b) => `<div class="kart belge-kart">
+          <div class="belge-ust"><span class="belge-simge">📄</span><div><b>${kac(b.baslik)}</b><small>Eklendi: ${tarihSaat(b.created_at)}</small></div></div>
+          <div class="belge-dugmeler">
+            ${b.url ? `<a class="ana-dugme belge-ac" href="${kac(b.url)}" target="_blank" rel="noopener">📄 PDF'i aç</a>` : `<span class="ipucu">Dosya açılamadı.</span>`}
+            ${v.ekleyebilir ? `<button type="button" class="kucuk-dugme tehlike" data-belge-sil="${b.id}">🗑 Sil</button>` : ""}
+          </div>
+        </div>`).join("") : `<p class="bos">${kac(ad)} bölümüne henüz belge eklenmedi.</p>`}
+      ${v.ekleyebilir ? `<form class="kart belge-form" data-belge-form>
+          <h3>➕ ${kac(ad)} bölümüne PDF ekle</h3>
+          <label>Başlık<input name="baslik" required maxlength="150" placeholder="${belgeBolum === "butce" ? "Örn. 2027 Yılı Bütçesi" : "Örn. 2026 Olağan Genel Kurul Kararları"}"></label>
+          <label class="foto-dugme"><input type="file" name="dosya" accept="application/pdf,.pdf" hidden><span>📎 PDF seç</span></label>
+          <p class="ipucu" data-belge-secilen hidden></p>
+          <p class="ipucu">Eklediğiniz belge YK, TG ve Denetim Kurulu üyelerine bildirim olarak gider.</p>
+          <button type="submit" class="ana-dugme">💾 Ekle</button>
+        </form>` : ""}`;
+  }
+  $("#belgeler").addEventListener("click", async (e) => {
+    const bb = e.target.closest("[data-belge-bolum]");
+    if (bb) { belgeBolum = bb.dataset.belgeBolum; return belgelerCiz(); }
+    const s = e.target.closest("[data-belge-sil]"); if (!s) return;
+    const b = belgeVeri.belgeler.find((x) => x.id === Number(s.dataset.belgeSil));
+    if (!confirm(`“${b?.baslik || "Bu belge"}” silinsin mi?`)) return;
+    s.disabled = true;
+    try { await api("belge_sil", { id: b.id }); mesaj("Belge silindi."); await belgelerAc(); }
+    catch (err) { mesaj(err.message); s.disabled = false; }
+  });
+  $("#belgeler").addEventListener("change", (e) => {
+    if (e.target.name !== "dosya") return;
+    const f = e.target.files?.[0], p = $("#belgeler [data-belge-secilen]");
+    if (!f) { p.hidden = true; return; }
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { mesaj("Yalnızca PDF ekleyebilirsiniz."); e.target.value = ""; p.hidden = true; return; }
+    p.textContent = `Seçilen: ${f.name} (${(f.size / 1048576).toFixed(1)} MB)`; p.hidden = false;
+    const bas = e.target.closest("form").baslik; if (!bas.value) bas.value = f.name.replace(/\.pdf$/i, "");
+  });
+  $("#belgeler").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]"), dosya = f.dosya.files?.[0];
+    if (!dosya) return mesaj("Önce PDF dosyasını seçin.");
+    if (dosya.size > 50 * 1048576) return mesaj("Dosya çok büyük (en fazla 50 MB).");
+    d.disabled = true; d.textContent = "Yükleniyor…";
+    try {
+      const { yol, adres } = await api("yukleme_adresi", { tur: "belge", uzanti: "pdf" });
+      const r = await fetch(adres, { method: "PUT", headers: { "Content-Type": "application/pdf", "x-upsert": "false" }, body: dosya });
+      if (!r.ok) throw new Error("PDF yüklenemedi, tekrar deneyin.");
+      await api("belge_ekle", { bolum: belgeBolum, baslik: f.baslik.value, yol });
+      mesaj("Belge eklendi. YK, TG ve Denetim Kurulu üyelerine bildirildi.");
+      await belgelerAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Ekle"; }
+  });
   // ---------- Tam ekran resim: iki parmakla büyütülür; telefonun geri tuşu da kapatır ----------
   let resimHarita = null;
   async function resimGoster(url) {
@@ -4206,6 +4275,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
+    if (location.hash === "#belgeler") return belgelerAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
