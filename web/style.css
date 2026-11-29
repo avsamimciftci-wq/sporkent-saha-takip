@@ -1539,3 +1539,38 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .uye-sekme.secili { border-color: transparent; transform: none; }
 .pc-link .tg-link { font-size: 15px; word-break: break-all; line-height: 1.35; }
 .ana-kutu.ak-yk.tam::before { background-size: auto 150%; background-position: center 12%; -webkit-mask-image: radial-gradient(ellipse 34% 95% at 50% 30%, #000 60%, transparent 100%); mask-image: radial-gradient(ellipse 34% 95% at 50% 30%, #000 60%, transparent 100%); }
+
+/* Personel tuşu: 5 kişilik kalabalık (arkada 3, önde 2) */
+.ana-kutu .kalabalik { position: relative; display: block; width: 2.5em; height: 1.22em; line-height: 1; }
+.ana-kutu .kalabalik i { position: absolute; font-style: normal; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.ana-kutu .kalabalik i:nth-child(1) { left: 0;     top: 0; font-size: .72em; }
+.ana-kutu .kalabalik i:nth-child(2) { left: .86em; top: -.06em; font-size: .78em; }
+.ana-kutu .kalabalik i:nth-child(3) { left: 1.78em; top: 0; font-size: .72em; }
+.ana-kutu .kalabalik i:nth-child(4) { left: .36em; top: .36em; font-size: .86em; }
+.ana-kutu .kalabalik i:nth-child(5) { left: 1.3em; top: .36em; font-size: .86em; }
+
+/* Yönetim Kurulu ekranı: muhasebecinin tuşları doğrudan burada; herkese Hesap Özetleri */
+.yonetim-kutu.kutu-m-sporkent { background: #c9d9b3; color: #34501a; border: 1.5px solid #34501a33; }
+.yonetim-kutu.kutu-m-restoran { background: #c5cbe6; color: #283593; border: 1.5px solid #28359333; }
+.yonetim-kutu.kutu-m-masraf { background: #fde9cf; color: #7a3e00; border: 1.5px solid #7a3e0033; grid-column: 1 / -1; }
+.yonetim-kutu.kutu-muavinler { background: #d3ecd9; color: #1d5a32; border: 1.5px solid #1d5a3233; grid-column: 1 / -1; }
+.yonetim-kutu small { display: block; font-size: 13px; font-weight: 700; opacity: .8; }
+.muhasebe-baslik { margin: 6px 0 12px; font-size: 22px; }
+/* Ortakların Yönetim Kurulu iletişim kartları */
+.yk-iletisim-baslik { margin: 4px 0 2px; font-size: 22px; }
+.yk-kart { border-color: #6a2c91; }
+.yk-kart .parsel-kimlik { position: relative; }
+.yk-kart .personel-duzenle { position: absolute; right: 0; top: 0; }
+.ana-kutu.ak-ykiletisim small { background: rgba(255,255,255,.7); color: #4a1f66; }
+.parsel-dugmeler a { white-space: nowrap; font-size: 15px; gap: 4px; padding: 4px 2px; }
+/* Yönetim Kurulu tuşları: yazı en altta, yüzler yazının üstünde tam görünür */
+#ekran-ana .ana-kutu.ak-yk { justify-content: flex-end; padding-bottom: clamp(4px, 1dvh, 10px); }
+#ekran-ana .ana-kutu.ak-yk::before { background-position: center 8%; background-size: auto 112%;
+  -webkit-mask-image: radial-gradient(ellipse 62% 95% at 50% 30%, #000 60%, transparent 100%); mask-image: radial-gradient(ellipse 62% 95% at 50% 30%, #000 60%, transparent 100%); }
+#ekran-ana .ana-kutu.ak-yk.tam::before { background-size: auto 118%; background-position: center 0%;
+  -webkit-mask-image: radial-gradient(ellipse 36% 100% at 50% 30%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 36% 100% at 50% 30%, #000 62%, transparent 100%); }
+/* Personel tuşu: diğer tuşlar gibi açık renk */
+.ana-kutu.ak-personel { background: #c3d3e0; color: #1f3a52; border: 1.5px solid #1f3a5233; }
+.ana-kutu.ak-personel small { background: #1f3a5214; color: #1f3a52; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-personel { background: #3f5f7a; color: #fff; border-color: transparent; } }
+:root[data-theme="dark"] .ana-kutu.ak-personel { background: #3f5f7a; color: #fff; border-color: transparent; }

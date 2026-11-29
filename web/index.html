@@ -71,9 +71,10 @@
       <button type="button" data-ac="kayitonay" class="ana-kutu ak-kayitonay" hidden><span>📝</span>Saha Takip Onayları<small></small></button>
       <button type="button" data-ac="duyuru" class="ana-kutu ak-duyuru"><span>📢</span>Duyurular<small></small></button>
       <button type="button" data-ac="saha" class="ana-kutu ak-saha"><span>🛠️</span>Saha Takip<i class="kutu-ek">(Bakım-Onarım)</i><small></small></button>
-      <button type="button" data-ac="personel" class="ana-kutu ak-personel" hidden><span>👷</span>Personel</button>
+      <button type="button" data-ac="personel" class="ana-kutu ak-personel" hidden><span class="kalabalik" aria-hidden="true"><i>🧑‍🌾</i><i>👮‍♂️</i><i>🧑‍🔧</i><i>👷‍♀️</i><i>👷‍♂️</i></span>Personel</button>
       <button type="button" data-ac="restoran" class="ana-kutu ak-restoran" hidden><span>🍽️</span>Restoran<small></small></button>
       <button type="button" data-ac="servis" class="ana-kutu ak-servis"><span>🚐</span>Servis</button>
+      <button type="button" data-ac="ykiletisim" class="ana-kutu ak-yk ak-ykiletisim" hidden>Yönetim Kurulu</button>
       <button type="button" data-ac="yonetim" class="ana-kutu ak-yk" hidden>Yönetim Kurulu<small></small></button>
       <button type="button" data-ac="aidat" class="ana-kutu ak-aidat"><span>💳</span>Aidat</button>
       <button type="button" data-ac="plaka" class="ana-kutu ak-plaka" hidden><span>🚗</span>Plaka Bildirimi</button>
@@ -177,6 +178,10 @@
     <div class="yonetim-kutular">
       <button id="yksaha-ac" class="yonetim-kutu kutu-yksaha"><span>🛠️</span>YK Saha Takip<small id="yksaha-sayi"></small></button>
       <button id="muhasebe-ac" class="yonetim-kutu kutu-muhasebe" hidden><span>🧾</span>Muhasebe</button>
+      <button id="m-sporkent-ac" class="yonetim-kutu kutu-m-sporkent" hidden><span>🏢</span>Sporkent 87</button>
+      <button id="m-restoran-ac" class="yonetim-kutu kutu-m-restoran" hidden><span>🍽️</span>Restoran<small>Muhasebe</small></button>
+      <button id="m-masraf-ac" class="yonetim-kutu kutu-m-masraf" hidden><span>📋</span>Aylık Masraflar Listesi</button>
+      <button id="muavinler-ac" class="yonetim-kutu kutu-muavinler" hidden><span>📒</span>Hesap Özetleri<small>Ortakların hesap dökümleri</small></button>
       <button id="program-ac" class="yonetim-kutu kutu-program"><span class="isci-ikon" aria-hidden="true">👷<b>⛏️</b></span>İş Programı</button>
       <button id="gorevler-ac" class="yonetim-kutu kutu-gorev"><span>🚶</span>Devriye</button>
       <button id="kontrol-ac" class="yonetim-kutu kutu-kontrol"><span>✅</span>Günlük Kontrol</button>
@@ -203,6 +208,11 @@
   <!-- Aylık Faaliyet Raporu (yalnızca yönetici) -->
   <main id="ekran-faaliyet" class="ekran" hidden>
     <div id="faaliyet" class="kart"></div>
+  </main>
+
+  <!-- Yönetim Kurulu iletişim kartları (ortaklar görür, yönetici girer) -->
+  <main id="ekran-ykiletisim" class="ekran" hidden>
+    <div id="ykiletisim"></div>
   </main>
 
   <!-- Personel: mesai saatleri ve personel kartları -->

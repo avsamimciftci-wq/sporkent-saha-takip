@@ -175,6 +175,7 @@ const AIDAT_EKLEYEN: Rol[] = ["baskan", "muhasebe"];
 // Personel: yönetici, YK, müdür, şef ve muhasebe görür; yönetici, muhasebe, müdür ve şef düzenler
 const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const PERSONEL_DUZENLEYEN: Rol[] = ["baskan", "muhasebe", "mudur", "sef"];
+const DUYURU_PAYLASAN: Rol[] = ["baskan", "yonetim"];
 const PROGRAM_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
 const ROL_ADI: Record<Rol, string> = {
   baskan: "YK Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "TG Üyesi", restoran: "Restoran Yetkilisi",
@@ -183,7 +184,7 @@ const ROL_ADI: Record<Rol, string> = {
 const RESTORAN_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
-  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel"];
+  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim"];
 
 const temiz = (v: unknown, max = 2000) => String(v ?? "").trim().slice(0, max);
 
@@ -1009,7 +1010,7 @@ async function kimlik(g: any) {
 async function tumFotograflariSil() {
   const { data: klasorler } = await db.storage.from(BUCKET).list("", { limit: 1000 });
   for (const k of klasorler ?? []) {
-    if (k.name === "aidat" || k.name === "devriye" || k.name === "temsilci" || k.name === "restoran" || k.name === "muavin" || k.name === "personel") continue; // aidat ve devriye fotoğrafları iş kayıtlarından ayrı, silinmez
+    if (k.name === "aidat" || k.name === "devriye" || k.name === "temsilci" || k.name === "restoran" || k.name === "muavin" || k.name === "personel" || k.name === "ykiletisim") continue; // aidat ve devriye fotoğrafları iş kayıtlarından ayrı, silinmez
     for (;;) {
       const { data: dosyalar } = await db.storage.from(BUCKET).list(k.name, { limit: 1000 });
       if (!dosyalar?.length) break;
@@ -1082,14 +1083,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         : q.or(`onay_durumu.eq.onayli,cihaz.eq.${u.cihaz}${tKosul}`);
       const { data, error } = await q;
       if (error) throw error;
-      // Parsel temsilcisi: ortak kendi temsilcisini, temsilci kendi parsellerini, yönetici hepsini görür
+      // Parsel temsilcisi: ortak kendi temsilcisini, temsilci kendi parsellerini; yönetici, YK, müdür, şef ve muhasebe hepsini görür
+      // (resim yalnızca yönetici ekler; diğerleri yalnızca görür)
       let parsel: any;
       if (rol === "uye" && (u as any).ortak_no) {
         const t = await temsilciBul((u as any).ortak_no);
         parsel = { ortak: true, temsilci: t ? (await temsilciGorunumu([t]))[0] : null };
-      } else if (rol === "baskan") {
+      } else if (["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(rol)) {
         const { data: hepsi } = await db.from("parsel_temsilcileri").select("*").order("id");
-        parsel = { temsilciler: await temsilciGorunumu(hepsi ?? []), resimEkler: true };
+        parsel = { temsilciler: await temsilciGorunumu(hepsi ?? []), resimEkler: rol === "baskan" };
       }
       if (temsil.length) parsel = { ...(parsel ?? {}), temsilcilik: await temsilciGorunumu(temsil) };
       // Parsel temsilcisine: kendi parselindeki ortakların onay bekleyen yakınları
@@ -1156,7 +1158,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "yukleme_adresi": {
       // Duyuru ve restoran paylaşımında PDF de yüklenir; diğer her şey JPEG fotoğraf
       // Duyuru dosyasını yalnızca yönetici yükler
-      if (g.tur === "duyuru" || g.tur === "temsilci") yonetici();
+      if (g.tur === "duyuru") { if (!DUYURU_PAYLASAN.includes(rol)) throw new Hata("Duyuru dosyasını yalnızca yönetici ve YK üyeleri yükler.", 403); }
+      else if (g.tur === "temsilci" || g.tur === "ykiletisim") yonetici();
       else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca yönetici yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
       else if (g.tur === "muhasebe") { if (!MUHASEBE_PAYLASAN.includes(rol)) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); }
@@ -1167,7 +1170,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe";
       // Duyuru, Restoran ve Muhasebe: görsel (jpg), PDF ve Excel (xlsx, xls, csv); video yüklenmez
       const uzanti = coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
-      const yol = `${g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
+      const yol = `${g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
       const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(yol);
       if (error) throw error;
       return { yol: data.path, adres: data.signedUrl };
@@ -1573,12 +1576,57 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const yollar = (data ?? []).map((x: any) => x.resim).filter(Boolean);
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
-      return { mesai: m?.deger ?? "", duzenler: PERSONEL_DUZENLEYEN.includes(rol),
+      return { mesai: m?.deger ?? "", duzenler: PERSONEL_DUZENLEYEN.includes(rol), mesai_duzenler: rol === "baskan",
         personel: (data ?? []).map(({ resim, ...x }: any) => ({ ...x, resim_url: resim ? harita.get(resim) ?? null : null })) };
     }
 
+    // ---------- Yönetim Kurulu iletişim kartları: herkes görür, yönetici girer ----------
+    case "yk_iletisim_liste": {
+      const { data, error } = await db.from("yk_iletisim").select("id, ad, gorev, telefon, resim, sira").order("sira").order("id");
+      if (error) throw error;
+      const yollar = (data ?? []).map((x: any) => x.resim).filter(Boolean);
+      const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
+      const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
+      return { duzenler: rol === "baskan", kisiler: (data ?? []).map(({ resim, ...x }: any) => ({ ...x, resim_url: resim ? harita.get(resim) ?? null : null })) };
+    }
+
+    case "yk_iletisim_kaydet": {
+      yonetici();
+      const ad = temiz(g.ad, 80), gorev = temiz(g.gorev, 80);
+      if (!ad) throw new Hata("Adı soyadı yazın.");
+      let telefon = String(g.telefon ?? "").replace(/\D/g, "");
+      if (telefon.startsWith("90") && telefon.length === 12) telefon = telefon.slice(2);
+      if (telefon.length === 10) telefon = "0" + telefon;
+      if (telefon && !/^0\d{10}$/.test(telefon)) throw new Hata("Telefon numarasını doğru yazın (örn. 0532 123 45 67).");
+      const sira = Number.isInteger(Number(g.sira)) ? Math.max(0, Math.min(99, Number(g.sira))) : 0;
+      const id = g.id ? Number(g.id) : null;
+      const { data: eski } = id ? await db.from("yk_iletisim").select("resim").eq("id", id).maybeSingle() : { data: null };
+      if (id && !eski) throw new Hata("Kişi bulunamadı.");
+      let resim = eski?.resim ?? null;
+      if (g.resim_sil === true) resim = null;
+      if (g.resim) {
+        const yol = temiz(g.resim, 200);
+        if (!/^ykiletisim\/[0-9a-f-]+\.jpg$/.test(yol)) throw new Hata("Fotoğraf yüklenemedi, tekrar deneyin.");
+        resim = yol;
+      }
+      const kayit = { ad, gorev: gorev || null, telefon: telefon || null, resim, sira, guncelleyen: u.ad, updated_at: new Date().toISOString() };
+      const { error } = id ? await db.from("yk_iletisim").update(kayit).eq("id", id) : await db.from("yk_iletisim").insert(kayit);
+      if (error) throw error;
+      if (eski?.resim && eski.resim !== resim) await db.storage.from(BUCKET).remove([eski.resim]);
+      return { tamam: true };
+    }
+
+    case "yk_iletisim_sil": {
+      yonetici();
+      const { data: x } = await db.from("yk_iletisim").select("id, resim").eq("id", Number(g.id)).maybeSingle();
+      if (!x) throw new Hata("Kişi bulunamadı.");
+      await db.from("yk_iletisim").delete().eq("id", x.id);
+      if (x.resim) await db.storage.from(BUCKET).remove([x.resim]);
+      return { tamam: true };
+    }
+
     case "personel_mesai": {
-      if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Mesai saatlerini yalnızca yönetici, muhasebe, müdür ve şef değiştirir.", 403);
+      yonetici(); // mesai saatlerini yalnızca yönetici değiştirir
       const mesai = String(g.mesai ?? "").replace(/\r/g, "").trim().slice(0, 800);
       const { error } = await db.from("ayarlar").upsert({ ad: "personel_mesai", deger: mesai });
       if (error) throw error;
@@ -1604,7 +1652,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         resim = yol;
       }
       const kayit: Record<string, unknown> = { ad, gorev: gorev || null, telefon: telefon || null, resim, guncelleyen: u.ad, updated_at: new Date().toISOString() };
-      if (!id || g.bolum) kayit.bolum = g.bolum === "guvenlik" ? "guvenlik" : "genel";
+      kayit.bolum = "genel"; // personel tek listede
       const { error } = id ? await db.from("personel").update(kayit).eq("id", id) : await db.from("personel").insert(kayit);
       if (error) throw error;
       if (eski?.resim && eski.resim !== resim) await db.storage.from(BUCKET).remove([eski.resim]);
@@ -1670,13 +1718,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
         paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, created_at: x.created_at,
-          ekleyen: "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null })),
-        yonetir: rol === "baskan",
+          ekleyen: "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
+          silebilir: rol === "baskan" || (rol === "yonetim" && x.cihaz === u.cihaz) })),
+        yonetir: DUYURU_PAYLASAN.includes(rol),
       };
     }
 
     case "duyuru_paylas": {
-      yonetici();
+      if (!DUYURU_PAYLASAN.includes(rol)) throw new Hata("Duyuruyu yalnızca yönetici ve yönetim kurulu üyeleri paylaşır.", 403);
       const tur = ["gorsel", "metin", "pdf", "excel"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Duyuru türünü seçin.");
       const metin = temiz(g.metin, 3000);
@@ -1694,9 +1743,10 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "duyuru_sil": {
-      yonetici();
-      const { data: x } = await db.from("restoran_paylasim").select("id, yol").eq("id", g.id).eq("bolum", "duyuru").maybeSingle();
+      if (!DUYURU_PAYLASAN.includes(rol)) throw new Hata("Duyuruyu yalnızca yönetici ve yönetim kurulu üyeleri siler.", 403);
+      const { data: x } = await db.from("restoran_paylasim").select("id, yol, cihaz").eq("id", g.id).eq("bolum", "duyuru").maybeSingle();
       if (!x) throw new Hata("Duyuru bulunamadı.");
+      if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi paylaştığınız duyuruyu silebilirsiniz; yönetici her duyuruyu silebilir.", 403);
       if (x.yol) await db.storage.from(BUCKET).remove([x.yol]);
       await db.from("restoran_paylasim").delete().eq("id", x.id);
       return { tamam: true };
