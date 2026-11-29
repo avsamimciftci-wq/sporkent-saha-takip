@@ -1147,13 +1147,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         : q.or(`onay_durumu.eq.onayli,cihaz.eq.${u.cihaz}${tKosul}`);
       const { data, error } = await q;
       if (error) throw error;
-      // Parsel temsilcisi: ortak kendi temsilcisini, temsilci kendi parsellerini; yönetici, YK, müdür, şef ve muhasebe hepsini görür
+      // Parsel temsilcisi: ortak kendi temsilcisini görür; yönetici, YK, TG, DK, müdür, şef ve muhasebe hepsini görür (temsilci de)
       // (resim yalnızca yönetici ekler; diğerleri yalnızca görür)
       let parsel: any;
       if (rol === "uye" && (u as any).ortak_no) {
         const t = await temsilciBul((u as any).ortak_no);
         parsel = { ortak: true, temsilci: t ? (await temsilciGorunumu([t]))[0] : null };
-      } else if (["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(rol)) {
+      } else if (["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(rol) || tgGibi(u)) {
         const { data: hepsi } = await db.from("parsel_temsilcileri").select("*").order("id");
         parsel = { temsilciler: await temsilciGorunumu(hepsi ?? []), resimEkler: rol === "baskan" };
       }
