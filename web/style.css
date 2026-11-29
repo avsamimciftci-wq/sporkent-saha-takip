@@ -1725,3 +1725,21 @@ html:not(.ana-acik) .ust-ana span { font-size: 20px; }
 /* Animatörün onay bekleyen duyurusu */
 .onay-bekleyen-duyuru { background: #fff4e0; color: #7a4a00; border: 1.5px dashed #e0a040; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 14.5px; }
 .onay-bekleyen-duyuru .dugmeler { margin-top: 8px; }
+
+/* Kullanım raporu: dokunulabilir kutular ve açılan kişi listesi */
+button.rapor-kutu { font: inherit; color: inherit; cursor: pointer; width: 100%; }
+button.rapor-kutu:active { transform: scale(.97); }
+.rapor-kutu.secili { border: 2px solid #00838f; background: #e0f4f5; }
+.rapor-roller > button { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 9px 2px; border: 0; border-bottom: 1px solid var(--cizgi); background: none; font: inherit; font-size: 17px; color: inherit; cursor: pointer; text-align: left; }
+.rapor-roller > button b { color: #00838f; }
+.rapor-roller > button.secili { background: #e0f4f5; }
+.rapor-roller > button:last-child { border-bottom: 0; }
+.rapor-roller > .rapor-filtre { display: block; font-size: inherit; border-bottom: 2px solid #00838f; }
+.rapor-filtre { margin: 8px 0 4px; padding: 8px; border: 2px solid #00838f; border-radius: 14px; background: #f1fafb; }
+.rapor-filtre-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 16px; }
+.rapor-digerleri { margin-top: 8px; }
+.rapor-digerleri summary { font-weight: 700; cursor: pointer; padding: 6px 2px; }
+/* Video paylaşımı (48 saat sonra silinir) */
+.paylasim-video, .paylasim-onizleme video { display: block; width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
+.video-sure { display: block; margin-top: 4px; font-size: 13px; color: var(--soluk); }
+.rapor-alt-baslik { font-weight: 700; margin: 10px 2px 6px; }
