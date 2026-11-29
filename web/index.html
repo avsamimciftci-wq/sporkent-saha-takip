@@ -70,12 +70,13 @@
       <button type="button" data-ac="yakinlar" class="ana-kutu ak-yakinlar" hidden><span>👨‍👩‍👧</span>Katılım Onayları<small></small></button>
       <button type="button" data-ac="kayitonay" class="ana-kutu ak-kayitonay" hidden><span>📝</span>Saha Takip Onayları<small></small></button>
       <button type="button" data-ac="duyuru" class="ana-kutu ak-duyuru"><span>📢</span>Duyurular<small></small></button>
-      <button type="button" data-ac="saha" class="ana-kutu ak-saha"><span>🛠️</span>Saha Takip<small></small></button>
+      <button type="button" data-ac="saha" class="ana-kutu ak-saha"><span>🛠️</span>Saha Takip<i class="kutu-ek">(Bakım-Onarım)</i><small></small></button>
+      <button type="button" data-ac="personel" class="ana-kutu ak-personel" hidden><span>👷</span>Personel</button>
       <button type="button" data-ac="restoran" class="ana-kutu ak-restoran" hidden><span>🍽️</span>Restoran<small></small></button>
       <button type="button" data-ac="servis" class="ana-kutu ak-servis"><span>🚐</span>Servis</button>
-      <button type="button" data-ac="yonetim" class="ana-kutu ak-yk" hidden><span>🗂️</span>Yönetim Kurulu<small></small></button>
+      <button type="button" data-ac="yonetim" class="ana-kutu ak-yk" hidden>Yönetim Kurulu<small></small></button>
       <button type="button" data-ac="aidat" class="ana-kutu ak-aidat"><span>💳</span>Aidat</button>
-      <button type="button" data-ac="plaka" class="ana-kutu ak-plaka" hidden><span>🚗</span>Plaka-Kimlik Bildirimi</button>
+      <button type="button" data-ac="plaka" class="ana-kutu ak-plaka" hidden><span>🚗</span>Plaka Bildirimi</button>
       <button type="button" data-ac="masraf" class="ana-kutu ak-masraf" hidden><span>📋</span>Aylık Masraflar Listesi</button>
       <button type="button" data-ac="muavin" class="ana-kutu ak-muavin" hidden><span>📒</span>Hesap Özeti</button>
       <button type="button" data-ac="iletisim" class="ana-kutu ak-iletisim"><span>☎️</span>İletişim</button>
@@ -126,6 +127,12 @@
     </form>
 
     <form id="giris-form" class="kart" hidden>
+      <div id="pc-giris" class="pc-giris" hidden>
+        <b>💻 Bilgisayar girişi</b>
+        <small>Adınızı ve size ait giriş kodunu yazın. İsterseniz önce programı bilgisayarınıza kurun; masaüstünde Sporkent Asistan simgesi oluşur.</small>
+        <button type="button" id="pc-kur" class="ikincil" hidden>🖥️ Bilgisayara kur</button>
+        <div id="pc-kur-adim" class="kur-adim" hidden></div>
+      </div>
       <h1>Şahsi kodla giriş</h1>
       <p class="ipucu kayit-ust">TG ve YK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi. Kodu harfleriyle birlikte yazın (örn. TG1234).</p>
       <label>Adınız
@@ -196,6 +203,11 @@
   <!-- Aylık Faaliyet Raporu (yalnızca yönetici) -->
   <main id="ekran-faaliyet" class="ekran" hidden>
     <div id="faaliyet" class="kart"></div>
+  </main>
+
+  <!-- Personel: mesai saatleri ve personel kartları -->
+  <main id="ekran-personel" class="ekran" hidden>
+    <div id="personel"></div>
   </main>
 
   <!-- Aidat -->
@@ -395,7 +407,7 @@
   </main>
 
   <nav id="alt-menu" class="alt-menu" hidden aria-label="Bölümler">
-    <button type="button" data-modul="saha"><span>🛠️</span>Saha Takip<b id="saha-rozet" class="menu-rozet" hidden></b></button>
+    <button type="button" data-modul="saha"><span>🛠️</span><em class="ad-uzun">Saha Takip (Bakım-Onarım)</em><em class="ad-kisa">Saha Takip</em><b id="saha-rozet" class="menu-rozet" hidden></b></button>
     <button type="button" data-modul="yonetim" hidden><span>🗂️</span>Yönetim Kurulu<b id="yk-rozet" class="menu-rozet" hidden></b></button>
     <button type="button" data-modul="aidat"><span>💳</span>Aidat</button>
     <button type="button" data-modul="iletisim"><span>☎️</span>İletişim</button>
