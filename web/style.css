@@ -1618,3 +1618,88 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .sms-gecmis { margin-top: 12px; } .sms-gecmis-satir { font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--cizgi); }
 .sms-mesai { background: #eef3fb; color: #1f3a5f; border-radius: 12px; padding: 10px 12px; font-size: 15px !important; }
 .sms-uyari { background: #fdecea; color: #8e1b1b; border-radius: 10px; padding: 8px 10px; font-size: 15px; margin: 6px 0; }
+
+/* ================= Telefona sığan alt sayfalar (iPhone ve Android, küçük ekran dahil) ================= */
+/* Üst bant: alt sayfalarda ince; "Ana Sayfaya Dön" tek satır */
+html:not(.ana-acik) .ust { padding: calc(6px + env(safe-area-inset-top)) 12px 6px; gap: 10px; }
+html:not(.ana-acik) .ust-orta { height: 50px; }
+html:not(.ana-acik) .ust-ana { width: auto; height: 44px; flex-direction: row; gap: 6px; padding: 4px 12px; font-size: 15px; border-radius: 12px; white-space: nowrap; }
+html:not(.ana-acik) .ust-ana span { font-size: 20px; }
+.ekran { padding: 10px 12px 96px; }
+.kart { padding: 14px 12px; }
+.geri.geri-tam { font-size: 16px; padding: 6px 10px; margin-bottom: 8px; }
+
+/* Yönetim Kurulu ekranı: ikili, kısa tuşlar; YK Saha Takip yatay ve tam genişlik */
+.yonetim-kutular { gap: 8px; }
+.yonetim-kutu { min-height: 0 !important; padding: 10px 6px; gap: 4px; font-size: 16px; border-radius: 14px; box-shadow: 0 3px 8px rgba(0,0,0,.14); }
+.yonetim-kutu span { font-size: 30px; }
+.yonetim-kutu small { font-size: 12.5px; padding: 1px 8px; }
+.yonetim-kutu.kutu-yksaha { grid-column: 1 / -1; flex-direction: row; gap: 12px; padding: 10px 12px; }
+.yonetim-kutu.kutu-yksaha span { font-size: 32px; }
+.yonetim-kutu.kutu-muhasebe, .yonetim-kutu.kutu-muavinler, .yonetim-kutu.kutu-m-masraf, .yonetim-kutu.kutu-smskod { grid-column: auto; }
+.yonetim-kutu.tek-son { grid-column: 1 / -1; }
+.isci-ikon { font-size: 30px !important; }
+
+/* Parsel temsilcisi ve YK kartları */
+.parsel-kart { padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; }
+.parsel-kimlik { gap: 12px; }
+.parsel-resim { width: 60px; height: 60px; font-size: 32px; }
+.parsel-kimlik small { font-size: 13px; }
+.parsel-kimlik b { font-size: 19px; }
+.parsel-tel { font-size: 16px; }
+.parsel-dugmeler { margin-top: 8px; gap: 6px; }
+.parsel-dugmeler a { min-height: 42px; font-size: 14.5px; border-radius: 10px; }
+.parsel-resim-ekle { margin-top: 8px; padding: 6px !important; min-height: 0 !important; font-size: 15px; }
+.parsel-kart > small.ipucu { font-size: 13px; }
+
+/* Personel */
+.personel-mesai h2 { font-size: 18px; margin-bottom: 4px; }
+.personel-mesai .mesai-metin { font-size: 16px; line-height: 1.35; margin-bottom: 8px; }
+.personel-baslik { font-size: 18px; padding: 6px 10px; margin-bottom: 8px; }
+.personel-bolum { margin-top: 12px; }
+.personel-kart { margin-bottom: 8px; }
+.personel-kimlik { gap: 12px; }
+.personel-foto { width: 60px; height: 60px; font-size: 30px; border-width: 2px; }
+.personel-kimlik b { font-size: 18px; }
+.personel-gorev, .personel-tel { font-size: 14.5px; }
+.personel-dugmeler { margin-top: 8px; }
+
+/* Genel Kurul / Bütçe */
+.belge-sekmeler { gap: 8px; margin-bottom: 10px; }
+.belge-sekme { flex-direction: row; justify-content: center; gap: 8px; padding: 8px 6px; font-size: 15px; border-radius: 12px; }
+.belge-sekme span { font-size: 22px; }
+.belge-kart { margin-bottom: 8px; }
+.belge-ust { gap: 10px; }
+.belge-simge { font-size: 26px; }
+.belge-ust b { font-size: 16px; }
+.belge-ust small { font-size: 13px; }
+.belge-dugmeler { margin-top: 8px; }
+.belge-dugmeler .belge-ac { padding: 10px; font-size: 16px; }
+.belge-form h3 { font-size: 17px; margin: 0 0 6px; }
+
+/* Üyeler ve Ayarlar sekmeleri */
+.uye-sekmeler { gap: 8px; margin-bottom: 12px; }
+.uye-sekme { min-height: 76px; padding: 8px 6px; font-size: 15.5px; gap: 2px; }
+.uye-sekme span { font-size: 26px; }
+.ayar-kutu > summary { padding: 11px 36px 11px 12px; font-size: 16px; }
+
+/* Çok kısa ekranlar (iPhone SE, küçük Android): biraz daha sıkı */
+@media (max-height: 700px) {
+  .yonetim-kutu { padding: 8px 6px; font-size: 15px; }
+  .yonetim-kutu span { font-size: 26px; }
+  .parsel-resim, .personel-foto { width: 52px; height: 52px; }
+}
+/* Sıkı düzen: ikili ızgarada eski tam genişlik kurallarını kaldır, alt yazılar tek satır */
+.yonetim-kutu.kutu-faaliyet { grid-column: auto; }
+.yonetim-kutu.kutu-muavinler small { display: none; }
+.yonetim-kutu small { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Parsel kartında yöneticinin resim tuşu küçük; açıklama gizli */
+.parsel-resim-ekle { display: inline-flex !important; width: auto !important; padding: 4px 12px !important; font-size: 14px; border-width: 1px !important; }
+.parsel-resim-ekle span { font-size: 14px; }
+.parsel-kart > small.ipucu { display: none; }
+/* Mesai kutusu daha kısa */
+.personel-mesai { padding: 10px 12px; }
+.personel-mesai .ikincil { padding: 6px 12px; font-size: 14.5px; min-height: 0; }
+.belge-sekme { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 14.5px; line-height: 1.15; }
+.belge-sekme span { font-size: 22px; }
+.belge-sekme small { font-size: 12.5px; padding: 0 8px; }
