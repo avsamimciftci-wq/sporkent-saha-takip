@@ -4213,6 +4213,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Ortak, ortak yakını, TG ve Denetim Kurulu üyesi (rol "uye") de görür; onlara telefon gelmez, Ara / WhatsApp tuşu çıkmaz
   const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe", "uye"];
   let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni" | id
+  let personelSiraAcik = null; // sırası değiştirilecek personelin id'si (kartına dokunulunca)
   const personelTel = (t) => telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
   async function personelAc() {
     if (!PERSONEL_GOREN.includes(oturum?.rol)) return anaAc();
@@ -4246,12 +4247,18 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const kart = (p) => {
       if (personelDuzen === p.id) return personelForm(p);
       const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
-      return `<div class="kart personel-kart">
+      return `<div class="kart personel-kart${v.duzenler ? " sirali" : ""}${personelSiraAcik === p.id ? " sira-secili" : ""}" data-personel-kart="${p.id}">
         <div class="personel-kimlik">
           <span class="personel-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "👤"}</span>
           <div><b>${kac(p.ad)}</b>${p.gorev ? `<span class="personel-gorev">${kac(p.gorev)}</span>` : ""}${p.telefon ? `<span class="personel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}</div>
           ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-personel-duzenle="${p.id}">✏️</button>` : ""}
         </div>
+        ${v.duzenler && personelSiraAcik === p.id ? `<div class="personel-sira">
+          <button type="button" data-personel-sira="ilk">⏫ En üste al</button>
+          <button type="button" data-personel-sira="yukari">🔼 Bir yukarı</button>
+          <button type="button" data-personel-sira="asagi">🔽 Bir aşağı</button>
+          <button type="button" data-personel-sira="son">⏬ En alta al</button>
+        </div>` : ""}
         ${tel ? `<div class="parsel-dugmeler personel-dugmeler">
           <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
           <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener">💬 WhatsApp</a>
@@ -4283,6 +4290,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </section>`}
       <section class="personel-bolum">
         <h2 class="personel-baslik">👷 Personel <small>${v.personel.length}</small></h2>
+        ${v.duzenler && v.personel.length > 1 ? `<p class="ipucu personel-sira-ipucu">↕️ Sırayı değiştirmek için personelin üstüne dokunun; açılan tuşlarla en üste ya da en alta alın.</p>` : ""}
         ${v.personel.length ? v.personel.map(kart).join("") : `<p class="bos">Henüz personel eklenmedi.</p>`}
         ${v.duzenler ? (personelDuzen === "yeni" ? personelForm(null) : `<button type="button" class="ana-dugme" data-personel-yeni>➕ Personel ekle</button>`) : ""}
       </section>`;
@@ -4291,6 +4299,21 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   }
   $("#personel").addEventListener("click", async (e) => {
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    // Sıra: personelin kartına dokununca sıra tuşları açılır; tuşla en üste / en alta / bir yukarı / bir aşağı taşınır
+    const sb = e.target.closest("[data-personel-sira]");
+    if (sb) {
+      const liste = personelVeri.personel, i = liste.findIndex((x) => x.id === personelSiraAcik); if (i < 0) return;
+      const [p] = liste.splice(i, 1), yer = { ilk: 0, son: liste.length, yukari: Math.max(0, i - 1), asagi: Math.min(liste.length, i + 1) }[sb.dataset.personelSira];
+      liste.splice(yer, 0, p); personelCiz();
+      $(`#personel [data-personel-kart="${p.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      try { await api("personel_sira", { ids: liste.map((x) => x.id) }); mesaj(`${p.ad}: ${yer + 1}. sıraya alındı.`); }
+      catch (err) { mesaj(err.message); await personelAc(); }
+      return;
+    }
+    const kartim = e.target.closest("[data-personel-kart]");
+    if (kartim && personelVeri?.duzenler && !e.target.closest("button, a")) {
+      const id = Number(kartim.dataset.personelKart); personelSiraAcik = personelSiraAcik === id ? null : id; return personelCiz();
+    }
     const b = e.target.closest("button"); if (!b) return;
     if (b.matches("[data-mesai-duzenle]")) { personelDuzen = "mesai"; personelCiz(); }
     else if (b.matches("[data-personel-yeni]")) { personelDuzen = "yeni"; personelCiz(); }
