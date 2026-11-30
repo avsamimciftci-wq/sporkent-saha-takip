@@ -11,9 +11,10 @@ const PROJE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REF = "inhqkwuvlxhabkiulyrd";
 const URL = `https://${REF}.supabase.co`;
 const KOK = path.join(process.env.USERPROFILE || "C:/Users/HP", "OneDrive", "SPORKENT İŞLETME KOOPERATİFİ", "SPORKENT ASİSTAN PROGRAMI YEDEĞİ");
-const TABLOLAR = ["ayarlar", "uyeler", "abonelikler", "kayitlar", "goruntulemeler", "gorev_isaretleri",
+// 2026-11-30: TABLOLAR ve SAYACLI artık veritabanından okunur (aşağıdaki listeler yalnız yedek düşer)
+const TABLOLAR_ESKI = ["ayarlar", "uyeler", "abonelikler", "kayitlar", "goruntulemeler", "gorev_isaretleri",
   "ortaklar", "tg_uyeleri", "aidat_resimleri", "is_programi", "bildirim_gunlugu", "ortak_rehberi", "davet_kodlari", "servis_guzergah", "devriye_turlari", "devriye_izleri", "cevap_gorulme", "parsel_temsilcileri", "plaka_talepleri", "restoran_menu", "restoran_paylasim", "kullanim", "yapildi_gorulme", "faaliyet_raporlari", "paylasim_gorulme"];
-const SAYACLI = ["kayitlar", "aidat_resimleri", "is_programi", "tg_uyeleri", "bildirim_gunlugu", "davet_kodlari", "servis_guzergah", "devriye_turlari", "devriye_izleri", "parsel_temsilcileri", "plaka_talepleri", "restoran_menu", "restoran_paylasim"];
+const SAYACLI_ESKI = ["kayitlar", "aidat_resimleri", "is_programi", "tg_uyeleri", "bildirim_gunlugu", "davet_kodlari", "servis_guzergah", "devriye_turlari", "devriye_izleri", "parsel_temsilcileri", "plaka_talepleri", "restoran_menu", "restoran_paylasim"];
 
 const tarih = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // Türkiye günü
 const HEDEF = path.join(KOK, tarih);
@@ -21,7 +22,19 @@ const GUNLUK = path.join(KOK, "yedek-gunlugu.txt");
 const yaz = (m) => { const s = `${new Date().toLocaleString("tr-TR")}  ${m}`; console.log(s); fs.appendFileSync(GUNLUK, s + "\r\n"); };
 const calistir = (k) => execSync(k, { cwd: PROJE, stdio: ["ignore", "pipe", "pipe"], shell: true }).toString();
 
+// Veritabanına doğrudan SQL (DB_PASSWORD .gizli.env'de): bütün tablolar ve id sayaçlı olanlar
+function sqlOku(sql) {
+  const sifre = (fs.readFileSync(path.join(PROJE, ".gizli.env"), "utf8").match(/^DB_PASSWORD=(.*)$/m) || [])[1]?.trim();
+  const cikti = execSync(`npx --no-install supabase db query --remote --read-only "${sql.replace(/"/g, '\\"')}"`,
+    { cwd: PROJE, stdio: ["ignore", "pipe", "pipe"], shell: true, env: { ...process.env, SUPABASE_DB_PASSWORD: sifre || "" } }).toString();
+  return JSON.parse(cikti.slice(cikti.indexOf("{"))).rows || [];
+}
 async function main() {
+  let TABLOLAR = TABLOLAR_ESKI, SAYACLI = SAYACLI_ESKI;
+  try {
+    TABLOLAR = sqlOku("select table_name t from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1").map((x) => x.t);
+    SAYACLI = sqlOku("select table_name t from information_schema.columns where table_schema='public' and column_name='id' and column_default like 'nextval%' order by 1").map((x) => x.t);
+  } catch (e) { yaz(`UYARI: tablo listesi okunamadı, eski liste kullanıldı (${e.message.slice(0, 120)})`); }
   fs.mkdirSync(KOK, { recursive: true });
   const d1 = path.join(HEDEF, "1-Program kodları"), d2 = path.join(HEDEF, "2-Veritabanı"),
     d3 = path.join(HEDEF, "3-Fotoğraflar"), d4 = path.join(HEDEF, "4-Gizli şifreler ve kodlar");
@@ -63,21 +76,33 @@ async function main() {
   fs.writeFileSync(path.join(d2, "ozet.json"), JSON.stringify(ozet, null, 1));
 
   // 3. Fotoğraflar
-  const listele = async (onek) => (await fetch(`${URL}/storage/v1/object/list/fotograflar`, {
-    method: "POST", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ prefix: onek, limit: 1000 }),
+  // Dosya deposu (fotoğraflar, PDF'ler, Excel'ler, hesap özetleri…): bütün alt klasörler gezilir
+  const listele = async (onek, offset) => (await fetch(`${URL}/storage/v1/object/list/fotograflar`, {
+    method: "POST", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ prefix: onek, limit: 1000, offset }),
   })).json();
   let foto = 0;
-  for (const k of await listele("")) {
-    if (k.id) continue;
-    for (const f of await listele(k.name + "/")) {
-      if (!f.id) continue;
-      const r = await fetch(`${URL}/storage/v1/object/fotograflar/${k.name}/${f.name}`, { headers: h });
-      if (!r.ok) { yaz(`UYARI: ${k.name}/${f.name} indirilemedi (${r.status})`); continue; }
-      fs.mkdirSync(path.join(d3, k.name), { recursive: true });
-      fs.writeFileSync(path.join(d3, k.name, f.name), Buffer.from(await r.arrayBuffer()));
-      foto++;
+  const gez = async (onek) => {
+    for (let offset = 0; ; offset += 1000) {
+      const parca = await listele(onek, offset);
+      if (!Array.isArray(parca)) throw new Error("Dosya listesi okunamadı");
+      for (const f of parca) {
+        const yol = onek + f.name;
+        if (!f.id) { await gez(yol + "/"); continue; }
+        const r = await fetch(`${URL}/storage/v1/object/fotograflar/${yol.split("/").map(encodeURIComponent).join("/")}`, { headers: h });
+        if (!r.ok) { yaz(`UYARI: ${yol} indirilemedi (${r.status})`); continue; }
+        const hedef = path.join(d3, ...yol.split("/"));
+        fs.mkdirSync(path.dirname(hedef), { recursive: true });
+        fs.writeFileSync(hedef, Buffer.from(await r.arrayBuffer()));
+        foto++;
+      }
+      if (parca.length < 1000) break;
     }
-  }
+  };
+  await gez("");
+
+  // 1b. Muhasebe-İletişim kaynak kodları (Sporkent Asistan'a hesap özeti ve muhasebe belgesi gönderen program)
+  const mi = path.join(process.env.USERPROFILE || "C:/Users/HP", "OneDrive", "Documents", "Faiz Hesaplama Projesi", "muhasebe_iletisim_kaynak");
+  if (fs.existsSync(mi)) fs.cpSync(mi, path.join(d1, "Muhasebe-Iletisim kaynak"), { recursive: true, filter: (k) => !/__pycache__|[\\/]build[\\/]|[\\/]dist[\\/]/.test(k) });
 
   // 4. Gizli dosyalar ve kod listeleri
   for (const f of [".gizli.env", "supabase/functions.env", "Ortak_Sifreleri.csv", "TG_Kodlari.csv", "YK_Kodlari.csv"]) {
@@ -93,7 +118,7 @@ async function main() {
     fs.writeFileSync(path.join(HEDEF, notAdi), metin);
   }
 
-  yaz(`Yedek alındı: ${tarih} · ${Object.values(ozet).reduce((a, b) => a + b, 0)} kayıt (${Object.entries(ozet).map(([t, n]) => `${t} ${n}`).join(", ")}) · ${foto} fotoğraf`);
+  yaz(`Yedek alındı: ${tarih} · ${Object.values(ozet).reduce((a, b) => a + b, 0)} kayıt (${Object.entries(ozet).map(([t, n]) => `${t} ${n}`).join(", ")}) · ${foto} dosya (fotoğraf, PDF, Excel)`);
 }
 
 main().catch((e) => { yaz(`HATA: yedek alınamadı: ${e.message}`); process.exit(1); });
