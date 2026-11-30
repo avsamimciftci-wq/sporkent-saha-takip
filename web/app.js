@@ -3609,6 +3609,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const hepsiniGorur = ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol) || tgGibi() || !!parsel?.temsilciler;
     const benTemsilci = !ortakMi() && !hepsiniGorur ? parsel?.temsilcilik?.[0] : null;
     pk.hidden = !(ortakMi() || hepsiniGorur || benTemsilci);
+    // YK Başkanı, YK üyeleri, TG Başkanı ve TG üyelerinde Parsel Temsilcileri tuşu yok (2026-11-30, kullanıcı isteği:
+    // parsel temsilcileri aynı zamanda TG üyesi; onlara TG Üyeleri'nden ulaşılır)
+    const pkYok = ["baskan", "yonetim"].includes(oturum?.rol) || (oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || ""));
+    if (pkYok) pk.hidden = true;
     pk.querySelector(".parsel-yazi b").textContent = hepsiniGorur ? "Parsel Temsilcileri" : "Parsel Temsilcisi";
     const pt = ortakMi() ? parsel.temsilci : parsel?.temsilcilik?.[0] || benTemsilci || parsel?.temsilciler?.[0];
     $("#ana-parsel-foto").innerHTML = pt?.resim_url ? `<img src="${kac(pt.resim_url)}" alt="">` : "👤";
@@ -3663,6 +3667,11 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     pk.classList.toggle("sabit-tam", !takas); pk.classList.toggle("tam", !takas); pk.classList.toggle("yarim", takas);
     // Temsilciler Grubu tuşu Parsel Temsilcileri'nin hemen arkasında (2026-11-30, kullanıcı isteği)
     const tgKutu = $("#ana-kutular [data-ac=tg]"); if (!tgKutu.hidden) pk.after(tgKutu);
+    // Parsel tuşu olmayan YK'da Temsilciler Grubu, TG'de TG Üyeleri onun yerinde: Yönetim Kurulu'nun hemen altında, tam genişlik
+    const tguKutu = $("#ana-kutular [data-ac=tguyeleri]");
+    const yerine = pkYok ? (!tgKutu.hidden ? tgKutu : !tguKutu.hidden ? tguKutu : null) : null;
+    for (const k of [tgKutu, tguKutu]) if (k !== yerine) k.classList.remove("sabit-tam", "tam");
+    if (yerine) { (ykVar ? ykKutu : ykIl).after(yerine); yerine.classList.add("sabit-tam", "tam"); }
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay)")].filter((k) => !k.hidden);
     gorunen.forEach((k, i) => k.classList.toggle("tam", i === gorunen.length - 1 && gorunen.length % 2 === 1));
@@ -3945,12 +3954,12 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("tg");
     $("#tg-ekran").innerHTML = `
       <div class="ana-kutular tg-kutular">
+        <button type="button" class="ana-kutu ak-tguyeleri" data-tg-ac="tguyeleri"><span>👥</span>TG Üyeleri</button>
         <button type="button" class="ana-kutu ak-masraf" data-tg-ac="masraf"><span>📋</span>Aylık Masraflar Listesi</button>
         <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="genelkurul"><span>📜</span>Genel Kurul Kararları</button>
         <button type="button" class="ana-kutu ak-butce" data-tg-ac="butce"><span>💰</span>Bütçe</button>
         <button type="button" class="ana-kutu ak-anasozlesme" data-tg-ac="anasozlesme"><span>📘</span>Ana Sözleşme</button>
         <button type="button" class="ana-kutu ak-yonetmelik" data-tg-ac="yonetmelik"><span>📗</span>Çalışma Yönetmeliği</button>
-        <button type="button" class="ana-kutu ak-tguyeleri" data-tg-ac="tguyeleri"><span>👥</span>TG Üyeleri</button>
         <button type="button" class="ana-kutu ak-toplanti" data-tg-ac="toplanti"><span>🎥</span>TG Toplantıları<small></small></button>
       </div>
       <div class="kart tg-not"><b>TG üyelerinde ayrıca farklı olanlar</b>
