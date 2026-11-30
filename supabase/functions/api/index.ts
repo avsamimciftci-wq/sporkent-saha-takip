@@ -183,7 +183,9 @@ const PERSONEL_DUZENLEYEN: Rol[] = ["baskan", "muhasebe", "mudur", "sef"];
 const DUYURU_PAYLASAN: Rol[] = ["baskan", "yonetim"];
 // Genel Kurul / Bütçe belgeleri: YK Başkanı ekler; YK Başkanı, YK, TG ve Denetim Kurulu üyeleri görür
 const belgeGorur = (u: any) => u.rol === "baskan" || u.rol === "yonetim" || tgGibi(u);
-const BELGE_ADI: Record<string, string> = { genelkurul: "Genel Kurul Kararları", butce: "Bütçe" };
+const BELGE_ADI: Record<string, string> = { genelkurul: "Genel Kurul Kararları", butce: "Bütçe", anasozlesme: "Ana Sözleşme", yonetmelik: "Çalışma Yönetmeliği" };
+// Bildirime dokununca açılan sayfa (uygulamadaki adres)
+const BELGE_ADRES: Record<string, string> = { genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi" };
 const PROGRAM_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
 const ROL_ADI: Record<Rol, string> = {
   baskan: "YK Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "TG Üyesi", restoran: "Restoran Yetkilisi",
@@ -1790,8 +1792,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "belge_ekle": {
       yonetici();
-      const bolum = g.bolum === "butce" ? "butce" : g.bolum === "genelkurul" ? "genelkurul" : "";
-      if (!bolum) throw new Hata("Bölümü seçin (Genel Kurul Kararları ya da Bütçe).");
+      const bolum = BELGE_ADI[String(g.bolum)] ? String(g.bolum) : "";
+      if (!bolum) throw new Hata("Bölümü seçin (Genel Kurul Kararları, Bütçe, Ana Sözleşme ya da Çalışma Yönetmeliği).");
       const baslik = temiz(g.baslik, 150);
       if (!baslik) throw new Hata("Belgenin başlığını yazın (örn. 2026 Olağan Genel Kurul Kararları).");
       const yol = temiz(g.yol, 200);
@@ -1802,7 +1804,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%,unvan.ilike.Denetim%");
         // Ekleyen kişiye de gider (2026-11-30, kullanıcı isteği: kendi yaptığı işin bildirimi de gelsin)
         const cihazlar = (kisiler ?? []).filter((x: any) => belgeGorur(x)).map((x: any) => x.cihaz);
-        await bildir({ cihazlar }, `🏛️ ${BELGE_ADI[bolum]} eklendi`, `${baslik}. ${BELGE_ADI[bolum]} bölümünden açabilirsiniz.`.slice(0, 180), { sayfa: bolum === "butce" ? "butce" : "genel-kurul" });
+        await bildir({ cihazlar }, `🏛️ ${BELGE_ADI[bolum]} eklendi`, `${baslik}. ${BELGE_ADI[bolum]} bölümünden açabilirsiniz.`.slice(0, 180), { sayfa: BELGE_ADRES[bolum] });
       }
       return { tamam: true };
     }
@@ -1867,7 +1869,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- Yönetim Kurulu iletişim kartları: herkes görür, YK Başkanı girer ----------
     case "yk_iletisim_liste": {
-      const { data, error } = await db.from("yk_iletisim").select("id, ad, gorev, telefon, resim, sira").order("sira").order("id");
+      // grup "tg": TG Üyeleri kartları (2026-11-30, kullanıcı isteği); yalnız YK, TG ve Denetim Kurulu görür
+      const grup = g.grup === "tg" ? "tg" : "yk";
+      // Denetim Kurulu görmez (2026-11-30, kullanıcı isteği): YK Başkanı, YK üyeleri ve TG üyeleri
+      if (grup === "tg" && !toplantiGorur(u)) throw new Hata("TG Üyeleri'ni YK Başkanı, YK üyeleri ve TG üyeleri görür.", 403);
+      const { data, error } = await db.from("yk_iletisim").select("id, ad, gorev, telefon, resim, sira").eq("grup", grup).order("sira").order("id");
       if (error) throw error;
       const yollar = (data ?? []).map((x: any) => x.resim).filter(Boolean);
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
@@ -1895,7 +1901,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         resim = yol;
       }
       const kayit = { ad, gorev: gorev || null, telefon: telefon || null, resim, sira, guncelleyen: u.ad, updated_at: new Date().toISOString() };
-      const { error } = id ? await db.from("yk_iletisim").update(kayit).eq("id", id) : await db.from("yk_iletisim").insert(kayit);
+      const { error } = id ? await db.from("yk_iletisim").update(kayit).eq("id", id) : await db.from("yk_iletisim").insert({ ...kayit, grup: g.grup === "tg" ? "tg" : "yk" });
       if (error) throw error;
       if (eski?.resim && eski.resim !== resim) await db.storage.from(BUCKET).remove([eski.resim]);
       return { tamam: true };
@@ -2799,8 +2805,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (eskiAd.length) await db.from("tg_uyeleri").update({ rol: eskiRol, unvan: eskiRol === "yonetim" ? "YK Üyesi" : "TG Üyesi" }).in("ad", eskiAd).eq("rol", "baskan");
       await db.from("tg_uyeleri").update({ rol: "baskan", unvan: "YK Başkanı" }).eq("ad", yeni.ad);
       // Ortakların gördüğü Yönetim Kurulu kartları: "Başkan" görevi yeni başkana geçer
-      if (eskiAd.length) await db.from("yk_iletisim").update({ gorev: eskiRol === "yonetim" ? "Yönetim Kurulu Üyesi" : null }).in("ad", eskiAd).ilike("gorev", "%başkan%");
-      await db.from("yk_iletisim").update({ gorev: "Yönetim Kurulu Başkanı" }).eq("ad", yeni.ad);
+      if (eskiAd.length) await db.from("yk_iletisim").update({ gorev: eskiRol === "yonetim" ? "Yönetim Kurulu Üyesi" : null }).in("ad", eskiAd).eq("grup", "yk").ilike("gorev", "%başkan%");
+      await db.from("yk_iletisim").update({ gorev: "Yönetim Kurulu Başkanı" }).eq("ad", yeni.ad).eq("grup", "yk");
       const yeniKod = gucluKod("baskan");
       await db.from("ayarlar").upsert({ ad: "kod_baskan", deger: yeniKod });
       await duyur({ cihaz: hedef }, "Yönetim Kurulu Başkanı oldunuz",
