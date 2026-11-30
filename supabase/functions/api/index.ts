@@ -70,11 +70,13 @@ const ilkIsGunu = (ay: string) => {
 };
 // Muhasebe alt bölümleri: "Sporkent 87" (eski "muhasebe" kayıtları) ve "Restoran"
 const MUHASEBE_ALT: Record<string, { bolum: string; ad: string }> = {
-  sporkent: { bolum: "muhasebe", ad: "Sporkent 87" },
-  restoran: { bolum: "muhasebe_restoran", ad: "Restoran" },
+  sporkent: { bolum: "muhasebe", ad: "Sporkent 87 Ödeme Tablosu" },
+  restoran: { bolum: "muhasebe_restoran", ad: "Restoran Ödeme Tablosu" },
 };
 // Aylık Masraflar Listesi: Sporkent 87 ve Restoran'dan bağımsız, kendi bölümü
 const MASRAF_ALT = { bolum: "muhasebe_masraf", ad: MASRAF_BASLIK };
+// Paylaşılan PDF / Excel dosyasının asıl adı (tuşta görünür)
+const dosyaAdi = (g: any, tur: string) => ["pdf", "excel"].includes(tur) ? (temiz(g.dosya_adi, 120).replace(/[\\/]/g, " ") || null) : null;
 const muhasebeAlt = (a: unknown) => String(a) === "masraf" ? MASRAF_ALT : MUHASEBE_ALT[String(a)] ?? MUHASEBE_ALT.sporkent;
 async function masrafDurumu(bolum = "muhasebe") {
   const bugun = sonGun(new Date(), 0), [y, a] = bugun.split("-").map(Number);
@@ -1868,7 +1870,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: u2 } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
-        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, created_at: x.created_at, silinme_at: videoSilinme(x),
+        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, created_at: x.created_at, silinme_at: videoSilinme(x),
           ekleyen: x.rol === "animator" ? "Animatör" : "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
           onay_bekliyor: !!x.onay_bekliyor, onaylayabilir: rol === "baskan" && !!x.onay_bekliyor,
           silebilir: rol === "baskan" || (["yonetim", "animator"].includes(rol) && x.cihaz === u.cihaz) })),
@@ -1887,7 +1889,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur === "metin" && !metin) throw new Hata("Duyuru metnini yazın.");
       if (tur !== "metin" && !yol?.startsWith("duyuru/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
       if (tur === "video") await videoBoyutKontrol(yol!);
-      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler }).select("id").single();
+      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler }).select("id").single();
       if (error) throw error;
       if (onayBekler) {
         await duyur(["baskan"], "📢 Onayınızı bekleyen duyuru", `Animatör: ${(metin || "Dosyalı duyuru").slice(0, 150)}`, { sayfa: "duyuru" });
@@ -2006,7 +2008,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: u2 } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
-        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, created_at: x.created_at,
+        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, created_at: x.created_at,
           ekleyen: x.rol === "baskan" ? "Kooperatif Yönetimi" : "Muhasebe", url: x.yol ? harita.get(x.yol) ?? null : null })),
         yonetir: MUHASEBE_PAYLASAN.includes(rol),
         silebilir: MUHASEBE_SILEN.includes(rol),
@@ -2073,7 +2075,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: u2 } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return { masraf: await masrafDurumu(MASRAF_ALT.bolum),
-        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, created_at: x.created_at, ekleyen: "Muhasebe", url: x.yol ? harita.get(x.yol) ?? null : null })) };
+        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, created_at: x.created_at, ekleyen: "Muhasebe", url: x.yol ? harita.get(x.yol) ?? null : null })) };
     }
 
     case "muhasebe_paylas": {
@@ -2088,7 +2090,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const yol = tur === "metin" ? null : temiz(g.yol, 200);
       if (tur === "metin" && !metin) throw new Hata("Paylaşılacak metni yazın.");
       if (tur !== "metin" && !yol?.startsWith("muhasebe/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
-      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: alt.bolum, tur, metin: metin || null, yol, ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
+      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: alt.bolum, tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
       if (error) throw error;
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni not", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel" }[tur as "gorsel"];
       let resim: string | null = null;
@@ -2160,7 +2162,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       const { data: ayar } = await db.from("ayarlar").select("deger").eq("ad", "restoran_tel").maybeSingle();
       return {
-        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, created_at: x.created_at, silinme_at: videoSilinme(x),
+        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, created_at: x.created_at, silinme_at: videoSilinme(x),
           ekleyen: x.rol === "baskan" ? "Kooperatif Yönetimi" : "Restoran", url: x.yol ? harita.get(x.yol) ?? null : null })),
         tel: ayar?.deger ?? "",
         yonetir: rol === "baskan" || rol === "restoran",
@@ -2176,7 +2178,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur === "metin" && !metin) throw new Hata("Paylaşılacak metni yazın.");
       if (tur !== "metin" && !yol?.startsWith("restoran/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
       if (tur === "video") await videoBoyutKontrol(yol!);
-      const { data: p, error } = await db.from("restoran_paylasim").insert({ tur, metin: metin || null, yol, ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
+      const { data: p, error } = await db.from("restoran_paylasim").insert({ tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
       if (error) throw error;
       // Uygulamayı kullanan herkese (ortak yakınları dahil) sesli bildirim; görselde resim de görünür
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni duyuru", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel", video: "🎬 Yeni video" }[tur as "gorsel"];

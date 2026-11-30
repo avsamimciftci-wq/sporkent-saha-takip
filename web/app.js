@@ -197,7 +197,23 @@
     return { ...v, yonetir: false, silebilir: false, ekleyebilir: false, duzenler: false, mesai_duzenler: false, onayli_paylasir: false, bekleyen_onay: bekleyen,
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
+  // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
+  const GERI_EKRANLARI = ["duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
+  function genelGeriKoy(ad) {
+    const ekran = document.getElementById("ekran-" + ad);
+    if (!GERI_EKRANLARI.includes(ad) || !ekran || ekran.querySelector(":scope > [data-genel-geri]")) return;
+    ekran.insertAdjacentHTML("afterbegin", `<button class="geri geri-tam" type="button" data-genel-geri>← Geri</button>`);
+  }
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-genel-geri]")) return;
+    const s = history.state;
+    if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon) return history.back();
+    const ad = document.querySelector(".ekran:not([hidden])")?.id.replace("ekran-", "");
+    if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("ayarlar");
+    anaAc();
+  });
   function goster(ad) {
+    genelGeriKoy(ad);
     const bant = $("#veri-bandi"); if (bant) bant.hidden = !(oturum?.rol === "baskan" && veriGirisi && VERI_EKRANLARI.includes(ad));
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
@@ -2509,7 +2525,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-geri-yksaha]")) return ykSahaAc();
     if (!e.target.closest("[data-geri-yk]")) return;
-    if (history.state?.yk) history.back(); else yonetimIsleriAc();
+    if (history.state?.yk || history.state?.ayarlar) history.back(); else yonetimIsleriAc();
   });
 
   $("#yonetim").addEventListener("click", (e) => {
@@ -2868,7 +2884,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const MASRAF_BASLIK = "Aylık Masraflar Listesi";
   // Muhasebe alt tuşları: Sporkent 87 ve Restoran (her birinin ayrı paylaşımları ve masraf listesi)
   let muhasebeAlt = "sporkent";
-  const MUHASEBE_ALTLAR = [["sporkent", "🏢", "Sporkent 87"], ["restoran", "🍽️", "Restoran"]];
+  const MUHASEBE_ALTLAR = [["sporkent", "🏢", "Sporkent 87 Ödeme Tablosu"], ["restoran", "🍽️", "Restoran Ödeme Tablosu"]];
   const altParam = (b) => b === "muhasebe" ? { alt: muhasebeAlt } : {};
   async function paylasimAc(b) {
     if (location.hash !== "#" + b) history.replaceState(null, "", "#" + b);
@@ -2893,11 +2909,12 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function muhasebeAc() { if (MUHASEBE_GOREN.includes(oturum?.rol)) return paylasimAc("muhasebe"); }
   // Muhasebeci: Yönetim Kurulu ekranındaki Sporkent 87 / Restoran / Aylık Masraflar tuşu doğrudan o bölümü açar
   const muhasebeDogrudan = () => oturum?.rol === "muhasebe";
-  const MUHASEBE_BASLIK = { sporkent: "🏢 Sporkent 87", restoran: "🍽️ Restoran", masraf: "📋 " + "Aylık Masraflar Listesi" };
+  const MUHASEBE_BASLIK = { sporkent: "🏢 Sporkent 87 Ödeme Tablosu", restoran: "🍽️ Restoran Ödeme Tablosu", masraf: "📋 " + "Aylık Masraflar Listesi" };
   function paylasimHtml(b, p, yonetir) {
     let ic = "";
     if (p.tur === "gorsel") ic = p.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(p.url)}" aria-label="Tam ekran aç"><img src="${kac(p.url)}" alt=""></button>` : `<div class="foto-bos">Görsel açılamadı</div>`;
-    else if (["pdf", "excel"].includes(p.tur)) ic = p.url ? `<a class="paylasim-pdf" href="${kac(p.url)}" target="_blank" rel="noopener">📎 Dosyayı aç</a>` : "";
+    else if (["pdf", "excel"].includes(p.tur)) ic = p.url ? `<a class="paylasim-pdf dosya-${p.tur}" href="${kac(p.url)}" target="_blank" rel="noopener">
+        <span class="dosya-ikon">${p.tur === "excel" ? "📊" : "📄"}</span><span class="dosya-ad">${kac(p.dosya_adi || (p.tur === "excel" ? "Excel tablosu" : "PDF belgesi"))}</span></a>` : "";
     else if (p.tur === "video") {
       const kalan = p.silinme_at ? Math.max(1, Math.ceil((Date.parse(p.silinme_at) - Date.now()) / 3600e3)) : null;
       ic = p.url ? `<video class="paylasim-video" src="${kac(p.url)}#t=0.1" controls playsinline preload="metadata"></video>` : `<div class="foto-bos">Video açılamadı</div>`;
@@ -2947,14 +2964,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button>
         </details>` : ""}
-      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Sporkent 87, Restoran ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap özetleri Yönetim Kurulu ekranındaki <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
+      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
     const liste = v.paylasimlar.length ? v.paylasimlar.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : ayar.bos}</p>`;
     // Muhasebe: üstte Sporkent 87 / Restoran alt tuşları, altında seçilenin masraf listesi durumu
     if (b === "muhasebe" && v.masraf) {
       const m = v.masraf;
       siparis = `${muhasebeDogrudan() ? `<h2 class="muhasebe-baslik">${MUHASEBE_BASLIK[muhasebeAlt] || ""}${masraf ? ` · ${kac(m.liste_ayi)}` : ""}</h2>` : `<div class="muhasebe-altlar">${MUHASEBE_ALTLAR.map(([k, i, ad]) => `<button type="button" class="muhasebe-alt alt-${k} ${k === muhasebeAlt ? "secili" : ""}" data-muhasebe-alt="${k}"><span>${i}</span>${ad}</button>`).join("")}</div>
       <button type="button" class="masraf-tus ${m.paylasildi_at ? "tamam" : "bekliyor"} ${masraf ? "secili" : ""}" data-masraf-ac>
-        <span>📋</span><b>${MASRAF_BASLIK}</b><small>${kac(m.liste_ayi)} · ${m.paylasildi_at ? "✅ Paylaşıldı" : "⏳ Henüz paylaşılmadı"}</small></button>`}
+        <span>📋</span><b>${MASRAF_BASLIK}</b><small>${kac(m.liste_ayi)} · ${m.paylasildi_at ? "✅ Paylaşıldı" : "⏳ Henüz paylaşılmadı"}</small></button>
+      ${MUAVIN_GOREN.includes(oturum?.rol) ? `<button type="button" class="masraf-tus muavin-tus" data-muavinler-ac><span>📒</span><b>Hesap Özetleri</b><small>Ortakların hesap dökümleri</small></button>` : ""}`}
       ${masraf ? `<div class="masraf-durum ${m.paylasildi_at ? "tamam" : "bekliyor"}">
         <span>${m.paylasildi_at ? `✅ Paylaşıldı: ${tarihSaat(m.paylasildi_at)}` : `⏳ Bu ay henüz paylaşılmadı. Her ayın ilk iş gününde paylaşılır (1'i cumartesi, pazar ya da resmî tatilse sonraki ilk iş günü). Bu ay: <b>${m.gun ? new Date(m.gun + "T00:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }) : "ayın 1'i"}</b>. O gün paylaşılmazsa akşam 20.00'de muhasebeye, yöneticiye ve YK üyelerine bildirim gider.`}</span>
       </div>` : ""}`;
@@ -3059,7 +3077,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       try {
         const yol = dosya ? await paylasimDosyaYukle(b, dosya) : null;
         d.textContent = "Gönderiliyor…";
-        const r = await api(b + "_paylas", { tur, metin, yol, masraf, ...altParam(b) });
+        const r = await api(b + "_paylas", { tur, metin, yol, masraf, ...altParam(b), ...(dosya ? { dosya_adi: dosya.name } : {}) });
         mesaj(b === "duyuru" && r?.onay_bekliyor ? "Duyurunuz Yönetim Kurulu Başkanının onayına gönderildi. Onaylanınca herkese yayınlanır."
           : b === "duyuru"
           ? (typeof r?.basarili === "number" ? `Duyuru yayımlandı. ${r.basarili} telefona bildirim gönderildi (sizinki dahil).` : "Duyuru yayımlandı. Herkese bildirim gönderildi.")
@@ -3360,7 +3378,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const muhasebeci = oturum?.rol === "muhasebe";
     $("#muhasebe-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol) || muhasebeci;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !muhasebeci;
-    $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
+    $("#muavinler-ac").hidden = oturum?.rol !== "muhasebe"; // diğerleri Muhasebe tuşunun içinden açar
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");

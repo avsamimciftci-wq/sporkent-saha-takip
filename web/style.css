@@ -811,7 +811,11 @@ body.menulu .mesaj { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .paylasim { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; padding: 12px; margin-bottom: 14px; box-shadow: var(--golge); }
 .paylasim-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; color: var(--soluk); margin-bottom: 8px; }
 .paylasim img { display: block; width: 100%; border-radius: 10px; }
-.paylasim-pdf { display: flex; align-items: center; justify-content: center; min-height: 64px; border-radius: 12px; background: #fff3e0; border: 2px solid #ef6c00; color: #8a3a00; font-weight: 800; font-size: 19px; text-decoration: none; }
+.paylasim-pdf { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 14px; background: linear-gradient(135deg, #e53935, #b71c1c); color: #fff; font-weight: 800; font-size: 18px; line-height: 1.25; text-decoration: none; box-shadow: 0 3px 8px rgba(183,28,28,.35); }
+.paylasim-pdf.dosya-excel { background: linear-gradient(135deg, #2e9d4f, #1b6b34); box-shadow: 0 3px 8px rgba(27,107,52,.35); }
+.paylasim-pdf .dosya-ikon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: #fff; font-size: 28px; }
+.paylasim-pdf .dosya-ad { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.paylasim-pdf:active { transform: scale(.98); }
 .paylasim-metin { margin: 10px 2px 2px; font-size: 18px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 /* Duyurular: restoran paylaşımıyla aynı yapı, lacivert renkte */
 .ak-duyuru { background: linear-gradient(145deg, #b84141, #872626); }
