@@ -1273,6 +1273,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         okunmamis: await okunmamisSay(u).catch(() => null),
         sms_bekleyen: SMS_GONDEREN.includes(rol) ? await smsBekleyenSay() : undefined,
         hesap_ozeti: rol !== "uye" || !(u as any).ortak_no ? (await hesapNolari(u).catch(() => ({ nolar: [] }))).nolar.length > 0 : undefined,
+        // Hesap Özeti tuşundaki "yeni" rakamı: son yüklemenin zamanı (telefon, en son açtığı yüklemeyle karşılaştırır)
+        muavin_son: (await db.from("muavinler").select("yuklendi_at").limit(1).maybeSingle()).data?.yuklendi_at ?? null,
         // Yenilikler penceresi ilk kez kurulurken: bu kişinin daha önce açıp gördüğü kayıtlar yeniden gösterilmesin
         gordum: g.ilk ? ((await db.from("goruntulemeler").select("kayit_id, ilk_at").or(`cihaz.eq.${u.cihaz},and(ad.eq."${String(u.ad).replace(/["\\]/g, "")}",rol.eq.${rol})`)).data ?? []) : undefined };
     }

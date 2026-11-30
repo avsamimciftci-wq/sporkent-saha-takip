@@ -240,6 +240,8 @@
   let bekleyenSayisi = 0;
   let okunmamis = { duyuru: 0, restoran: 0 }; // ana sayfadaki Duyurular / Restoran rakamı
   let smsBekleyen = 0; // muhasebe ve yönetici: SMS kodu bekleyen ortak sayısı
+  let muavinSon = sakla.al("sk_muavin_son") || null; // en son hesap özeti yüklemesi (Hesap Özeti tuşundaki rakam için)
+  const muavinYeni = () => !!muavinSon && sakla.al("sk_muavin_gordum") !== muavinSon;
   let hesapOzetiVar = !!sakla.al("sk_hesap_ozeti"); // yönetici, YK, TG, Denetim Kurulu: adı ortak listesinde varsa
   let varsSure = null; // yeni işlerin yapılma süresi (yönetici ve yönetim kurulu görür)
   async function yenile() {
@@ -268,6 +270,7 @@
       sunucuYenilik = r.yenilikler || [];
       if (r.okunmamis) { okunmamis = r.okunmamis; if (!$("#ekran-ana").hidden) duyuruRozeti(); }
       if (typeof r.sms_bekleyen === "number" && r.sms_bekleyen !== smsBekleyen) { smsBekleyen = r.sms_bekleyen; if (!$("#ekran-ana").hidden) anaAc(); }
+      if (r.muavin_son !== undefined && r.muavin_son !== muavinSon) { muavinSon = r.muavin_son; sakla.koy("sk_muavin_son", muavinSon); if (!$("#ekran-ana").hidden) duyuruRozeti(); }
       if (typeof r.hesap_ozeti === "boolean" && r.hesap_ozeti !== hesapOzetiVar) { hesapOzetiVar = r.hesap_ozeti; sakla.koy("sk_hesap_ozeti", hesapOzetiVar); if (!$("#ekran-ana").hidden) anaAc(); }
       listeCiz();
       yenilikKontrol();
@@ -3151,11 +3154,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // Ana sayfadaki Duyurular düğmesinde okunmamış duyuru sayısı (dakikada en çok bir kez sorulur)
   // Duyurular ve Restoran tuşunda henüz açıp görülmemiş paylaşım sayısı (sunucu bu telefona göre sayar)
+  // Hesap Özeti: yeni yükleme açılıp görülene kadar 1. Rakamı olan tuş açılana kadar kırmızı yanıp söner.
   function duyuruRozeti() {
-    for (const b of ["duyuru", "restoran"]) {
-      const k = $(`#ana-kutular [data-ac=${b}] small`); if (!k) continue;
-      const n = okunmamis[b] || 0;
+    for (const b of ["duyuru", "restoran", "muavin"]) {
+      const kutu = $(`#ana-kutular [data-ac=${b}]`), k = kutu?.querySelector("small"); if (!k) continue;
+      const n = b === "muavin" ? (muavinYeni() ? 1 : 0) : okunmamis[b] || 0;
       k.textContent = n ? (n > 99 ? "99+" : String(n)) : "";
+      kutu.classList.toggle("yeni-bildirim", !!n);
     }
   }
   // Duyurular açılınca hepsi okunmuş sayılır
@@ -3603,6 +3608,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     } catch (e) { mesaj(e.message); if (d) { d.disabled = false; d.textContent = "📄 PDF olarak aç"; } }
   }
   async function muavinAc() {
+    if (muavinSon) sakla.koy("sk_muavin_gordum", muavinSon); // açıldı: tuştaki rakam ve yanıp sönme kalkar
     if (location.hash !== "#muavin") history.replaceState(history.state, "", "#muavin");
     goster("muavin");
     const k = $("#muavin");
