@@ -1878,7 +1878,17 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const yollar = (data ?? []).map((x: any) => x.resim).filter(Boolean);
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
-      return { duzenler: rol === "baskan", kisiler: (data ?? []).map(({ resim, ...x }: any) => ({ ...x, resim_url: resim ? harita.get(resim) ?? null : null })) };
+      let kisiler = (data ?? []).map(({ resim, ...x }: any) => ({ ...x, resim_url: resim ? harita.get(resim) ?? null : null }));
+      if (grup === "tg") {
+        // TG Üyeleri (2026-11-30, kullanıcı isteği): TG Başkanı en üstte, öbürleri ada göre alfabetik;
+        // parsel temsilcisi olanın yanında temsilcisi olduğu parsel yazar
+        const { data: pt } = await db.from("parsel_temsilcileri").select("ad, baslik");
+        const parsel = new Map((pt ?? []).map((x: any) => [adNorm(x.ad), String(x.baslik ?? "").replace(/\s*Parsel Temsilcisi\s*$/i, "").trim()]));
+        const baskanMi = (x: any) => /başkan/i.test(x.gorev ?? "") ? 0 : 1;
+        kisiler = kisiler.map((x: any) => ({ ...x, parsel: parsel.get(adNorm(x.ad)) || null }))
+          .sort((a: any, b: any) => baskanMi(a) - baskanMi(b) || String(a.ad).localeCompare(String(b.ad), "tr"));
+      }
+      return { duzenler: rol === "baskan", kisiler };
     }
 
     case "yk_iletisim_kaydet": {
