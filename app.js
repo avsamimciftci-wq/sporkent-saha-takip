@@ -1380,7 +1380,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
-    if (location.hash === "#belgeler") return belgelerAc();
+    if (location.hash === "#belgeler") return belgelerAc(null);
+    if (location.hash === "#genel-kurul") return belgelerAc("genelkurul");
+    if (location.hash === "#butce") return belgelerAc("butce");
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
@@ -1421,7 +1423,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Genel Kurul / Bütçe"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"]];
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
-    belgeler: () => belgelerAc(), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc(), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol") };
+    belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc(), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol") };
   const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", parsel: "parsel", kontrol: "gorevler" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
@@ -3506,7 +3508,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3555,7 +3557,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
     const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
     $("#ana-kutular [data-ac=tg]").hidden = !ykGorunum;
-    $("#ana-kutular [data-ac=belgeler]").hidden = !belgeGorur() || ykGorunum;
+    $("#ana-kutular [data-ac=belgeler]").hidden = true;
+    for (const k of ["genelkurul", "butce"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !belgeGorur() || ykGorunum;
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -3605,7 +3608,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -3874,7 +3877,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <p class="modul-alt">Temsilciler Grubu (TG) ve Denetim Kurulu üyelerinin ana ekranında, <b>öbür ortaklarda olmayan</b> tuşlar. Dokununca TG üyesinin gördüğü sayfa açılır.</p>
       <div class="ana-kutular tg-kutular">
         <button type="button" class="ana-kutu ak-masraf" data-tg-ac="masraf"><span>📋</span>Aylık Masraflar Listesi</button>
-        <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="belgeler"><span>🏛️</span>Genel Kurul / Bütçe</button>
+        <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="genelkurul"><span>📜</span>Genel Kurul Kararları</button>
+        <button type="button" class="ana-kutu ak-butce" data-tg-ac="butce"><span>💰</span>Bütçe</button>
         <button type="button" class="ana-kutu ak-toplanti" data-tg-ac="toplanti"><span>🎥</span>TG Toplantıları<small></small></button>
       </div>
       <div class="kart tg-not"><b>TG üyelerinde ayrıca farklı olanlar</b>
@@ -3889,8 +3893,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#tg-ekran").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tg-ac]"); if (!b) return;
     const k = b.dataset.tgAc;
-    history.pushState({ tg: 1 }, "", { masraf: "#masraf", belgeler: "#belgeler", toplanti: "#tg-toplanti" }[k]);
-    if (k === "masraf") masrafListeAc(); else if (k === "toplanti") toplantiAc(); else belgelerAc();
+    history.pushState({ tg: 1 }, "", { masraf: "#masraf", genelkurul: "#genel-kurul", butce: "#butce", toplanti: "#tg-toplanti" }[k]);
+    if (k === "masraf") masrafListeAc(); else if (k === "toplanti") toplantiAc(); else belgelerAc(k);
   });
 
   // ---------- TG Toplantıları (Google Meet): YK Başkanı Veri girişi'nden girer; YK, TG ve Denetim Kurulu görür ----------
@@ -4345,10 +4349,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // ---------- Genel Kurul / Bütçe: YK Başkanının eklediği PDF'ler; YK Başkanı, YK, TG ve Denetim Kurulu görür ----------
   const belgeGorur = () => ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi();
   const BELGE_BOLUM = [["genelkurul", "📜", "Genel Kurul Kararları"], ["butce", "💰", "Bütçe"]];
-  let belgeVeri = null, belgeBolum = "genelkurul";
-  async function belgelerAc() {
+  // belgeTek: Genel Kurul Kararları ya da Bütçe kendi tuşundan açıldı (yalnız o bölüm, sekmesiz)
+  let belgeVeri = null, belgeBolum = "genelkurul", belgeTek = false;
+  async function belgelerAc(bolum) {
     if (!belgeGorur()) return anaAc();
-    if (location.hash !== "#belgeler") history.replaceState(history.state, "", "#belgeler");
+    if (bolum !== undefined) { belgeTek = !!bolum; if (bolum) belgeBolum = bolum; }
+    const adres = belgeTek ? (belgeBolum === "butce" ? "#butce" : "#genel-kurul") : "#belgeler";
+    if (location.hash !== adres) history.replaceState(history.state, "", adres);
     goster("belgeler");
     if (!belgeVeri) $("#belgeler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
     try { const v0 = await api("belge_liste"); belgeVeri = gorunum(v0); belgelerCiz(); if (v0.ekleyebilir) eskiBelgeOnizle(v0); }
@@ -4359,7 +4366,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const liste = v.belgeler.filter((b) => b.bolum === belgeBolum);
     const ad = BELGE_BOLUM.find((x) => x[0] === belgeBolum)[2];
     $("#belgeler").innerHTML = `
-      <div class="belge-sekmeler">${BELGE_BOLUM.map(([k, i, a]) => `<button type="button" class="belge-sekme sekme-${k} ${k === belgeBolum ? "secili" : ""}" data-belge-bolum="${k}"><span>${i}</span>${a}<small>${v.belgeler.filter((b) => b.bolum === k).length}</small></button>`).join("")}</div>
+      ${belgeTek ? `<h2 class="tg-baslik">${BELGE_BOLUM.find((x) => x[0] === belgeBolum).slice(1, 3).join(" ")}</h2>` : `<div class="belge-sekmeler">${BELGE_BOLUM.map(([k, i, a]) => `<button type="button" class="belge-sekme sekme-${k} ${k === belgeBolum ? "secili" : ""}" data-belge-bolum="${k}"><span>${i}</span>${a}<small>${v.belgeler.filter((b) => b.bolum === k).length}</small></button>`).join("")}</div>`}
       ${liste.length ? liste.map((b) => `<div class="kart belge-kart">
           <div class="belge-ust"><span class="belge-simge">📄</span><div><b>${kac(b.baslik)}</b><small>Eklendi: ${tarihSaat(b.created_at)}</small></div></div>
           ${b.url && b.onizleme ? `<a class="pdf-onizleme" href="${kac(b.url)}" target="_blank" rel="noopener">
@@ -4958,7 +4965,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
-    if (location.hash === "#belgeler") return belgelerAc();
+    if (location.hash === "#belgeler") return belgelerAc(null);
+    if (location.hash === "#genel-kurul") return belgelerAc("genelkurul");
+    if (location.hash === "#butce") return belgelerAc("butce");
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
