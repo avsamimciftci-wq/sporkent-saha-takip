@@ -196,7 +196,7 @@ const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "li
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
-  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler"];
+  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti"];
 
 const temiz = (v: unknown, max = 2000) => String(v ?? "").trim().slice(0, max);
 
@@ -466,7 +466,7 @@ const telDuzelt = (ham: string) => {
 
 type Hedef = Rol[] | "hepsi" | { cihaz: string } | { cihazlar: string[] };
 
-async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId?: number; resim?: string | null; sayfa?: string; haric?: string } = {}) {
+async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId?: number; resim?: string | null; sayfa?: string; haric?: string; link?: string } = {}) {
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return { hedef: 0, basarili: 0 };
   let q = db.from("abonelikler").select("endpoint, abonelik, rol");
   if (Array.isArray(hedef)) q = q.in("rol", hedef);
@@ -474,7 +474,7 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
   else if (hedef !== "hepsi") q = q.eq("cihaz", hedef.cihaz);
   if (ek.haric) q = q.neq("cihaz", ek.haric);
   const { data } = await q;
-  const mesaj = JSON.stringify({ baslik, govde, kayitId: ek.kayitId, resim: ek.resim ?? undefined, sayfa: ek.sayfa });
+  const mesaj = JSON.stringify({ baslik, govde, kayitId: ek.kayitId, resim: ek.resim ?? undefined, sayfa: ek.sayfa, link: ek.link });
   const hatalar: unknown[] = [];
   let basarili = 0;
   await Promise.all((data ?? []).map(async (a: any) => {
@@ -1813,6 +1813,44 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
+    // ---------- Temsilciler Grubu toplantıları: YK Başkanı girer; YK, TG ve Denetim Kurulu görür ----------
+    case "toplanti_liste": {
+      if (!toplantiGorur(u)) throw new Hata("TG toplantılarını YK Başkanı, YK üyeleri ve TG üyeleri görür.", 403);
+      const { data, error } = await db.from("tg_toplantilar").select("id, zaman, baslik, gundem, meet, notlar, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
+      if (error) throw error;
+      return { ekleyebilir: rol === "baskan", toplantilar: data ?? [] };
+    }
+
+    case "toplanti_kaydet": {
+      yonetici();
+      const zaman = new Date(temiz(g.zaman, 40));
+      if (isNaN(zaman.getTime())) throw new Hata("Toplantının tarihini ve saatini seçin.");
+      const baslik = temiz(g.baslik, 150) || "Temsilciler Grubu Toplantısı";
+      const meet = temiz(g.meet, 300);
+      if (meet && !/^https:\/\/meet\.google\.com\/[A-Za-z0-9-]+([/?#][^\s]*)?$/.test(meet)) throw new Hata("Google Meet bağlantısı “https://meet.google.com/…” ile başlamalı.");
+      const kayit = { zaman: zaman.toISOString(), baslik, gundem: temiz(g.gundem, 4000) || null, meet: meet || null, notlar: temiz(g.notlar, 10000) || null };
+      const gelecek = zaman.getTime() > Date.now();
+      if (g.id) {
+        const { data: x } = await db.from("tg_toplantilar").select("id, zaman").eq("id", Number(g.id)).maybeSingle();
+        if (!x) throw new Hata("Toplantı bulunamadı.");
+        const degisti = new Date(x.zaman).getTime() !== zaman.getTime();
+        const { error } = await db.from("tg_toplantilar").update({ ...kayit, updated_at: new Date().toISOString(), ...(degisti ? { hatirlatma_at: null } : {}) }).eq("id", x.id);
+        if (error) throw error;
+        if (degisti && gelecek) await bildir({ cihazlar: await toplantiKitlesi(u.cihaz) }, "🎥 Toplantı saati değişti", `${baslik}: ${toplantiZamani(kayit.zaman)}`.slice(0, 180), { sayfa: "tg-toplanti" });
+        return { tamam: true };
+      }
+      const { error } = await db.from("tg_toplantilar").insert({ ...kayit, ekleyen: u.ad });
+      if (error) throw error;
+      if (gelecek) await bildir({ cihazlar: await toplantiKitlesi(u.cihaz) }, "🎥 Yeni toplantı", `${baslik}: ${toplantiZamani(kayit.zaman)}. Gündemi görmek için dokunun.`.slice(0, 180), { sayfa: "tg-toplanti" });
+      return { tamam: true, bildirildi: gelecek };
+    }
+
+    case "toplanti_sil": {
+      yonetici();
+      await db.from("tg_toplantilar").delete().eq("id", Number(g.id));
+      return { tamam: true };
+    }
+
     case "belge_onizleme": {
       // Önizlemesi olmayan eski belge: YK Başkanının telefonu ilk sayfayı çizip yükler
       yonetici();
@@ -2942,6 +2980,29 @@ async function gunlukGecikme() {
   return { geciken: data.length, ...sonuc };
 }
 
+// ---------- Temsilciler Grubu toplantıları (Google Meet) ----------
+const toplantiZamani = (z: string) => new Date(z).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+// TG toplantılarına YK Başkanı, YK üyeleri ve TG üyeleri katılır; Denetim Kurulu katılmaz
+const toplantiGorur = (u: any) => u?.rol === "baskan" || u?.rol === "yonetim" || (u?.rol === "uye" && /^TG/.test(u?.unvan ?? ""));
+async function toplantiKitlesi(haric?: string) {
+  const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
+  return (kisiler ?? []).filter((x: any) => toplantiGorur(x) && x.cihaz !== haric).map((x: any) => x.cihaz);
+}
+async function toplantiHatirlat() {
+  const simdi = new Date();
+  const { data } = await db.from("tg_toplantilar").select("id, zaman, baslik, meet").is("hatirlatma_at", null)
+    .gt("zaman", simdi.toISOString()).lte("zaman", new Date(simdi.getTime() + 20 * 60000).toISOString());
+  if (!data?.length) return { hatirlatilan: 0 };
+  const cihazlar = await toplantiKitlesi();
+  for (const t of data) {
+    await db.from("tg_toplantilar").update({ hatirlatma_at: simdi.toISOString() }).eq("id", t.id);
+    const dk = Math.max(1, Math.round((new Date(t.zaman).getTime() - simdi.getTime()) / 60000));
+    await bildir({ cihazlar }, `🎥 Toplantı ${dk} dakika sonra`, (t.meet ? `${t.baslik}. Katılmak için bildirime dokunun, Google Meet açılır.` : `${t.baslik}. Toplantı bilgileri için dokunun.`).slice(0, 180),
+      { sayfa: "tg-toplanti", ...(t.meet ? { link: t.meet } : {}) });
+  }
+  return { hatirlatilan: data.length };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -2953,6 +3014,10 @@ Deno.serve(async (req) => {
     if (g.eylem === "aylik_rapor") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
       return yanit(await aylikRaporZamani());
+    }
+    if (g.eylem === "toplanti_hatirlat") {
+      if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
+      return yanit(await toplantiHatirlat());
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);

@@ -79,6 +79,8 @@
   const ortakMi = () => !!parsel?.ortak;
   // TG üyeleri ve Denetim Kurulu üyeleri: ekranları birebir aynı
   const tgGibi = () => oturum?.rol === "uye" && /^(TG|Denetim)/.test(oturum?.unvan || "");
+  // TG toplantılarına YK Başkanı, YK üyeleri ve TG üyeleri katılır; Denetim Kurulu katılmaz
+  const toplantiGorur = () => ["baskan", "yonetim"].includes(oturum?.rol) || (oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || ""));
   // Yönetim Kurulu bölümüne girenler; muhasebe orada yalnızca YK Saha Takip'i görür
   const programGorur = () => ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol);
   const gorevGorur = () => ["baskan", "yonetim", "mudur", "sef"].includes(oturum?.rol);
@@ -189,7 +191,7 @@
   }
   // YK Başkanı: ana sayfadaki tuşlar ortağın gördüğü gibi açılır; veri girişi ve ayarlar yalnızca "Ayarlar ve Veri Girişi"nden
   let veriGirisi = false;
-  const VERI_EKRANLARI = ["duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel"];
+  const VERI_EKRANLARI = ["duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti"];
   const baskanGorunum = () => oturum?.rol === "baskan" && !veriGirisi;
   function gorunum(v) {
     if (!v || !baskanGorunum()) return v;
@@ -198,7 +200,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["tg", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
+  const GERI_EKRANLARI = ["tg", "toplanti", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran || ekran.querySelector(":scope > [data-genel-geri]")) return;
@@ -1323,6 +1325,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
+        else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
         else if (e.data.sayfa === "program") { if (!$("#ekran-program").hidden) programAc(); }
         else if (e.data.sayfa === "faaliyet") { if (yonetici()) faaliyetAc(); }
@@ -1380,6 +1383,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#belgeler") return belgelerAc();
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
+    if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
@@ -1415,10 +1419,10 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const sonGorulme = (t) => t ? "Son görülme: " + tarihSaat(t) : "";
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
-    ["belgeler", "🏛️", "Genel Kurul / Bütçe"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"]];
+    ["belgeler", "🏛️", "Genel Kurul / Bütçe"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"]];
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
-    belgeler: () => belgelerAc(), ykiletisim: () => ykIletisimAc(), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol") };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", ykiletisim: "yk-iletisim", parsel: "parsel", kontrol: "gorevler" };
+    belgeler: () => belgelerAc(), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc(), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol") };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", parsel: "parsel", kontrol: "gorevler" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -3200,7 +3204,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // ---------- Kullanım raporu (yalnızca YK Başkanı) ----------
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
-    aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
+    aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
@@ -3502,7 +3506,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3543,6 +3547,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=ayarlar]").hidden = !yonetici();
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
+    $("#ana-kutular [data-ac=toplanti]").hidden = !(toplantiGorur() && oturum?.rol === "uye");
+    // Tuşta yaklaşan toplantının günü yazsın
+    if (toplantiGorur()) api("toplanti_liste").then((v) => { if (!toplantiDuzen) toplantiVeri = gorunum(v); toplantiRozeti(); }).catch(() => {});
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator"].includes(oturum?.rol);
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
@@ -3580,6 +3587,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     } else kutular.prepend(pk);
     ykKutu.classList.toggle("sabit-tam", ykVar); ykKutu.classList.toggle("tam", ykVar);
     pk.classList.toggle("sabit-tam", !takas); pk.classList.toggle("tam", !takas); pk.classList.toggle("yarim", takas);
+    // Temsilciler Grubu tuşu Parsel Temsilcileri'nin hemen arkasında (2026-11-30, kullanıcı isteği)
+    const tgKutu = $("#ana-kutular [data-ac=tg]"); if (!tgKutu.hidden) pk.after(tgKutu);
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay)")].filter((k) => !k.hidden);
     gorunen.forEach((k, i) => k.classList.toggle("tam", i === gorunen.length - 1 && gorunen.length % 2 === 1));
@@ -3596,7 +3605,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -3866,19 +3875,112 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <div class="ana-kutular tg-kutular">
         <button type="button" class="ana-kutu ak-masraf" data-tg-ac="masraf"><span>📋</span>Aylık Masraflar Listesi</button>
         <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="belgeler"><span>🏛️</span>Genel Kurul / Bütçe</button>
+        <button type="button" class="ana-kutu ak-toplanti" data-tg-ac="toplanti"><span>🎥</span>TG Toplantıları<small></small></button>
       </div>
       <div class="kart tg-not"><b>TG üyelerinde ayrıca farklı olanlar</b>
         <ul>
           <li><b>👤 Parsel Temsilcileri:</b> ortak yalnızca kendi parsel temsilcisini görür; TG üyesi bütün parsel temsilcilerini görür.</li>
           <li>Parsel temsilcisi olan TG üyesi, kendi parseli için <b>👨‍👩‍👧 Katılım Onayları</b> ve <b>📝 Saha Takip Onayları</b> tuşlarını da görür (ortak yakınlarının katılımını ve parselindeki Saha Takip kayıtlarını onaylar).</li>
           <li><b>📒 Hesap Özeti:</b> TG üyesi de öbür ortaklar gibi yalnızca kendi hesap özetini görür.</li>
+          <li><b>🎥 TG Toplantıları:</b> TG üyeleri, YK Başkanı ve YK üyeleri görür ve katılır; Denetim Kurulu üyeleri görmez.</li>
         </ul></div>`;
+    toplantiRozeti();
   }
   $("#tg-ekran").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tg-ac]"); if (!b) return;
     const k = b.dataset.tgAc;
-    history.pushState({ tg: 1 }, "", k === "masraf" ? "#masraf" : "#belgeler");
-    if (k === "masraf") masrafListeAc(); else belgelerAc();
+    history.pushState({ tg: 1 }, "", { masraf: "#masraf", belgeler: "#belgeler", toplanti: "#tg-toplanti" }[k]);
+    if (k === "masraf") masrafListeAc(); else if (k === "toplanti") toplantiAc(); else belgelerAc();
+  });
+
+  // ---------- TG Toplantıları (Google Meet): YK Başkanı Veri girişi'nden girer; YK, TG ve Denetim Kurulu görür ----------
+  // Ana ekrandaki tuşta yaklaşan toplantının günü yazar
+  let toplantiVeri = null, toplantiDuzen = null; // null | "yeni" | id
+  const tZaman = (z) => new Date(z).toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const tKisa = (z) => new Date(z).toLocaleString("tr-TR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  // Toplantı başladıktan sonra 3 saat boyunca "şu an" sayılır
+  const tDurum = (t) => { const f = new Date(t.zaman).getTime() - Date.now(); return f > 0 ? "yaklasan" : f > -3 * 3600000 ? "simdi" : "gecmis"; };
+  function toplantiRozeti() {
+    const yak = (toplantiVeri?.toplantilar || []).filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
+    for (const s of document.querySelectorAll(".ak-toplanti small")) s.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Şu an" : tKisa(yak.zaman)) : "";
+    // YK Başkanı ve YK üyeleri: ana ekrandaki Temsilciler Grubu tuşunda yaklaşan toplantı yazar
+    const tgK = $("#ana-kutular [data-ac=tg] small"); if (tgK) tgK.textContent = yak ? "🎥 " + (tDurum(yak) === "simdi" ? "Toplantı şu an" : tKisa(yak.zaman)) : "";
+  }
+  async function toplantiAc() {
+    if (!toplantiGorur()) return anaAc();
+    if (location.hash !== "#tg-toplanti") history.replaceState(history.state, "", "#tg-toplanti");
+    goster("toplanti");
+    if (!toplantiVeri) $("#toplanti").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { toplantiVeri = gorunum(await api("toplanti_liste")); toplantiCiz(); toplantiRozeti(); }
+    catch (e) { $("#toplanti").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  const cokSatir = (m) => kac(m || "").replace(/\n/g, "<br>");
+  function toplantiFormu(t) {
+    const son = (toplantiVeri.toplantilar || []).find((x) => x.meet)?.meet || "";
+    const yerel = (z) => { const d = new Date(z); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+    return `<form class="kart toplanti-form" data-toplanti-form="${t?.id || ""}">
+      <h3>${t ? "✏️ Toplantıyı düzenle" : "➕ Yeni toplantı"}</h3>
+      <label>Tarih ve saat<input type="datetime-local" name="zaman" required value="${t ? yerel(t.zaman) : ""}"></label>
+      <label>Başlık<input name="baslik" maxlength="150" value="${kac(t?.baslik || "Temsilciler Grubu Toplantısı")}"></label>
+      <label>Google Meet bağlantısı<input name="meet" inputmode="url" placeholder="https://meet.google.com/abc-defg-hij" value="${kac(t ? t.meet || "" : son)}"></label>
+      <p class="ipucu">Haftalık toplantının bağlantısı genelde aynıdır; son girdiğiniz bağlantı kendiliğinden yazılır.</p>
+      <label>Gündem<textarea name="gundem" rows="5" maxlength="4000" placeholder="1. …&#10;2. …">${kac(t?.gundem || "")}</textarea></label>
+      <label>Toplantı notu <small>(toplantıdan sonra)</small><textarea name="notlar" rows="6" maxlength="10000" placeholder="Konuşulanlar, alınan kararlar…">${kac(t?.notlar || "")}</textarea></label>
+      <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-toplanti-vazgec>Vazgeç</button></div>
+      ${t ? "" : `<p class="ipucu">Kaydedince YK Başkanı, YK üyeleri ve TG üyelerine bildirim gider; toplantıdan 15 dakika önce de Meet bağlantılı hatırlatma gider (dokununca Meet açılır).</p>`}
+    </form>`;
+  }
+  function toplantiKarti(t, ac) {
+    const d = tDurum(t), duz = toplantiVeri.ekleyebilir;
+    return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
+      <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>${kac(t.baslik)}</b>${d === "gecmis" && t.notlar ? `<small>📝 Not var</small>` : ""}</summary>
+      ${d !== "gecmis" && t.meet ? `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>` : ""}
+      ${d !== "gecmis" && !t.meet ? `<p class="ipucu">Toplantı bağlantısı henüz eklenmedi.</p>` : ""}
+      <div class="toplanti-bolum"><b>📋 Gündem</b><p>${t.gundem ? cokSatir(t.gundem) : `<span class="ipucu">Gündem yazılmadı.</span>`}</p></div>
+      ${t.notlar || d === "gecmis" ? `<div class="toplanti-bolum not"><b>📝 Toplantı notu</b><p>${t.notlar ? cokSatir(t.notlar) : `<span class="ipucu">Not yazılmadı.</span>`}</p></div>` : ""}
+      ${duz ? `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-toplanti-duzenle="${t.id}">✏️ ${d === "gecmis" && !t.notlar ? "Not ekle / düzenle" : "Düzenle"}</button><button type="button" class="kucuk-dugme tehlike" data-toplanti-sil="${t.id}">🗑 Sil</button></div>` : ""}
+    </details>`;
+  }
+  function toplantiCiz() {
+    const v = toplantiVeri; if (!v) return;
+    const liste = v.toplantilar || [];
+    const gelen = liste.filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman));
+    const gecmis = liste.filter((t) => tDurum(t) === "gecmis");
+    const form = v.ekleyebilir && toplantiDuzen ? toplantiFormu(toplantiDuzen === "yeni" ? null : liste.find((t) => t.id === toplantiDuzen)) : "";
+    $("#toplanti").innerHTML = `
+      <h2 class="tg-baslik">🎥 TG Toplantıları</h2>
+      <p class="modul-alt">Temsilciler Grubu'nun Google Meet toplantıları: gündem, katılma bağlantısı ve toplantı notları. YK Başkanı ve YK üyeleri de katılır.</p>
+      ${v.ekleyebilir && !toplantiDuzen ? `<button type="button" class="ana-dugme" data-toplanti-yeni>➕ Yeni toplantı ekle</button>` : ""}
+      ${toplantiDuzen === "yeni" ? form : ""}
+      <h3 class="toplanti-baslik">Yaklaşan toplantı${gelen.length > 1 ? "lar" : ""}</h3>
+      ${gelen.length ? gelen.map((t, i) => toplantiDuzen === t.id ? form : toplantiKarti(t, i === 0)).join("") : `<p class="bos">Planlanmış toplantı yok.</p>`}
+      <h3 class="toplanti-baslik">Geçmiş toplantılar</h3>
+      ${gecmis.length ? gecmis.map((t) => toplantiDuzen === t.id ? form : toplantiKarti(t, false)).join("") : `<p class="bos">Henüz geçmiş toplantı yok.</p>`}`;
+    if (toplantiDuzen) setTimeout(() => $("#toplanti [data-toplanti-form]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+  $("#toplanti").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-toplanti-yeni]")) { toplantiDuzen = "yeni"; return toplantiCiz(); }
+    if (e.target.closest("[data-toplanti-vazgec]")) { toplantiDuzen = null; return toplantiCiz(); }
+    const dz = e.target.closest("[data-toplanti-duzenle]");
+    if (dz) { toplantiDuzen = Number(dz.dataset.toplantiDuzenle); return toplantiCiz(); }
+    const s = e.target.closest("[data-toplanti-sil]"); if (!s) return;
+    const t = toplantiVeri.toplantilar.find((x) => x.id === Number(s.dataset.toplantiSil));
+    if (!confirm(`“${t?.baslik || "Bu toplantı"}” (${t ? tKisa(t.zaman) : ""}) silinsin mi? Gündemi ve notu da silinir.`)) return;
+    s.disabled = true;
+    try { await api("toplanti_sil", { id: t.id }); mesaj("Toplantı silindi."); await toplantiAc(); }
+    catch (err) { mesaj(err.message); s.disabled = false; }
+  });
+  $("#toplanti").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    if (!f.zaman.value) return mesaj("Toplantının tarihini ve saatini seçin.");
+    d.disabled = true; d.textContent = "Kaydediliyor…";
+    try {
+      const r = await api("toplanti_kaydet", { id: f.dataset.toplantiForm ? Number(f.dataset.toplantiForm) : undefined, zaman: new Date(f.zaman.value).toISOString(),
+        baslik: f.baslik.value, meet: f.meet.value.trim(), gundem: f.gundem.value, notlar: f.notlar.value });
+      mesaj(r.bildirildi ? "Toplantı kaydedildi. YK üyelerine ve TG üyelerine bildirildi." : "Kaydedildi.");
+      toplantiDuzen = null; await toplantiAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
   });
 
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
@@ -4859,6 +4961,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#belgeler") return belgelerAc();
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
+    if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();

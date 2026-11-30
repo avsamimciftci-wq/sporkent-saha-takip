@@ -1414,6 +1414,28 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .ak-masraf { background: linear-gradient(145deg, #c07a2c, #8a4f12); }
 .ana-kutu.ak-masraf { background: #f3dcc4; color: #6b3507; border: 1.5px solid #6b350733; }
 .ana-kutu.ak-tg { background: #d6e4f0; color: #1d3f6e; border: 1.5px solid #1d3f6e33; }
+.ana-kutu.ak-toplanti { background: #dff2e1; color: #1b5e20; border: 1.5px solid #1b5e2033; }
+.toplanti-baslik { margin: 18px 4px 8px; font-size: 19px; }
+.toplanti-kart { margin-bottom: 10px; }
+.toplanti-kart summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 18px; }
+.toplanti-kart summary::-webkit-details-marker { display: none; }
+.toplanti-kart summary small { color: #2e7d32; font-weight: 700; font-size: 14px; }
+.toplanti-tarih { font-size: 15px; font-weight: 700; color: #1b5e20; text-transform: capitalize; }
+.toplanti-gecmis .toplanti-tarih { color: #666; }
+.toplanti-simdi { border: 2px solid #c62828; }
+.toplanti-simdi .toplanti-tarih { color: #c62828; }
+.toplanti-katil { display: block; text-align: center; margin: 12px 0 4px; background: linear-gradient(135deg, #2e7d32, #1b5e20); font-size: 20px; text-decoration: none; }
+.toplanti-bolum { margin-top: 12px; padding: 10px 12px; background: #f4f7f4; border-radius: 12px; }
+.toplanti-bolum.not { background: #fff8e1; }
+.toplanti-bolum p { margin: 6px 0 0; line-height: 1.5; font-size: 16px; overflow-wrap: anywhere; }
+.toplanti-dugmeler { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.toplanti-form label { display: block; margin-top: 10px; font-weight: 700; }
+.toplanti-form input, .toplanti-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-weight: 400; }
+.toplanti-form-dugmeler { display: flex; gap: 10px; margin-top: 14px; }
+.toplanti-form-dugmeler .ana-dugme { flex: 1; }
+.tg-kutular .ak-toplanti { grid-column: 1 / -1; min-height: 90px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-toplanti { background: #24502a; color: #fff; border-color: transparent; }
+  :root:not([data-theme="light"]) .toplanti-bolum { background: #232b26; } :root:not([data-theme="light"]) .toplanti-bolum.not { background: #3a3320; } }
 .tg-baslik { margin: 4px 0 2px; font-size: 22px; }
 .tg-kutular { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
 .tg-kutular .ana-kutu { min-height: 120px; }
