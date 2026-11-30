@@ -1743,3 +1743,8 @@ button.rapor-kutu:active { transform: scale(.97); }
 .paylasim-video, .paylasim-onizleme video { display: block; width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
 .video-sure { display: block; margin-top: 4px; font-size: 13px; color: var(--soluk); }
 .rapor-alt-baslik { font-weight: 700; margin: 10px 2px 6px; }
+/* Yönetim Kurulu tuşu: yazı yüzlerin önünde kalmasın; resim üstte, yazı altında */
+#ekran-ana .ana-kutu.ak-yk.tam { padding-bottom: 3px; padding-top: 0; }
+#ekran-ana .ana-kutu.ak-yk.tam::before { background-size: auto 76%; background-position: center 0;
+  -webkit-mask-image: radial-gradient(ellipse 30% 80% at 50% 28%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 30% 80% at 50% 28%, #000 62%, transparent 100%); }
+#ekran-ana .ana-kutu.ak-yk.tam small:not(:empty) { position: absolute; right: 10px; bottom: 8px; margin: 0; }

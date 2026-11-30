@@ -138,7 +138,7 @@ const temsilciOnaylar = (x: any, ar: { no_bas: number; no_bit: number }[]) => x?
 
 // Temsilcinin parsellerindeki onay bekleyen katılım başvuruları (ortaklar ve yakınları)
 async function yakinBasvurulari(temsil: any[]) {
-  const { data } = await db.from("uyeler").select("cihaz, ad, rol, unvan, ortak_no, telefon, durum, created_at")
+  const { data } = await db.from("uyeler").select("cihaz, ad, rol, unvan, ortak_no, ortak_adi, telefon, durum, created_at")
     .eq("durum", "bekliyor").eq("rol", "uye").not("ortak_no", "is", null).order("created_at");
   const kapsar = (no: number) => temsil.some((t) => no >= t.no_bas && no <= t.no_bit);
   const liste = (data ?? []).filter((x: any) => katilimBasvurusu(x) && kapsar(x.ortak_no));
@@ -147,9 +147,9 @@ async function yakinBasvurulari(temsil: any[]) {
   const rehber = new Map((rh ?? []).map((r: any) => [r.no, r]));
   const sonuc = [];
   for (const x of liste) {
-    const ortakAdi = String(x.ad).replace(/\s*\(yakını\)$/i, "");
+    const ortakAdi = x.ortak_adi || String(x.ad).replace(/\s*\(yakını\)$/i, "");
     const e = await listeyleKarsilastir(rehber.get(x.ortak_no), ortakAdi, x.telefon);
-    sonuc.push({ cihaz: x.cihaz, ad: x.ad, ortak_no: x.ortak_no, telefon: x.telefon, created_at: x.created_at,
+    sonuc.push({ cihaz: x.cihaz, ad: x.ad, ortak_no: x.ortak_no, ortak_adi: /Yakını/.test(x.unvan ?? "") ? ortakAdi : null, telefon: x.telefon, created_at: x.created_at,
       yakin: /Yakını/.test(x.unvan ?? ""), ad_uyuyor: e.ad_uyuyor, tel_uyuyor: e.uyuyor });
   }
   return sonuc;
@@ -962,11 +962,13 @@ async function davetKoduDogrula(no: number, kod: string) {
 // Ortak kaydı: şifre ve davet kodu yok. Ad soyad, ortaklık numarası ve cep telefonu; telefon kooperatif kayıtlarıyla
 // eşleşirse hemen girer, eşleşmezse yönetici onaylayınca girer. (Davet kodu yazılırsa yine geçerlidir.)
 async function ortakKayit(g: any) {
-  // Ortağın yakını (eşi, çocuğu, damadı, misafiri…): ortağın adını ve numarasını, kendi telefonunu yazar.
-  // Uygulamada "Ahmet Yılmaz (yakını)" diye görünür.
+  // Ortağın yakını (eşi, çocuğu, damadı, misafiri…): kendi adını, ortağın adını ve numarasını, kendi telefonunu yazar.
+  // Uygulamada kendi adıyla görünür; ortağın adı ortak_adi'da saklanır (eski sürüm yalnızca ortağın adını gönderir: "Ortak Adı (yakını)")
   const yakinlik = g.yakin === true || g.yakin === "true";
   const yazilanAd = temiz(g.ad_soyad, 80).replace(/\s+/g, " ").replace(/\s*\(yakını\)$/i, "");
-  const ad = yakinlik ? `${yazilanAd} (yakını)` : yazilanAd;
+  const kendiAd = yakinlik ? temiz(g.yakin_ad, 80).replace(/\s+/g, " ").trim() : "";
+  if (yakinlik && g.yakin_ad !== undefined && kendiAd.split(" ").length < 2) throw new Hata("Kendi adınızı ve soyadınızı birlikte yazın.");
+  const ad = yakinlik ? (kendiAd || `${yazilanAd} (yakını)`) : yazilanAd;
   const no = Number(temiz(g.ortak_no, 6));
   const ham = temiz(g.telefon, 30);
   let tel = ham.replace(/\D/g, "");
@@ -1021,7 +1023,7 @@ async function ortakKayit(g: any) {
   const anahtar = var_?.anahtar ?? anahtarUret();
   const unvan = yakinlik ? `${no} No'lu Ortağın Yakını` : `${no} No'lu Ortak`;
   const { error } = await db.from("uyeler").upsert({
-    cihaz, anahtar, ad, rol: "uye", durum, unvan, ortak_no: no, telefon,
+    cihaz, anahtar, ad, rol: "uye", durum, unvan, ortak_no: no, telefon, ortak_adi: yakinlik ? yazilanAd : null,
     onay_at: durum === "onayli" ? (yeniOnay ? new Date().toISOString() : var_.onay_at) : null, son_gorulme: new Date().toISOString(),
     davetli_at: davetId ? new Date().toISOString() : var_?.davetli_at ?? null,
     dogrulama: smsBekler ? "sms" : null,
@@ -1049,7 +1051,7 @@ async function ortakKayit(g: any) {
     if (durum === "bekliyor" && !smsBekler) {
       const t = await temsilciBul(no);
       const govde = yakinlik
-        ? `${ad}, ${no} No'lu ortağın yakını olarak katılmak istiyor (${telefon}). ${uyuyor ? "🔵 Telefonu ortağın kooperatif kayıtlarında var." : "🔴 Telefonu ortağın kooperatif kayıtlarında yok."}`
+        ? `${ad}, ${no} No'lu ortağın (${yazilanAd}) yakını olarak katılmak istiyor (${telefon}). ${uyuyor ? "🔵 Telefonu ortağın kooperatif kayıtlarında var." : "🔴 Telefonu ortağın kooperatif kayıtlarında yok."}`
         : `${ad} (${no} No'lu Ortak, ${telefon}) katılmak istiyor. ${uyuyor ? "🔵 Bilgileri örtüşüyor." : "🔴 Telefonu kooperatif kayıtlarıyla örtüşmüyor!"}`;
       if (t) await temsilciyeBildir(t, yakinlik ? "👨‍👩‍👧 Onayınızı bekleyen ortak yakını" : "🏠 Onayınızı bekleyen ortak", govde, { sayfa: "yakinlar" });
       else await bildir(["baskan"], yakinlik ? "Onay bekleyen ortak yakını" : "Onay bekleyen ortak", govde, { sayfa: "uyeler" });
@@ -2410,7 +2412,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "uye_listesi": {
       yonetici();
       let { data, error } = await db.from("uyeler")
-        .select("cihaz, ad, rol, unvan, durum, ortak_no, telefon, davetli_at, created_at, onay_at, son_gorulme, bildirim_izni, dogrulama").order("created_at", { ascending: false });
+        .select("cihaz, ad, rol, unvan, durum, ortak_no, ortak_adi, telefon, davetli_at, created_at, onay_at, son_gorulme, bildirim_izni, dogrulama").order("created_at", { ascending: false });
       if (error) throw error;
       const { data: ab } = await db.from("abonelikler").select("cihaz");
       const aboneler = new Set((ab ?? []).map((x: any) => x.cihaz));
@@ -2423,7 +2425,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const rh = new Map((rehber ?? []).map((r: any) => [r.no, r]));
       const liste = await Promise.all((data ?? []).map(async (x: any) => ({
         ...x,
-        eslesme: x.ortak_no ? await listeyleKarsilastir(rh.get(x.ortak_no), x.ad, x.telefon) : undefined,
+        eslesme: x.ortak_no ? await listeyleKarsilastir(rh.get(x.ortak_no), x.ortak_adi || x.ad, x.telefon) : undefined,
         bildirim: aboneler.has(x.cihaz), ben: x.cihaz === u.cihaz,
       })));
       return { uyeler: liste };
