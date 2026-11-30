@@ -3888,7 +3888,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#masraf") history.replaceState(history.state, "", "#masraf");
     goster("masraf");
     if (!masrafVeri) $("#masraf").innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { masrafVeri = await api("masraf_liste"); masrafCiz(); }
+    try { masrafVeri = await api("masraf_liste"); masrafCiz(); if (["baskan", "muhasebe"].includes(oturum?.rol)) eskiMasrafOnizle(); }
     catch (e) { $("#masraf").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function masrafCiz() {
@@ -3899,6 +3899,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <span>${m.paylasildi_at ? `✅ Paylaşıldı: ${tarihSaat(m.paylasildi_at)}` : `⏳ Bu ayın listesi henüz paylaşılmadı. Muhasebe her ayın ilk iş gününde paylaşır; paylaşılınca size bildirim gelir.`}</span>
       </div>
       ${a.paylasimlar.length ? a.paylasimlar.map((p) => paylasimHtml("muhasebe", p, false)).join("") : `<p class="bos">Henüz masraf listesi paylaşılmadı.</p>`}`;
+  }
+  async function eskiMasrafOnizle() {
+    const eksik = (masrafVeri?.paylasimlar || []).filter((p) => p.tur === "pdf" && p.url && !p.onizleme && !pdfDenenen.has(p.id));
+    let oldu = false;
+    for (const p of eksik) {
+      pdfDenenen.add(p.id);
+      try { const o = await pdfOnizle(p.url); const yol = await onizlemeYukle("muhasebe", o.resim); await api("paylasim_onizleme", { id: p.id, onizleme: yol, dosya_adi: o.baslik }); oldu = true; } catch {}
+    }
+    if (oldu && !$("#ekran-masraf").hidden) masrafListeAc();
   }
   $("#masraf").addEventListener("click", (e) => {
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
@@ -4240,7 +4249,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#belgeler") history.replaceState(history.state, "", "#belgeler");
     goster("belgeler");
     if (!belgeVeri) $("#belgeler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { belgeVeri = gorunum(await api("belge_liste")); belgelerCiz(); }
+    try { const v0 = await api("belge_liste"); belgeVeri = gorunum(v0); belgelerCiz(); if (v0.ekleyebilir) eskiBelgeOnizle(v0); }
     catch (e) { $("#belgeler").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function belgelerCiz() {
@@ -4251,8 +4260,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <div class="belge-sekmeler">${BELGE_BOLUM.map(([k, i, a]) => `<button type="button" class="belge-sekme sekme-${k} ${k === belgeBolum ? "secili" : ""}" data-belge-bolum="${k}"><span>${i}</span>${a}<small>${v.belgeler.filter((b) => b.bolum === k).length}</small></button>`).join("")}</div>
       ${liste.length ? liste.map((b) => `<div class="kart belge-kart">
           <div class="belge-ust"><span class="belge-simge">📄</span><div><b>${kac(b.baslik)}</b><small>Eklendi: ${tarihSaat(b.created_at)}</small></div></div>
+          ${b.url && b.onizleme ? `<a class="pdf-onizleme" href="${kac(b.url)}" target="_blank" rel="noopener">
+            <img src="${kac(b.onizleme)}" alt="" loading="lazy"><span class="pdf-ad">📄 ${kac(b.baslik)}<small>Tamamını açmak için dokunun</small></span></a>` : ""}
           <div class="belge-dugmeler">
-            ${b.url ? `<a class="ana-dugme belge-ac" href="${kac(b.url)}" target="_blank" rel="noopener">📄 PDF'i aç</a>` : `<span class="ipucu">Dosya açılamadı.</span>`}
+            ${b.url ? (b.onizleme ? "" : `<a class="ana-dugme belge-ac" href="${kac(b.url)}" target="_blank" rel="noopener">📄 PDF'i aç</a>`) : `<span class="ipucu">Dosya açılamadı.</span>`}
             ${v.ekleyebilir ? `<button type="button" class="kucuk-dugme tehlike" data-belge-sil="${b.id}">🗑 Sil</button>` : ""}
           </div>
         </div>`).join("") : `<p class="bos">${kac(ad)} bölümüne henüz belge eklenmedi.</p>`}
@@ -4290,14 +4301,28 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (dosya.size > 50 * 1048576) return mesaj("Dosya çok büyük (en fazla 50 MB).");
     d.disabled = true; d.textContent = "Yükleniyor…";
     try {
+      // İlk sayfa görsel olarak kartta görünür (duyurulardaki gibi)
+      let onizleme = null;
+      try { d.textContent = "İlk sayfa hazırlanıyor…"; onizleme = await onizlemeYukle("belge", (await pdfOnizle(dosya)).resim); } catch {}
+      d.textContent = "Yükleniyor…";
       const { yol, adres } = await api("yukleme_adresi", { tur: "belge", uzanti: "pdf" });
       const r = await fetch(adres, { method: "PUT", headers: { "Content-Type": "application/pdf", "x-upsert": "false" }, body: dosya });
       if (!r.ok) throw new Error("PDF yüklenemedi, tekrar deneyin.");
-      await api("belge_ekle", { bolum: belgeBolum, baslik: f.baslik.value, yol });
+      await api("belge_ekle", { bolum: belgeBolum, baslik: f.baslik.value, yol, ...(onizleme ? { onizleme } : {}) });
       mesaj("Belge eklendi. YK, TG ve Denetim Kurulu üyelerine bildirildi.");
       await belgelerAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Ekle"; }
   });
+  // Önizlemesi olmayan eski belgeler: YK Başkanı bölümü açınca ilk sayfaları bir kez çizilip yüklenir
+  async function eskiBelgeOnizle(v) {
+    const eksik = (v.belgeler || []).filter((b) => b.url && !b.onizleme && !pdfDenenen.has("b" + b.id));
+    let oldu = false;
+    for (const b of eksik) {
+      pdfDenenen.add("b" + b.id);
+      try { const o = await pdfOnizle(b.url); const yol = await onizlemeYukle("belge", o.resim); await api("belge_onizleme", { id: b.id, onizleme: yol }); oldu = true; } catch {}
+    }
+    if (oldu && !$("#ekran-belgeler").hidden) belgelerAc();
+  }
   // ---------- SMS ile doğrulama: ortak kaydı ve Hesap Özeti ----------
   // Ortağın ekranı: kodu bekler / girer. amac: "kayit" (bekleme ekranı) ya da "hesap" (Hesap Özeti)
   function smsKodFormu(durum, amac) {
