@@ -1,5 +1,5 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v244";
+const SURUM = "sk-v247";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "icons/sk-mavi-192.png"];
 
@@ -51,6 +51,8 @@ self.addEventListener("push", (e) => {
       vibrate: [500, 150, 500, 150, 500, 150, 800],
       data: { kayitId: v.kayitId, sayfa: v.sayfa, link: v.link },
     });
+    // Bildirim gelen bölümün tuşu, bölüm açılana kadar kırmızı yanıp söner (uygulama "yeniler" kaydını okur)
+    await yeniIsaretle(v.sayfa || (v.kayitId ? "kayit" : ""));
     await bekleyenVar(true);
     // iPhone ve bilgisayar simgedeki sayÄ±yÄ± kendiliÄŸinden koymaz; bekleyen bildirim kadar yaz
     await sayiyiYaz();
@@ -61,6 +63,15 @@ self.addEventListener("push", (e) => {
 });
 
 // Simgedeki sayÄ± = bildirim Ã§ubuÄŸunda bekleyen Sporkent bildirimi (Android bunu kendisi sayar)
+async function yeniIsaretle(k) {
+  if (!k) return;
+  try {
+    const c = await caches.open(DURUM), r = await c.match("yeniler");
+    const o = r ? await r.json().catch(() => ({})) : {};
+    o[k] = Date.now();
+    await c.put("yeniler", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } }));
+  } catch {}
+}
 async function sayiyiYaz() {
   try {
     const n = (await self.registration.getNotifications()).length;
