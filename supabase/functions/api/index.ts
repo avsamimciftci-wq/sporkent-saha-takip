@@ -1944,6 +1944,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
+    case "personel_sira": {
+      // Personelin sırası (2026-11-30, kullanıcı isteği): telefon yeni sırayı id listesi olarak gönderir
+      if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personelin sırasını yalnızca YK Başkanı, muhasebe, müdür ve şef değiştirir.", 403);
+      const ids = (Array.isArray(g.ids) ? g.ids : []).map(Number).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 500);
+      if (!ids.length) throw new Hata("Sıra kaydedilemedi.");
+      for (const [i, id] of ids.entries()) await db.from("personel").update({ sira: i + 1 }).eq("id", id);
+      return { tamam: true };
+    }
+
     case "personel_sil": {
       if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personeli yalnızca YK Başkanı, muhasebe, müdür ve şef siler.", 403);
       const { data: x } = await db.from("personel").select("id, resim").eq("id", Number(g.id)).maybeSingle();

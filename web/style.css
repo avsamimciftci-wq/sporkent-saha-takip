@@ -1842,3 +1842,11 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 @media (max-width: 380px) { .mesai-satir { grid-template-columns: 128px 1fr; gap: 8px; padding: 8px 10px; } .mesai-satir .mesai-saat { font-size: 16.5px; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mesai-satir { background: #232b36; } :root:not([data-theme="light"]) .mesai-satir .mesai-ad { color: #e4ebf5; }
   :root:not([data-theme="light"]) .mesai-satir.mola { background: #3a3320; } :root:not([data-theme="light"]) .mesai-satir.ana { background: #2c4a6b; } }
+
+/* Personel sırası: karta dokununca sıra tuşları */
+.personel-kart.sirali { cursor: pointer; }
+.personel-kart.sira-secili { outline: 3px solid #2b6f93; outline-offset: 1px; }
+.personel-sira { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.personel-sira button { font: inherit; font-size: 16px; font-weight: 700; padding: 10px 6px; border-radius: 12px; border: 2px solid #2b6f9333; background: #e8f1f7; color: #1d3f6e; cursor: pointer; }
+.personel-sira button:active { transform: scale(.97); }
+.personel-sira-ipucu { margin: 0 4px 8px; }
