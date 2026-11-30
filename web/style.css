@@ -1743,6 +1743,16 @@ button.rapor-kutu:active { transform: scale(.97); }
 .paylasim-video, .paylasim-onizleme video { display: block; width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
 .video-sure { display: block; margin-top: 4px; font-size: 13px; color: var(--soluk); }
 .rapor-alt-baslik { font-weight: 700; margin: 10px 2px 6px; }
+/* Ayarlar ve Veri Girişi (YK Başkanı) */
+.ana-kutu.ak-ayarlar { background: #d9d2c3; color: #4a3d22; border: 1.5px solid #4a3d2233; }
+.ayar-ekran-baslik { margin: 6px 0 2px; font-size: 21px; }
+.veri-tuslari { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 16px; }
+.veri-tus { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid #4a3d2233; background: #f4efe4; color: #3b3020; font: inherit; font-weight: 700; font-size: 16px; text-align: left; cursor: pointer; }
+.veri-tus span { font-size: 26px; line-height: 1; }
+.veri-tus:active { transform: scale(.97); }
+.veri-bandi { position: sticky; top: 0; z-index: 30; margin: 0; padding: 7px 12px; background: #fff4d6; color: #6b4a00; border-bottom: 2px solid #e8c46a; font-size: 14.5px; text-align: center; }
+.veri-git { display: block; width: 100%; text-align: left; font: inherit; cursor: pointer; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-ayarlar { background: #6b5d40; color: #fff; border-color: transparent; } :root:not([data-theme="light"]) .veri-tus { background: #2c2a24; color: #f1e8d4; } }
 /* Yönetim Kurulu tuşu: yazı yüzlerin önünde kalmasın; resim üstte, yazı altında */
 #ekran-ana .ana-kutu.ak-yk.tam { padding-bottom: 3px; padding-top: 0; }
 #ekran-ana .ana-kutu.ak-yk.tam::before { background-size: auto 76%; background-position: center 0;

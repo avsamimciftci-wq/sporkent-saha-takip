@@ -187,7 +187,18 @@
       api("kullanim", { bolum }).catch(() => {});
     }, 1500);
   }
+  // YK Başkanı: ana sayfadaki tuşlar ortağın gördüğü gibi açılır; veri girişi ve ayarlar yalnızca "Ayarlar ve Veri Girişi"nden
+  let veriGirisi = false;
+  const VERI_EKRANLARI = ["duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel"];
+  const baskanGorunum = () => oturum?.rol === "baskan" && !veriGirisi;
+  function gorunum(v) {
+    if (!v || !baskanGorunum()) return v;
+    const bekleyen = (v.paylasimlar || []).filter((p) => p.onay_bekliyor).length;
+    return { ...v, yonetir: false, silebilir: false, ekleyebilir: false, duzenler: false, mesai_duzenler: false, onayli_paylasir: false, bekleyen_onay: bekleyen,
+      ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
+  }
   function goster(ad) {
+    const bant = $("#veri-bandi"); if (bant) bant.hidden = !(oturum?.rol === "baskan" && veriGirisi && VERI_EKRANLARI.includes(ad));
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
@@ -1262,7 +1273,13 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   });
 
   async function girisYap(ad, kod) {
-    const r = await api("giris", { ad, kod, ...(masaustu ? { masaustu: true, bilgisayar: sakla.al("sk_bilgisayar") } : {}) });
+    let r;
+    try { r = await api("giris", { ad, kod, ...(masaustu ? { masaustu: true, bilgisayar: sakla.al("sk_bilgisayar") } : {}) }); }
+    catch (e) {
+      // Bilgisayar linki sonradan yenilenmişse bu bilgisayardaki eski link silinir; güncel link açılınca yeniden tanınır
+      if (masaustu && /link eski/.test(e?.message || "")) { sakla.sil("sk_bilgisayar"); sakla.sil("sk_bilgisayar_rol"); }
+      throw e;
+    }
     oturum = { ad: r.ad || ad, rol: r.rol, unvan: r.unvan || null, durum: r.durum, anahtar: r.anahtar, vapid: r.vapid };
     sakla.koy("sk_oturum", oturum);
     return r;
@@ -1283,7 +1300,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         // Uygulama önündeyken gelen bildirim zaten ekranda açılıyor; çubukta ve simgede birikmesin
         // Duyuru ve restoran bildirimi çubukta kalır: paylaşan kişi de bildirimin geldiğini görür
         if (!document.hidden && !["duyuru", "restoran"].includes(e.data.sayfa)) bildirimleriTemizle();
-        if (e.data.sayfa === "uyeler") yonetimAc();
+        if (e.data.sayfa === "uyeler") yonetimAc("uyeler");
         else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
@@ -1336,7 +1353,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#muhasebe" && MUHASEBE_GOREN.includes(oturum?.rol)) return muhasebeAc();
     if (location.hash === "#duyuru") return duyuruAc();
     if (location.hash === "#rapor" && yonetici()) return raporAc();
-    if (location.hash === "#uyeler" && yonetici()) return yonetimAc();
+    if (location.hash === "#uyeler" && yonetici()) return yonetimAc("uyeler");
+    if (location.hash === "#ayarlar" && yonetici()) return yonetimAc("ayarlar");
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();
@@ -1376,9 +1394,26 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const MAKS_UYE = 400; // sunucudaki sınırla aynı
   const sonGorulme = (t) => t ? "Son görülme: " + tarihSaat(t) : "";
 
-  async function yonetimAc() {
+  const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
+    ["belgeler", "🏛️", "Genel Kurul / Bütçe"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"]];
+  const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
+    belgeler: () => belgelerAc(), ykiletisim: () => ykIletisimAc(), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol") };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", ykiletisim: "yk-iletisim", parsel: "parsel", kontrol: "gorevler" };
+  // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
+    const k = t.dataset.veriAc; if (!VERI_AC[k]) return;
+    veriGirisi = true;
+    history.pushState({ ayarlar: 1 }, "", "#" + VERI_ADRES[k]);
+    VERI_AC[k]();
+  });
+  let yonetimModu = "uyeler"; // "uyeler": Üyeler ve Davet · "ayarlar": Ayarlar ve Veri Girişi
+  async function yonetimAc(mod) {
     if (!yonetici()) return;
-    if (location.hash !== "#uyeler") history.replaceState(null, "", "#uyeler");
+    if (mod) yonetimModu = mod;
+    veriGirisi = false;
+    const adres = yonetimModu === "ayarlar" ? "#ayarlar" : "#uyeler";
+    if (location.hash !== adres) history.replaceState(null, "", adres);
     goster("yonetim");
     $("#yonetim").innerHTML = `<p class="bos">Yükleniyor…</p>`;
     try {
@@ -1411,7 +1446,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Üyeler ve Ayarlar: bölümler ayrı tuşlarda; seçili bölüm yeniden çizimde korunur
   let uyeBolum; // açık bölüm (undefined: ilk açılış)
   const UYE_BOLUMLER = [["onay", "⏳", "Onay Bekleyenler"], ["grup", "👥", "Gruptakiler"], ["cikan", "🚫", "Çıkarılanlar"],
-    ["kisisel", "🏅", "Kişisel Kodlar"], ["ayar", "⚙️", "Davet ve Ayarlar"]];
+    ["kisisel", "🏅", "Kişisel Kodlar"], ["davet", "📨", "Davet"]];
   function uyeBolumGoster(b) {
     uyeBolum = b || null;
     const izgara = $("#yonetim .uye-sekmeler"); if (!izgara) return;
@@ -1469,16 +1504,14 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       return `<div class="eslesme eslesme-uymuyor">✖ Ortağın bilgileri örtüşmüyor<small>${neden}</small></div>`;
     }
     const d = (eylem, hedef, yazi, sinif = "") => `<button class="kucuk-dugme ${sinif}" data-eylem="${eylem}" data-hedef="${kac(hedef)}">${yazi}</button>`;
-    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.length, giris: "", ayar: "" };
+    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.length, giris: "", ayar: "", davet: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
         ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
       </div>
       <div id="uye-depo" hidden>
 
-      <div data-bolum="ayar" hidden>
-      <p class="ipucu ayar-ust">Yöneticinin bütün ayarları burada. Bir başlığa dokunun, içi açılır; yeniden dokununca kapanır.</p>
-      <details class="ayar-kutu"><summary>📨 Ortakları davet et</summary>
+      <div data-bolum="davet" hidden>
       <section class="davet-bolum">
         <h2>📨 Bütün ortakları davet edin</h2>
         <div class="tg-link-kutu">
@@ -1492,16 +1525,18 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
             <button type="button" class="davet-dugme kopya genel-davet-kopyala">📋 Kopyala</button></div>
         </div>
         ${videoKutusu(false)}
-        <p class="ipucu">🔑 YK, TG ve DK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi bu linki kullanmaz: onlar kendi linkleri ve size ait <b>kişisel kod / giriş kodu</b> ile, SMS kodu beklemeden doğrudan girer (Kişisel Kodlar ve Giriş kodları).</p>
+        <p class="ipucu">🔑 YK, TG ve DK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi bu linki kullanmaz: onlar kendi linkleri ve size ait <b>kişisel kod / giriş kodu</b> ile, SMS kodu beklemeden doğrudan girer (Kişisel Kodlar ve Ayarlar ve Veri Girişi → Giriş kodları).</p>
       </section>
-      </details>
+      </div>
+
+      <div data-bolum="ayar" hidden>
       <details class="ayar-kutu" data-ayar-pc><summary>💻 Bilgisayar kurulum linkleri</summary>
         <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>yönetici</b> ve <b>muhasebe</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: yönetici linkine yalnızca yönetici kodu, muhasebe linkine yalnızca muhasebe kodu geçer.</p>
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
       </details>
       <details class="ayar-kutu"><summary>🗂️ Yönetim Kurulu iletişim kartları</summary>
         <p class="ipucu">Ortakların ana sayfasındaki <b>Yönetim Kurulu</b> tuşunda görünen kartlar: ad, görev, telefon ve fotoğraf. Ortaklar buradan arar, WhatsApp'tan yazar ya da SMS gönderir.</p>
-        <button type="button" class="ana-dugme" data-ykiletisim-git>🗂️ Kartları aç ve düzenle</button>
+        <button type="button" class="ana-dugme" data-veri-ac="ykiletisim">🗂️ Kartları aç ve düzenle</button>
       </details>
       <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
         <p class="ipucu">Müdür ve şef devriyeyi yalnızca bu saatler arasında başlatabilir.</p>
@@ -1612,7 +1647,20 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </details>
       </div>
       </div>`;
+    if (yonetimModu === "ayarlar") {
+      const kap = document.createElement("div"); kap.className = "ayar-ekran";
+      kap.innerHTML = `<h2 class="ayar-ekran-baslik">✏️ Veri girişi</h2>
+        <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
+        <div class="veri-tuslari">${VERI_TUSLARI.map(([k, e, ad]) => `<button type="button" class="veri-tus" data-veri-ac="${k}"><span>${e}</span>${ad}</button>`).join("")}</div>
+        <h2 class="ayar-ekran-baslik">⚙️ Ayarlar</h2>
+        <p class="ipucu ayar-ust">Bir başlığa dokunun, içi açılır; yeniden dokununca kapanır.</p>`;
+      for (const x of [...$("#yonetim").querySelectorAll("[data-bolum=ayar]")]) { x.hidden = false; kap.append(x); }
+      $("#yonetim").innerHTML = ""; $("#yonetim").append(kap);
+      ayarServisCiz();
+      return;
+    }
     ayarServisCiz();
+    if (uyeBolum === "ayar") uyeBolum = null;
     uyeBolumGoster(uyeBolum === undefined ? (bekleyen.length ? "onay" : null) : uyeBolum);
   }
   $("#yonetim").addEventListener("click", (e) => {
@@ -2827,7 +2875,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster(b);
     const kutu = $("#" + b);
     if (!kutu.innerHTML) kutu.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { const v = await api(b + "_liste", altParam(b)); paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); }
+    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); }
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   // Duyuru ve Restoran'da ekranda görülen paylaşımlar "gördü" sayılır (Kullanım Raporu'nda yalnızca yönetici görür)
@@ -2912,7 +2960,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       </div>` : ""}`;
     }
     // Restoran ve Muhasebe: paylaşımlar (en yenisi üstte) önce, yeni paylaşım penceresi en altta
-    $("#" + b).innerHTML = b === "duyuru" ? form + siparis + liste : siparis + liste + form;
+    const onayNotu = v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
+    $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + form;
   }
   // Görsel küçültülüp JPEG olarak, PDF olduğu gibi yüklenir (en fazla 50 MB)
   async function paylasimDosyaYukle(b, f) {
@@ -3277,7 +3326,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       // Parsel temsilcisinin kendisi: kendi kartı, ortakların onu nasıl gördüğü
       html = parsel.temsilcilik.map((t) => temsilciKart(t)).join("") + `<p class="parsel-not">Siz ${parsel.temsilcilik.map((t) => `<b>${kac(t.baslik.replace(/ Parsel Temsilcisi$/, ""))}</b> parselinin (${t.no_bas}–${t.no_bit} numaralı ortaklar)`).join(", ")} temsilcisisiniz. Bu ortaklar sizi böyle görür. Saha Takip'e yazdıkları kayıt ve yakınlarının başvurusu önce size gelir.</p>`;
     } else if (parsel?.temsilciler) {
-      html = parsel.temsilciler.length ? parsel.temsilciler.map((t) => temsilciKart(t, parsel.resimEkler)).join("")
+      html = parsel.temsilciler.length ? parsel.temsilciler.map((t) => temsilciKart(t, parsel.resimEkler && !baskanGorunum())).join("")
         : `<p class="parsel-not">Henüz parsel temsilcisi tanımlanmadı.</p>`;
     } else html = `<p class="bos">Yükleniyor…</p>`;
     $("#parsel-icerik").innerHTML = html;
@@ -3336,7 +3385,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc(), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3375,6 +3424,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       : parsel?.temsilciler?.length ? `${parsel.temsilciler.length} temsilci` : "";
     // Üyeler ve Ayarlar yalnızca yöneticide; onay bekleyen üye varsa sayısı yazar
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
+    $("#ana-kutular [data-ac=ayarlar]").hidden = !yonetici();
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator"].includes(oturum?.rol);
@@ -3426,9 +3476,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", masraf: "masraf", muavin: "muavin" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
+    veriGirisi = false;
     history.pushState({ ana: 1 }, "", "#" + MODUL_ADRES[b.dataset.ac]);
     MODUL_AC[b.dataset.ac]();
   });
@@ -3594,7 +3645,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("aidat");
     const kutu = $("#aidat");
     if (!kutu.innerHTML) kutu.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { aidatCiz(await api("aidat_liste")); }
+    try { aidatCiz(gorunum(await api("aidat_liste"))); }
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
 
@@ -3724,7 +3775,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("personel");
     const k = $("#personel");
     if (!personelVeri) k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { personelVeri = await api("personel_liste"); personelCiz(); }
+    try { personelVeri = gorunum(await api("personel_liste")); personelCiz(); }
     catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function personelForm(p) {
@@ -3830,7 +3881,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("ykiletisim");
     const k = $("#ykiletisim");
     if (!ykIletisimVeri) k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { ykIletisimVeri = await api("yk_iletisim_liste"); ykIletisimCiz(); }
+    try { ykIletisimVeri = gorunum(await api("yk_iletisim_liste")); ykIletisimCiz(); }
     catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function ykIletisimForm(p) {
@@ -3924,7 +3975,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#belgeler") history.replaceState(history.state, "", "#belgeler");
     goster("belgeler");
     if (!belgeVeri) $("#belgeler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { belgeVeri = await api("belge_liste"); belgelerCiz(); }
+    try { belgeVeri = gorunum(await api("belge_liste")); belgelerCiz(); }
     catch (e) { $("#belgeler").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function belgelerCiz() {
@@ -4510,7 +4561,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#saha" || (location.hash === "" && $("#ekran-liste").hidden)) return sahaAc();
     if (location.hash === "#servis" && $("#ekran-servis").hidden) return servisAc();
     if (location.hash === "#sokak-numaralari" && $("#ekran-sokaklar").hidden) return sokaklarAc();
-    if (location.hash === "#uyeler") return yonetimAc();
+    if (location.hash === "#uyeler") return yonetimAc("uyeler");
+    if (location.hash === "#ayarlar") return yonetimAc("ayarlar");
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc();

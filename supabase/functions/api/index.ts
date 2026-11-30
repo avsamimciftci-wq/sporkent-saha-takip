@@ -574,7 +574,9 @@ async function giris(g: any, ip: string) {
   // Bilgisayardan giriş: yalnızca linkin sahibi (yönetici ya da muhasebe) kendi koduyla girer
   if (g.masaustu === true) {
     const linkRol = await bilgisayarRolu(g.bilgisayar);
-    if (!linkRol) throw new Hata("Bilgisayardan yalnızca yönetici ve muhasebe, kendilerine gönderilen linkle girebilir. Lütfen telefonunuzdan kullanın.", 403);
+    if (!linkRol) throw new Hata(g.bilgisayar
+      ? "Bu bilgisayardaki link eski: bilgisayar linki sonradan yenilenmiş. Telefonunuzdan Üyeler ve Ayarlar → Davet ve Ayarlar → Bilgisayar linkleri'ndeki güncel linki bu bilgisayarda açın, sonra yeniden giriş yapın."
+      : "Bilgisayardan yalnızca yönetici ve muhasebe, kendilerine gönderilen linkle girebilir. Lütfen telefonunuzdan kullanın.", 403);
     if (linkRol !== rol) throw new Hata(`Bu bilgisayar linki yalnızca ${linkRol === "baskan" ? "yönetici" : "muhasebe"} içindir.`, 403);
   }
   await denemeTemizle(cihaz);
