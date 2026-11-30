@@ -3003,7 +3003,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function duyuruAc() { return paylasimAc("duyuru"); }
   function muhasebeAc() { if (MUHASEBE_GOREN.includes(oturum?.rol)) return paylasimAc("muhasebe"); }
   // Muhasebeci: Yönetim Kurulu ekranındaki Sporkent 87 / Restoran / Aylık Masraflar tuşu doğrudan o bölümü açar
-  const muhasebeDogrudan = () => oturum?.rol === "muhasebe";
+  // Ödeme tabloları ve Aylık Masraflar Listesi, Yönetim Kurulu ekranında ayrı tuşlar; Muhasebe tuşu kalktı (2026-11-30, kullanıcı isteği)
+  const muhasebeDogrudan = () => MUHASEBE_GOREN.includes(oturum?.rol);
   const MUHASEBE_BASLIK = { sporkent: "🏢 Sporkent 87 Ödeme Tablosu", restoran: "🍽️ Restoran Ödeme Tablosu", masraf: "📋 " + "Aylık Masraflar Listesi" };
   function paylasimHtml(b, p, yonetir) {
     let ic = "";
@@ -3544,9 +3545,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     for (const id of ["#program-ac", "#gorevler-ac", "#kontrol-ac", "#haftalik-ac"]) $(id).hidden = !gorevGorur();
     $("#faaliyet-ac").hidden = !yonetici();
     const muhasebeci = oturum?.rol === "muhasebe";
-    $("#muhasebe-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol) || muhasebeci;
-    for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !muhasebeci;
-    $("#muavinler-ac").hidden = oturum?.rol !== "muhasebe"; // diğerleri Muhasebe tuşunun içinden açar
+    $("#muhasebe-ac").hidden = true;
+    for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
+    $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
@@ -4209,7 +4210,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     }
   });
   // ---------- Personel: mesai saatleri, görev, telefon, fotoğraf; Ara / WhatsApp ----------
-  const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
+  // Ortak, ortak yakını, TG ve Denetim Kurulu üyesi (rol "uye") de görür; onlara telefon gelmez, Ara / WhatsApp tuşu çıkmaz
+  const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe", "uye"];
   let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni" | id
   const personelTel = (t) => telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
   async function personelAc() {
@@ -4256,6 +4258,18 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </div>` : ""}
       </div>`;
     };
+    // Mesai saatleri ortalı bir çizelge olarak (2026-11-30, kullanıcı isteği): "08:00 - 17:00 Mola" → saat | açıklama;
+    // saatsiz satır (örn. "Pazar (Hafta Tatili)") altta ayrı vurgulu satır
+    const mesaiCiz = (m) => {
+      const satirlar = String(m).split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => {
+        const s = x.match(/^(\d{1,2}[:.]\d{2})\s*[-–—]\s*(\d{1,2}[:.]\d{2})\s*(.*)$/);
+        return s ? { saat: `${s[1].replace(".", ":")} – ${s[2].replace(".", ":")}`, ad: s[3].replace(/^[:·-]\s*/, "") } : { yazi: x };
+      });
+      const saatli = satirlar.filter((x) => x.saat);
+      return `<div class="mesai-cizelge">${satirlar.map((x, i) => x.saat
+        ? `<div class="mesai-satir ${i === 0 || !x.ad ? "ana" : /mola|dinlen/i.test(x.ad) ? "mola" : ""}"><span class="mesai-saat">${kac(x.saat)}</span><span class="mesai-ad">${kac(x.ad || (x === saatli[0] ? "Çalışma saati" : ""))}</span></div>`
+        : `<div class="mesai-not">${/tatil|kapal/i.test(x.yazi) ? "📅 " : ""}${kac(x.yazi)}</div>`).join("")}</div>`;
+    };
     $("#personel").innerHTML = `
       ${personelDuzen === "mesai" ? `<form class="kart personel-mesai" data-mesai-form>
           <h2>🕘 Mesai Saatleri</h2>
@@ -4264,7 +4278,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </form>`
       : `<section class="kart personel-mesai">
           <h2>🕘 Mesai Saatleri</h2>
-          ${v.mesai ? `<p class="mesai-metin">${kac(v.mesai)}</p>` : `<p class="bos">Mesai saatleri henüz yazılmadı.</p>`}
+          ${v.mesai ? mesaiCiz(v.mesai) : `<p class="bos">Mesai saatleri henüz yazılmadı.</p>`}
           ${v.mesai_duzenler ? `<button type="button" class="ikincil" data-mesai-duzenle>✏️ Mesai saatlerini değiştir</button>` : ""}
         </section>`}
       <section class="personel-bolum">
