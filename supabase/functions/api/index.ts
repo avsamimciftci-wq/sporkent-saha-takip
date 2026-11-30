@@ -760,6 +760,38 @@ async function muavinPdfAdresi(m: any) {
   if (!data?.signedUrl) throw new Hata("PDF hazırlanamadı, tekrar deneyin.", 500);
   return data.signedUrl;
 }
+// Ortak listesi Muhasebe-İletişim'den güncellenir: ad ve telefonlar sunucuda gizli anahtarlı özete çevrilir, okunabilir hali saklanmaz
+// (yedekleme/rehber_yukle.py ile aynı kurallar). Yanlış dosyayla liste silinmesin diye mevcut sayının %95'inden azı kabul edilmez.
+async function rehberGuncelle(ortaklar: unknown) {
+  const liste = (Array.isArray(ortaklar) ? ortaklar : []).slice(0, 5000);
+  const satirlar = new Map<number, any>();
+  for (const x of liste as any[]) {
+    const no = Number(x?.no);
+    if (!Number.isInteger(no) || no < 1 || no > 9999) continue;
+    const ad = adNorm(temiz(x.ad, 120));
+    if (!ad) continue;
+    const teller: string[] = [];
+    for (const t of (Array.isArray(x.teller) ? x.teller : []).slice(0, 6)) {
+      const n = telNorm(String(t ?? ""));
+      if (n.length >= 7) { const o = await rehberOzeti(n); if (!teller.includes(o)) teller.push(o); }
+    }
+    const kelimeler = [...new Set(await Promise.all(ad.split(" ").filter(Boolean).map(rehberOzeti)))];
+    satirlar.set(no, { no, ad_ozet: await rehberOzeti(ad), tel_ozetleri: teller, kelime_ozetleri: kelimeler });
+  }
+  const { count: onceki } = await db.from("ortak_rehberi").select("no", { count: "exact", head: true });
+  if (satirlar.size < 50 || satirlar.size < Math.floor((onceki ?? 0) * 0.95))
+    throw new Hata(`Ortak listesi eksik görünüyor (${satirlar.size} ortak; şu an ${onceki ?? 0}). Yanlış dosya seçilmiş olabilir; liste değiştirilmedi.`);
+  const yeni = [...satirlar.values()];
+  for (let i = 0; i < yeni.length; i += 200) {
+    const { error } = await db.from("ortak_rehberi").upsert(yeni.slice(i, i + 200));
+    if (error) throw error;
+  }
+  const { data: eski } = await db.from("ortak_rehberi").select("no");
+  const silinecek = (eski ?? []).map((x: any) => x.no).filter((n: number) => !satirlar.has(n));
+  if (silinecek.length) await db.from("ortak_rehberi").delete().in("no", silinecek);
+  await bildir(["baskan"], "👥 Ortak listesi güncellendi", `Muhasebe-İletişim'den ${yeni.length} ortak yüklendi${silinecek.length ? `, ${silinecek.length} numara listeden çıktı` : ""}.`, { sayfa: "uyeler" }).catch(() => {});
+  return { adet: yeni.length, cikan: silinecek.length };
+}
 // Muhasebe-İletişim bağlantısı: kalıcı anahtarın SHA-256 özeti saklanır
 const anahtarOzeti = async (a: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a))), (x) => x.toString(16).padStart(2, "0")).join("");
 async function muavinBilgisayari(g: any, ip: string) {
@@ -1286,7 +1318,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "temsilci" || g.tur === "ykiletisim" || g.tur === "belge") yonetici();
       else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca yönetici yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
-      else if (g.tur === "muhasebe") { if (!MUHASEBE_PAYLASAN.includes(rol)) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); }
+      else if (g.tur === "muhasebe") { if (!MUHASEBE_PAYLASAN.includes(rol) && !(rol === "baskan" && g.uzanti === "jpg")) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); } // başkan: yalnızca PDF ilk sayfa görseli
       else if (g.tur === "devriye") { if (!["baskan", "mudur", "sef"].includes(rol)) throw new Hata("Bu işlem size açık değil.", 403); }
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca yönetici, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
@@ -2910,6 +2942,16 @@ Deno.serve(async (req) => {
     if (g.eylem === "bilgisayar_kontrol") return yanit(await bilgisayarKontrol(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (["muavin_kod_kontrol", "muavin_parca", "muavin_tamamla", "muavin_bagla", "muavin_baslat"].includes(g.eylem)) {
       return yanit(await muavinYukleme(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
+    }
+    // Bağlı Muhasebe-İletişim (kalıcı bilgisayar anahtarıyla): muhasebe belgesi paylaşma ve ortak listesini güncelleme
+    if (g.bilgisayar && ["yukleme_adresi", "muhasebe_paylas", "bilgisayar_rehber", "bilgisayar_durum"].includes(g.eylem)) {
+      const b = await muavinBilgisayari(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64));
+      await db.from("muavin_bilgisayarlar").update({ son_kullanim: new Date().toISOString() }).eq("id", b.id);
+      if (g.eylem === "bilgisayar_durum") return yanit({ ad: b.ad, baglayan: b.baglayan, created_at: b.created_at });
+      if (g.eylem === "bilgisayar_rehber") return yanit(await rehberGuncelle(g.ortaklar));
+      // Muhasebe kullanıcısı gibi işlenir (yükleme yalnızca muhasebe klasörüne)
+      const pc = { cihaz: `pc-${b.id}`, ad: "Muhasebe", rol: "muhasebe" as Rol, durum: "onayli" };
+      return yanit(await islem(g.eylem, pc, g.eylem === "yukleme_adresi" ? { ...g, tur: "muhasebe" } : g));
     }
     const u = await kimlik(g);
     return yanit(await islem(String(g.eylem), u, g));
