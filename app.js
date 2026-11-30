@@ -312,7 +312,7 @@
     return y;
   }
   const butunYenilikler = () => [...kayitlar.flatMap(kayitYenilikleri), ...sunucuYenilik,
-    ...bekleyenYakinlar.map((y) => ({ a: "y" + String(y.cihaz).slice(0, 12), tip: "yakin", at: y.created_at, metin: `${y.ad} · ${y.ortak_no} No'lu ortağın yakını` }))];
+    ...bekleyenYakinlar.map((y) => ({ a: "y" + String(y.cihaz).slice(0, 12), tip: "yakin", at: y.created_at, metin: `${y.ad} · ${y.ortak_no} No'lu ortağın${y.ortak_adi ? ` (${y.ortak_adi})` : ""} yakını` }))];
   // Görülenler: telefonda, kişiye göre saklanır (çıkıp aynı kişi girerse okudukları yeniden çıkmaz).
   // İlk seferde yalnızca son günün (yeni kuran için son 2 günün) okunmamış gelişmeleri yeni sayılır.
   let gordum = []; // sunucuya göre bu kişinin daha önce açtığı kayıtlar (yalnızca ilk seferde gelir)
@@ -1120,9 +1120,11 @@
   function kayitModu(yakin) {
     $("#kayit-baslik").textContent = yakin ? "Ortak yakını kaydı" : "Ortak kaydı";
     $("#kayit-aciklama").innerHTML = yakin
-      ? "Yakını olduğunuz ortağın adını ve ortaklık numarasını, sonra kendi cep telefonunuzu yazın. Başvurunuz ortağın <b>parsel temsilcisine</b> gider; temsilci onaylayınca uygulama açılır."
+      ? "Önce kendi adınızı, sonra yakını olduğunuz ortağın adını ve ortaklık numarasını, en son kendi cep telefonunuzu yazın. Başvurunuz ortağın <b>parsel temsilcisine</b> gider; temsilci onaylayınca uygulama açılır."
       : "Bilgilerinizi yazın. Bilgileriniz kooperatif kayıtlarıyla eşleşirse muhasebe, <b>kooperatifte kayıtlı telefonunuza SMS ile 6 haneli giriş kodu</b> gönderir. Kodu girince uygulama açılır. Muhasebe kodları mesai saatleri içinde gönderir.";
-    $("#ad-etiket").textContent = yakin ? "Ortağın adı ve soyadı" : "Adınız ve soyadınız";
+    $("#ad-etiket").textContent = yakin ? "Yakını olduğunuz ortağın adı ve soyadı" : "Adınız ve soyadınız";
+    $("#yakin-ad-kutu").hidden = !yakin; $("#kayit-form").yakin_ad.required = !!yakin;
+    $("#kayit-form").ad_soyad.autocomplete = yakin ? "off" : "name";
     $("#no-etiket").textContent = yakin ? "Ortağın ortaklık numarası" : "Ortaklık numaranız";
     $("#tel-etiket").textContent = yakin ? "Kendi cep telefonunuz" : "Cep telefonunuz";
     $("#kayit-form").ad_soyad.placeholder = yakin ? "Örn. Ahmet Yılmaz (ortağın adı)" : "Örn. Ayşe Yılmaz";
@@ -1249,7 +1251,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     const d = e.target.querySelector("button[type=submit]"); d.disabled = true;
     try {
       const r = await api("ortak_kayit", { ad_soyad: String(f.get("ad_soyad")), ortak_no: String(f.get("ortak_no")), telefon: String(f.get("telefon")),
-        yakin: !!sakla.al("sk_yakin") });
+        yakin: !!sakla.al("sk_yakin"), ...(sakla.al("sk_yakin") ? { yakin_ad: String(f.get("yakin_ad") || "") } : {}) });
       oturum = { ad: r.ad, rol: r.rol, unvan: r.unvan, durum: r.durum, anahtar: r.anahtar, vapid: r.vapid, sms: r.sms ? "istendi" : undefined };
       sakla.koy("sk_oturum", oturum);
       await basla();
@@ -1399,7 +1401,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   function uyeSatiri(u, dugmeler, uyari = "") {
     const tel = u.telefon ? ` · <a href="tel:${kac(u.telefon.replace(/\s/g, ""))}">📞 ${kac(u.telefon)}</a>` : "";
     return `<div class="uye">
-      <div><b>${kac(u.ad)}</b>${u.ben ? " (siz)" : ""}<br><small>${kac(u.unvan || ROL_ADI[u.rol] || u.rol)}${tel} · ${kac(sonGorulme(u.son_gorulme) || "Başvuru: " + tarihSaat(u.created_at))}</small>
+      <div><b>${kac(u.ad)}</b>${u.ben ? " (siz)" : ""}<br><small>${kac(u.unvan || ROL_ADI[u.rol] || u.rol)}${u.ortak_adi ? ` (${kac(u.ortak_adi)})` : ""}${tel} · ${kac(sonGorulme(u.son_gorulme) || "Başvuru: " + tarihSaat(u.created_at))}</small>
         ${u.durum === "onayli" ? bildirimDurumu(u) : ""}</div>
       ${uyari ? `<div class="uye-uyari">${uyari}</div>` : ""}
       <div class="uye-dugmeler${uyari ? " altta" : ""}">${u.ben ? "" : dugmeler}</div>
@@ -3242,7 +3244,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       return `
       <div class="yakin-kart">
         <b>${kac(y.ad)}</b>
-        <span>${yk ? `${kac(y.ortak_no)} No'lu ortağın yakını` : `🏠 ${kac(y.ortak_no)} No'lu Ortak (kendisi)`} · ${tarihSaat(y.created_at)}</span>
+        <span>${yk ? `${kac(y.ortak_no)} No'lu ortağın${y.ortak_adi ? ` (<span style="font-weight:700">${kac(y.ortak_adi)}</span>)` : ""} yakını` : `🏠 ${kac(y.ortak_no)} No'lu Ortak (kendisi)`} · ${tarihSaat(y.created_at)}</span>
         <span class="${y.ad_uyuyor ? "eslesme-uyuyor" : "eslesme-uymuyor"} yakin-eslesme">${y.ad_uyuyor ? (yk ? "✔ Yazdığı ortak adı kooperatif kaydıyla aynı" : "✔ Adı kooperatif kaydıyla aynı") : (yk ? "✖ Yazdığı ortak adı kooperatif kaydından farklı" : "✖ Adı kooperatif kaydından farklı")}</span>
         <span class="${y.tel_uyuyor ? "eslesme-uyuyor" : "eslesme-uymuyor"} yakin-eslesme">${y.tel_uyuyor ? "✔ Telefonu kooperatif kaydında var" : yk ? "✖ Telefonu ortağın kooperatif kaydında yok" : "✖ Telefonu kooperatif kaydında yok"}</span>
         <a class="yakin-tel" href="tel:${kac(String(y.telefon).replace(/\s/g, ""))}">📞 ${kac(y.telefon)} · Ara</a>
