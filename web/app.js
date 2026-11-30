@@ -257,8 +257,12 @@
   const GERI_EKRANLARI = ["tg", "toplanti", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
-    if (!GERI_EKRANLARI.includes(ad) || !ekran || ekran.querySelector(":scope > [data-genel-geri]")) return;
-    ekran.insertAdjacentHTML("afterbegin", `<button class="geri geri-tam" type="button" data-genel-geri>← Geri</button>`);
+    if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
+    if (!ekran.querySelector(":scope > [data-genel-geri]")) ekran.insertAdjacentHTML("afterbegin", `<button class="geri geri-tam" type="button" data-genel-geri>← Geri</button>`);
+    // Ana sayfadaki tuştan (ya da bildirimden) açılan ekranda Geri gereksiz: "Ana Sayfaya Dön" aynı işi yapar (2026-11-30, kullanıcı isteği).
+    // Geri yalnız başka bir ekranın içinden açılınca çıkar (Temsilciler Grubu, Yönetim Kurulu, Ayarlar ve Veri Girişi…)
+    const s = history.state;
+    ekran.querySelector(":scope > [data-genel-geri]").hidden = !s || !!s.ana;
   }
   document.addEventListener("click", (e) => {
     if (!e.target.closest("[data-genel-geri]")) return;
@@ -4230,7 +4234,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Ortak, ortak yakını, TG ve Denetim Kurulu üyesi (rol "uye") de görür; onlara telefon gelmez, Ara / WhatsApp tuşu çıkmaz
   const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe", "uye"];
   let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni" | id
-  let personelSiraAcik = null; // sırası değiştirilecek personelin id'si (kartına dokunulunca)
+  let personelSiraAcik = null, personelSiraYetki = false; // sırası değiştirilecek personelin id'si (kartına dokunulunca)
   const personelTel = (t) => telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
   async function personelAc() {
     if (!PERSONEL_GOREN.includes(oturum?.rol)) return anaAc();
@@ -4238,7 +4242,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("personel");
     const k = $("#personel");
     if (!personelVeri) k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { personelVeri = gorunum(await api("personel_liste")); personelCiz(); }
+    // Sıra değiştirme, YK Başkanında Veri girişi'ne girmeden de çalışır (ana ekrandaki Personel'den; 2026-11-30)
+    try { const v0 = await api("personel_liste"); personelSiraYetki = !!v0.duzenler; personelVeri = gorunum(v0); personelCiz(); }
     catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function personelForm(p) {
@@ -4264,13 +4269,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const kart = (p) => {
       if (personelDuzen === p.id) return personelForm(p);
       const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
-      return `<div class="kart personel-kart${v.duzenler ? " sirali" : ""}${personelSiraAcik === p.id ? " sira-secili" : ""}" data-personel-kart="${p.id}">
+      return `<div class="kart personel-kart${personelSiraYetki ? " sirali" : ""}${personelSiraAcik === p.id ? " sira-secili" : ""}" data-personel-kart="${p.id}">
         <div class="personel-kimlik">
           <span class="personel-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "👤"}</span>
           <div><b>${kac(p.ad)}</b>${p.gorev ? `<span class="personel-gorev">${kac(p.gorev)}</span>` : ""}${p.telefon ? `<span class="personel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}</div>
           ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-personel-duzenle="${p.id}">✏️</button>` : ""}
         </div>
-        ${v.duzenler && personelSiraAcik === p.id ? `<div class="personel-sira">
+        ${personelSiraYetki && personelSiraAcik === p.id ? `<div class="personel-sira">
           <button type="button" data-personel-sira="ilk">⏫ En üste al</button>
           <button type="button" data-personel-sira="yukari">🔼 Bir yukarı</button>
           <button type="button" data-personel-sira="asagi">🔽 Bir aşağı</button>
@@ -4307,7 +4312,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </section>`}
       <section class="personel-bolum">
         <h2 class="personel-baslik">👷 Personel <small>${v.personel.length}</small></h2>
-        ${v.duzenler && v.personel.length > 1 ? `<p class="ipucu personel-sira-ipucu">↕️ Sırayı değiştirmek için personelin üstüne dokunun; açılan tuşlarla en üste ya da en alta alın.</p>` : ""}
+        ${personelSiraYetki && v.personel.length > 1 ? `<p class="ipucu personel-sira-ipucu">↕️ Sırayı değiştirmek için personelin üstüne dokunun; açılan tuşlarla en üste ya da en alta alın.</p>` : ""}
         ${v.personel.length ? v.personel.map(kart).join("") : `<p class="bos">Henüz personel eklenmedi.</p>`}
         ${v.duzenler ? (personelDuzen === "yeni" ? personelForm(null) : `<button type="button" class="ana-dugme" data-personel-yeni>➕ Personel ekle</button>`) : ""}
       </section>`;
@@ -4328,7 +4333,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       return;
     }
     const kartim = e.target.closest("[data-personel-kart]");
-    if (kartim && personelVeri?.duzenler && !e.target.closest("button, a")) {
+    if (kartim && personelSiraYetki && !e.target.closest("button, a")) {
       const id = Number(kartim.dataset.personelKart); personelSiraAcik = personelSiraAcik === id ? null : id; return personelCiz();
     }
     const b = e.target.closest("button"); if (!b) return;
