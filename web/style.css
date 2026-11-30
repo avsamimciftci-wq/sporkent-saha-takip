@@ -1870,3 +1870,9 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 #ekran-ana .ana-kutu.ak-tg.sabit-tam > .tg-kalabalik { font-size: calc(clamp(30px, 7dvh, 66px) * var(--olcek, 1)); }
 #ekran-ana .ana-kutu.ak-tg.sabit-tam .tg-yazi { align-items: flex-start; text-align: left; font-size: calc(clamp(15px, 2.6dvh, 22px) * var(--yolcek)); }
 .tg-parsel { display: inline-block; margin: 2px 0; padding: 2px 10px; border-radius: 99px; background: #fde7ef; color: #8a1c4a; font-weight: 800; font-size: 15px; }
+/* Personel: Sıra ve Düzenle tuşları sağda üst üste; uzun basınca resim menüsü çıkmasın */
+.personel-sag { display: flex; flex-direction: column; gap: 6px; align-self: flex-start; }
+.personel-sirala { font-weight: 800; white-space: nowrap; background: #e8f1f7; color: #1d3f6e; border: 2px solid #2b6f9333; }
+.personel-sirala.acik { background: #2b6f93; color: #fff; }
+.personel-kart.sirali img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.personel-kimlik > .personel-sag { flex: none; min-width: 0; }

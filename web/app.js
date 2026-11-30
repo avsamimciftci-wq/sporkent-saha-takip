@@ -4273,7 +4273,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <div class="personel-kimlik">
           <span class="personel-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "👤"}</span>
           <div><b>${kac(p.ad)}</b>${p.gorev ? `<span class="personel-gorev">${kac(p.gorev)}</span>` : ""}${p.telefon ? `<span class="personel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}</div>
-          ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-personel-duzenle="${p.id}">✏️</button>` : ""}
+          ${personelSiraYetki || v.duzenler ? `<div class="personel-sag">
+            ${personelSiraYetki ? `<button type="button" class="kucuk-dugme personel-sirala${personelSiraAcik === p.id ? " acik" : ""}" data-personel-sirala="${p.id}" aria-label="Sırasını değiştir">↕️ Sıra</button>` : ""}
+            ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-personel-duzenle="${p.id}">✏️</button>` : ""}
+          </div>` : ""}
         </div>
         ${personelSiraYetki && personelSiraAcik === p.id ? `<div class="personel-sira">
           <button type="button" data-personel-sira="ilk">⏫ En üste al</button>
@@ -4312,13 +4315,18 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </section>`}
       <section class="personel-bolum">
         <h2 class="personel-baslik">👷 Personel <small>${v.personel.length}</small></h2>
-        ${personelSiraYetki && v.personel.length > 1 ? `<p class="ipucu personel-sira-ipucu">↕️ Sırayı değiştirmek için personelin üstüne dokunun; açılan tuşlarla en üste ya da en alta alın.</p>` : ""}
+        ${personelSiraYetki && v.personel.length > 1 ? `<p class="ipucu personel-sira-ipucu">Sırayı değiştirmek için personelin yanındaki <b>↕️ Sıra</b> tuşuna dokunun; açılan tuşlarla en üste ya da en alta alın.</p>` : ""}
         ${v.personel.length ? v.personel.map(kart).join("") : `<p class="bos">Henüz personel eklenmedi.</p>`}
         ${v.duzenler ? (personelDuzen === "yeni" ? personelForm(null) : `<button type="button" class="ana-dugme" data-personel-yeni>➕ Personel ekle</button>`) : ""}
       </section>`;
     if (personelDuzen !== null)
       $("#personel [data-personel-form], #personel [data-mesai-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
+  // Telefonda karta uzun basınca resim menüsü çıkmasın, sıra tuşları açılsın
+  $("#personel").addEventListener("contextmenu", (e) => {
+    const k = e.target.closest("[data-personel-kart]"); if (!k || !personelSiraYetki) return;
+    e.preventDefault(); personelSiraAcik = Number(k.dataset.personelKart); personelCiz();
+  });
   $("#personel").addEventListener("click", async (e) => {
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
     // Sıra: personelin kartına dokununca sıra tuşları açılır; tuşla en üste / en alta / bir yukarı / bir aşağı taşınır
@@ -4332,6 +4340,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       catch (err) { mesaj(err.message); await personelAc(); }
       return;
     }
+    const srl = e.target.closest("[data-personel-sirala]");
+    if (srl) { const id = Number(srl.dataset.personelSirala); personelSiraAcik = personelSiraAcik === id ? null : id; return personelCiz(); }
     const kartim = e.target.closest("[data-personel-kart]");
     if (kartim && personelSiraYetki && !e.target.closest("button, a")) {
       const id = Number(kartim.dataset.personelKart); personelSiraAcik = personelSiraAcik === id ? null : id; return personelCiz();
