@@ -1433,7 +1433,7 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .toplanti-form input, .toplanti-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-weight: 400; }
 .toplanti-form-dugmeler { display: flex; gap: 10px; margin-top: 14px; }
 .toplanti-form-dugmeler .ana-dugme { flex: 1; }
-.tg-kutular .ak-toplanti { grid-column: 1 / -1; min-height: 90px; }
+
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-toplanti { background: #24502a; color: #fff; border-color: transparent; }
   :root:not([data-theme="light"]) .toplanti-bolum { background: #232b26; } :root:not([data-theme="light"]) .toplanti-bolum.not { background: #3a3320; } }
 .tg-baslik { margin: 4px 0 2px; font-size: 22px; }
@@ -1626,6 +1626,9 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 
 /* Genel Kurul / Bütçe */
 .ana-kutu.ak-belgeler { background: #d9cfe8; color: #3d2563; border: 1.5px solid #3d256333; }
+.ana-kutu.ak-butce { background: #cfe6d3; color: #1f5a2e; border: 1.5px solid #1f5a2e33; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-butce { background: #2f6b3d; color: #fff; border-color: transparent; } }
+:root[data-theme="dark"] .ana-kutu.ak-butce { background: #2f6b3d; color: #fff; border-color: transparent; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-belgeler { background: #5e4a82; color: #fff; border-color: transparent; } }
 :root[data-theme="dark"] .ana-kutu.ak-belgeler { background: #5e4a82; color: #fff; border-color: transparent; }
 .belge-sekmeler { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 14px; }

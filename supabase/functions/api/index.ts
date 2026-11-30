@@ -1818,11 +1818,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!toplantiGorur(u)) throw new Hata("TG toplantılarını YK Başkanı, YK üyeleri ve TG üyeleri görür.", 403);
       const { data, error } = await db.from("tg_toplantilar").select("id, zaman, baslik, gundem, meet, notlar, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
       if (error) throw error;
-      return { ekleyebilir: rol === "baskan", toplantilar: data ?? [] };
+      return { ekleyebilir: toplantiYonetir(u), toplantilar: data ?? [] };
     }
 
     case "toplanti_kaydet": {
-      yonetici();
+      if (!toplantiYonetir(u)) throw new Hata("Toplantıları YK Başkanı ve TG Başkanı girer.", 403);
       const zaman = new Date(temiz(g.zaman, 40));
       if (isNaN(zaman.getTime())) throw new Hata("Toplantının tarihini ve saatini seçin.");
       const baslik = temiz(g.baslik, 150) || "Temsilciler Grubu Toplantısı";
@@ -1846,7 +1846,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "toplanti_sil": {
-      yonetici();
+      if (!toplantiYonetir(u)) throw new Hata("Toplantıları YK Başkanı ve TG Başkanı girer.", 403);
       await db.from("tg_toplantilar").delete().eq("id", Number(g.id));
       return { tamam: true };
     }
@@ -2983,6 +2983,8 @@ async function gunlukGecikme() {
 // ---------- Temsilciler Grubu toplantıları (Google Meet) ----------
 const toplantiZamani = (z: string) => new Date(z).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 // TG toplantılarına YK Başkanı, YK üyeleri ve TG üyeleri katılır; Denetim Kurulu katılmaz
+// Toplantıyı girer, düzenler, not tutar, siler: YK Başkanı ve TG Başkanı (2026-11-30, kullanıcı isteği)
+const toplantiYonetir = (u: any) => u?.rol === "baskan" || (u?.rol === "uye" && /^TG Başkanı/i.test(u?.unvan ?? ""));
 const toplantiGorur = (u: any) => u?.rol === "baskan" || u?.rol === "yonetim" || (u?.rol === "uye" && /^TG/.test(u?.unvan ?? ""));
 async function toplantiKitlesi(haric?: string) {
   const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
