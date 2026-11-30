@@ -4392,7 +4392,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <label>Adı soyadı<input name="ad" required maxlength="80" value="${kac(p?.ad || "")}"></label>
       <label>Görevi<input name="gorev" maxlength="80" value="${kac(p?.gorev || "")}" placeholder="${YK_GRUP[ykGrup].gorevOrnek}"></label>
       <label>Cep telefonu<input name="telefon" type="tel" inputmode="tel" maxlength="20" value="${kac(p?.telefon ? personelTel(p.telefon) : "")}" placeholder="0532 123 45 67"></label>
-      <label>Sıra (küçük sayı üstte)<input name="sira" type="number" min="0" max="99" inputmode="numeric" value="${kac(p?.sira ?? (ykIletisimVeri?.kisiler.length || 0) + 1)}"></label>
+      ${ykGrup === "tg" ? `<input name="sira" type="hidden" value="${kac(p?.sira ?? 10)}"><p class="ipucu">TG Başkanı en üstte, öbür üyeler ada göre alfabetik sıralanır.</p>` : `<label>Sıra (küçük sayı üstte)<input name="sira" type="number" min="0" max="99" inputmode="numeric" value="${kac(p?.sira ?? (ykIletisimVeri?.kisiler.length || 0) + 1)}"></label>`}
       <div class="personel-foto-sec">
         <span class="personel-foto" data-personel-onizle>${p?.resim_url ? `<img src="${kac(p.resim_url)}" alt="">` : "👤"}</span>
         <label class="foto-dugme"><input type="file" accept="image/*" name="foto" hidden><span>📷 ${p?.resim_url ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}</span></label>
@@ -4416,6 +4416,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <div>
             ${p.gorev ? `<small>${kac(p.gorev)}</small>` : ""}
             <b>${kac(p.ad)}</b>
+            ${p.parsel ? `<span class="tg-parsel">📍 ${kac(p.parsel)} Parsel Temsilcisi</span>` : ""}
             ${p.telefon ? `<span class="parsel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}
           </div>
           ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-ykiletisim-duzenle="${p.id}">✏️</button>` : ""}
