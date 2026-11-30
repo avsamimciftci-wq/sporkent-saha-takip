@@ -233,7 +233,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--yesil); out
 .oncelik small { color: var(--soluk); font-size: 13px; }
 
 .detay-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.geri { background: #f5a623; border: 0; border-radius: 10px; color: #1b3d2f; font: inherit; font-size: 24px; font-weight: 800; line-height: 1.15; padding: 8px 16px 10px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,.15); }
+.geri { background: #2f5d7c; border: 0; border-radius: 10px; color: #fff; font: inherit; font-size: 24px; font-weight: 800; line-height: 1.15; padding: 8px 16px 10px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,.15); }
 .detay-ust .rozet { font-size: 15px; padding: 3px 10px; }
 .alanlar { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 15px; margin: 10px 0; }
 .alanlar dt { color: var(--soluk); }
@@ -1850,3 +1850,16 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .personel-sira button { font: inherit; font-size: 16px; font-weight: 700; padding: 10px 6px; border-radius: 12px; border: 2px solid #2b6f9333; background: #e8f1f7; color: #1d3f6e; cursor: pointer; }
 .personel-sira button:active { transform: scale(.97); }
 .personel-sira-ipucu { margin: 0 4px 8px; }
+
+/* Ana Sözleşme ve Çalışma Yönetmeliği tuşları */
+.ana-kutu.ak-anasozlesme { background: #d3e3f5; color: #1a4373; border: 1.5px solid #1a437333; }
+.ana-kutu.ak-yonetmelik { background: #d9eed9; color: #22562a; border: 1.5px solid #22562a33; }
+.belge-sekme.sekme-anasozlesme { background: #d3e3f5; color: #1a4373; }
+.belge-sekme.sekme-yonetmelik { background: #d9eed9; color: #22562a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-anasozlesme { background: #2b4f7a; color: #fff; border-color: transparent; }
+  :root:not([data-theme="light"]) .ana-kutu.ak-yonetmelik { background: #2f6338; color: #fff; border-color: transparent; } }
+
+/* TG Üyeleri tuşu */
+.ana-kutu.ak-tguyeleri { background: #f3d9e6; color: #6d1f4a; border: 1.5px solid #6d1f4a33; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-tguyeleri { background: #6d3354; color: #fff; border-color: transparent; } }
+.tg-kutular .ana-kutu:last-child:nth-child(odd) { grid-column: 1 / -1; }
