@@ -1820,3 +1820,9 @@ button.rapor-kutu:active { transform: scale(.97); }
   -webkit-mask-image: radial-gradient(ellipse 30% 80% at 50% 28%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 30% 80% at 50% 28%, #000 62%, transparent 100%); }
 #ekran-ana .ana-kutu.ak-yk.tam small:not(:empty) { position: absolute; right: 10px; bottom: 8px; margin: 0; }
 .belge-kart .pdf-onizleme { margin: 10px 0 8px; }
+
+/* Paylaşımda Kamera / Galeri / PDF-Excel tuşları yan yana */
+.paylasim-kaynaklar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 4px; }
+.paylasim-kaynaklar .kaynak-tus { margin: 0; padding: 12px 4px; text-align: center; }
+.paylasim-kaynaklar .kaynak-tus span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 26px; line-height: 1; }
+.paylasim-kaynaklar .kaynak-tus b { font-size: 16px; }

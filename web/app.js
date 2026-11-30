@@ -3046,7 +3046,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <form class="kart restoran-yonet ${masraf ? "masraf-form" : ""}" data-paylasim-form>
         <b class="restoran-form-baslik">${masraf ? `📋 ${MASRAF_BASLIK} · ${kac(v.masraf?.liste_ayi || "")}` : `➕ ${b === "duyuru" ? "Yeni duyuru" : b === "muhasebe" ? `Yeni paylaşım · ${kac(v.alt || "")}` : "Yeni paylaşım"}`}</b>
         ${masraf ? `<small class="ipucu">Listenin dosyasını ekleyin. Başlık kendiliğinden yazılır.</small>` : ""}
-        <label class="foto-dugme"><input data-paylasim-dosya type="file" accept="${dosyaKabul(b)}" hidden><span>📎 ${VIDEO_BOLUM.includes(b) ? "Fotoğraf, video ya da dosya ekle" : "Dosya ekle"}${masraf ? "" : " (isteğe bağlı)"}</span></label>
+        <!-- Telefon tek "dosya" kutusunda galeriyi göstermiyor (Kamera / Dosyalar çıkıyor); bu yüzden üç ayrı tuş (2026-11-30, kullanıcı isteği) -->
+        <small class="ipucu">${masraf ? "Listenin dosyasını ekleyin:" : `Eklemek isterseniz${VIDEO_BOLUM.includes(b) ? " fotoğraf, video ya da dosya" : " fotoğraf ya da dosya"} seçin (isteğe bağlı):`}</small>
+        <div class="paylasim-kaynaklar">
+          <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="image/*" capture="environment" hidden><span>📷<b>Kamera</b></span></label>
+          <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="${VIDEO_BOLUM.includes(b) ? "image/*,video/*" : "image/*"}" hidden><span>🖼️<b>Galeri</b></span></label>
+          <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="${DOSYA_KABUL.replace("image/*,", "")}" hidden><span>📎<b>PDF / Excel</b></span></label>
+        </div>
         ${VIDEO_BOLUM.includes(b) ? `<small class="ipucu">🎬 Video en fazla ${VIDEO_MB} MB olabilir ve 48 saat sonra kendiliğinden silinir.</small>` : ""}
         <p data-paylasim-secilen class="ipucu" hidden></p>
         <div data-paylasim-onizleme class="paylasim-onizleme" hidden></div>
@@ -3187,6 +3193,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     let onizlemeAdres = null;
     kutu.addEventListener("change", (e) => {
       if (!e.target.matches("[data-paylasim-dosya]")) return;
+      // Üç tuştan yalnız sonuncu seçilen geçerli: öbürlerinin seçimi silinir
+      if (e.target.files?.[0]) for (const i of e.target.form.querySelectorAll("[data-paylasim-dosya]")) if (i !== e.target) i.value = "";
       const f = e.target.files?.[0], y = kutu.querySelector("[data-paylasim-secilen]"), o = kutu.querySelector("[data-paylasim-onizleme]");
       if (onizlemeAdres) { URL.revokeObjectURL(onizlemeAdres); onizlemeAdres = null; }
       y.classList.remove("hata");
@@ -3217,7 +3225,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       if (!e.target.matches("[data-paylasim-form]")) return;
       e.preventDefault();
       const f = e.target, d = f.querySelector("button[type=submit]"), eski = d.textContent;
-      const dosya = f.querySelector("[data-paylasim-dosya]")?.files?.[0], tur = dosyaTuru(dosya), metin = f.metin.value;
+      const dosya = [...f.querySelectorAll("[data-paylasim-dosya]")].map((i) => i.files?.[0]).find(Boolean), tur = dosyaTuru(dosya), metin = f.metin.value;
       if (tur === "video" && !VIDEO_BOLUM.includes(b)) return alert("Buraya video ekleyemezsiniz.");
       if (tur === "video" && dosya.size > VIDEO_MB * 1048576) return alert(videoBuyukMesaj(dosya));
       if (!tur) return alert("Bu dosya eklenemez.");
