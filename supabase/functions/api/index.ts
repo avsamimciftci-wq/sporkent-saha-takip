@@ -1328,7 +1328,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe";
       // Duyuru, Restoran ve Muhasebe: görsel (jpg), PDF ve Excel (xlsx, xls, csv); Duyuru ve Restoran'a video da (48 saat sonra silinir)
       const videoOlur = (g.tur === "duyuru" || g.tur === "restoran") && VIDEO_UZANTI.includes(g.uzanti);
-      const uzanti = g.tur === "belge" ? "pdf" : videoOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
+      const uzanti = g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
       const yol = `${g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
       const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(yol);
       if (error) throw error;
@@ -1778,12 +1778,12 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- Genel Kurul / Bütçe: PDF belgeler ----------
     case "belge_liste": {
       if (!belgeGorur(u)) throw new Hata("Genel Kurul / Bütçe belgelerini Yönetim Kurulu, TG ve Denetim Kurulu üyeleri görür.", 403);
-      const { data, error } = await db.from("belgeler").select("id, bolum, baslik, yol, created_at").order("created_at", { ascending: false });
+      const { data, error } = await db.from("belgeler").select("id, bolum, baslik, yol, onizleme_yol, created_at").order("created_at", { ascending: false });
       if (error) throw error;
-      const yollar = (data ?? []).map((x: any) => x.yol);
+      const yollar = (data ?? []).flatMap((x: any) => dosyaYollari(x));
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
-      return { ekleyebilir: rol === "baskan", belgeler: (data ?? []).map(({ yol, ...x }: any) => ({ ...x, url: harita.get(yol) ?? null })) };
+      return { ekleyebilir: rol === "baskan", belgeler: (data ?? []).map(({ yol, onizleme_yol, ...x }: any) => ({ ...x, url: harita.get(yol) ?? null, onizleme: onizleme_yol ? harita.get(onizleme_yol) ?? null : null })) };
     }
 
     case "belge_ekle": {
@@ -1794,7 +1794,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!baslik) throw new Hata("Belgenin başlığını yazın (örn. 2026 Olağan Genel Kurul Kararları).");
       const yol = temiz(g.yol, 200);
       if (!/^belge\/[0-9a-f-]+\.pdf$/.test(yol)) throw new Hata("PDF yüklenemedi, tekrar deneyin.");
-      const { error } = await db.from("belgeler").insert({ bolum, baslik, yol, ekleyen: u.ad });
+      const { error } = await db.from("belgeler").insert({ bolum, baslik, yol, onizleme_yol: onizlemeYol(g, "pdf", "belge"), ekleyen: u.ad });
       if (error) throw error;
       { // Her eklenen belge YK, TG ve Denetim Kurulu üyelerine bildirilir
         const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%,unvan.ilike.Denetim%");
@@ -1806,10 +1806,21 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "belge_sil": {
       yonetici();
-      const { data: x } = await db.from("belgeler").select("id, yol").eq("id", Number(g.id)).maybeSingle();
+      const { data: x } = await db.from("belgeler").select("id, yol, onizleme_yol").eq("id", Number(g.id)).maybeSingle();
       if (!x) throw new Hata("Belge bulunamadı.");
       await db.from("belgeler").delete().eq("id", x.id);
-      await db.storage.from(BUCKET).remove([x.yol]);
+      await db.storage.from(BUCKET).remove(dosyaYollari(x));
+      return { tamam: true };
+    }
+
+    case "belge_onizleme": {
+      // Önizlemesi olmayan eski belge: YK Başkanının telefonu ilk sayfayı çizip yükler
+      yonetici();
+      const { data: x } = await db.from("belgeler").select("id, onizleme_yol").eq("id", Number(g.id)).maybeSingle();
+      if (!x || x.onizleme_yol) return { tamam: true };
+      const oy = onizlemeYol(g, "pdf", "belge");
+      if (!oy) throw new Hata("Önizleme yüklenemedi.");
+      await db.from("belgeler").update({ onizleme_yol: oy }).eq("id", x.id);
       return { tamam: true };
     }
 
