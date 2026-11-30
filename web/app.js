@@ -2891,7 +2891,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster(b);
     const kutu = $("#" + b);
     if (!kutu.innerHTML) kutu.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); }
+    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); if (v0.yonetir) eskiPdfOnizle(b, v0); }
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   // Duyuru ve Restoran'da ekranda görülen paylaşımlar "gördü" sayılır (Kullanım Raporu'nda yalnızca yönetici görür)
@@ -2913,6 +2913,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function paylasimHtml(b, p, yonetir) {
     let ic = "";
     if (p.tur === "gorsel") ic = p.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(p.url)}" aria-label="Tam ekran aç"><img src="${kac(p.url)}" alt=""></button>` : `<div class="foto-bos">Görsel açılamadı</div>`;
+    else if (p.tur === "pdf" && p.url && p.onizleme) ic = `<a class="pdf-onizleme" href="${kac(p.url)}" target="_blank" rel="noopener">
+        <img src="${kac(p.onizleme)}" alt="" loading="lazy"><span class="pdf-ad">📄 ${kac(p.dosya_adi || "PDF belgesi")}<small>Tamamını açmak için dokunun</small></span></a>`;
     else if (["pdf", "excel"].includes(p.tur)) ic = p.url ? `<a class="paylasim-pdf dosya-${p.tur}" href="${kac(p.url)}" target="_blank" rel="noopener">
         <span class="dosya-ikon">${p.tur === "excel" ? "📊" : "📄"}</span><span class="dosya-ad">${kac(p.dosya_adi || (p.tur === "excel" ? "Excel tablosu" : "PDF belgesi"))}</span></a>` : "";
     else if (p.tur === "video") {
@@ -2980,6 +2982,60 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Restoran ve Muhasebe: paylaşımlar (en yenisi üstte) önce, yeni paylaşım penceresi en altta
     const onayNotu = v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
     $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + form;
+  }
+  // ---------- PDF önizleme: ilk sayfa JPEG'e çizilir, sayfadaki en büyük yazı başlık sayılır ----------
+  const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  let pdfjsYuk = null;
+  function pdfjsAl() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return pdfjsYuk ||= new Promise((ok, red) => {
+      const s = document.createElement("script"); s.src = PDFJS + "pdf.min.js";
+      s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js"; ok(window.pdfjsLib); };
+      s.onerror = () => { pdfjsYuk = null; red(new Error("PDF okuyucu yüklenemedi")); };
+      document.head.append(s);
+    });
+  }
+  async function sayfaBasligi(sayfa) {
+    const t = await sayfa.getTextContent();
+    const o = t.items.filter((x) => x.str && x.str.trim()).map((x) => ({ s: x.str, h: Math.hypot(x.transform[2], x.transform[3]), y: x.transform[5] }));
+    if (!o.length) return "";
+    const enBuyuk = Math.max(...o.map((x) => x.h));
+    const sec = o.filter((x) => x.h >= enBuyuk * 0.85);
+    const ustY = Math.max(...sec.map((x) => x.y));
+    const b = sec.filter((x) => ustY - x.y <= enBuyuk * 2.6).map((x) => x.s).join(" ").replace(/\s+/g, " ").trim();
+    return b.length >= 3 && b.length <= 120 ? b : "";
+  }
+  async function pdfOnizle(kaynak) {
+    const lib = await pdfjsAl();
+    const doc = await lib.getDocument(kaynak instanceof Blob ? { data: new Uint8Array(await kaynak.arrayBuffer()) } : { url: kaynak }).promise;
+    try {
+      const sayfa = await doc.getPage(1);
+      const v = sayfa.getViewport({ scale: Math.min(2, 1100 / sayfa.getViewport({ scale: 1 }).width) });
+      const c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
+      const cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height);
+      await sayfa.render({ canvasContext: cx, viewport: v }).promise;
+      const resim = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.82));
+      let baslik = await sayfaBasligi(sayfa).catch(() => "");
+      if (!baslik) { try { const m = await doc.getMetadata(); const t = String(m?.info?.Title || "").trim(); if (t && !/untitled|microsoft|\.(docx?|pdf|xlsx?)$/i.test(t)) baslik = t.slice(0, 120); } catch {} }
+      return { resim, baslik };
+    } finally { doc.destroy(); }
+  }
+  async function onizlemeYukle(b, resim) {
+    const { yol, adres } = await api("yukleme_adresi", { tur: b, uzanti: "jpg" });
+    const r = await fetch(adres, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "false" }, body: resim });
+    if (!r.ok) throw new Error("Önizleme yüklenemedi.");
+    return yol;
+  }
+  const pdfDenenen = new Set();
+  async function eskiPdfOnizle(b, v) {
+    const eksik = (v.paylasimlar || []).filter((p) => p.tur === "pdf" && p.url && !p.onizleme && !pdfDenenen.has(p.id));
+    if (!eksik.length) return;
+    let oldu = false;
+    for (const p of eksik) {
+      pdfDenenen.add(p.id);
+      try { const o = await pdfOnizle(p.url); const yol = await onizlemeYukle(b, o.resim); await api("paylasim_onizleme", { id: p.id, onizleme: yol, dosya_adi: o.baslik }); oldu = true; } catch {}
+    }
+    if (oldu && !$("#ekran-" + b).hidden) paylasimAc(b);
   }
   // Görsel küçültülüp JPEG olarak, PDF olduğu gibi yüklenir (en fazla 50 MB)
   async function paylasimDosyaYukle(b, f) {
@@ -3076,8 +3132,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       d.disabled = true; d.textContent = tur === "video" ? "Video yükleniyor, bekleyin…" : "Yükleniyor…";
       try {
         const yol = dosya ? await paylasimDosyaYukle(b, dosya) : null;
+        // PDF: ilk sayfa görsel olarak, başlığı da dosyanın adı olarak paylaşılır
+        let onizleme = null, dosyaAd = dosya?.name || "";
+        if (tur === "pdf") {
+          try { d.textContent = "İlk sayfa hazırlanıyor…"; const o = await pdfOnizle(dosya); onizleme = await onizlemeYukle(b, o.resim); dosyaAd = o.baslik || dosyaAd.replace(/\.pdf$/i, ""); }
+          catch { dosyaAd = dosyaAd.replace(/\.pdf$/i, ""); }
+        }
         d.textContent = "Gönderiliyor…";
-        const r = await api(b + "_paylas", { tur, metin, yol, masraf, ...altParam(b), ...(dosya ? { dosya_adi: dosya.name } : {}) });
+        const r = await api(b + "_paylas", { tur, metin, yol, masraf, ...altParam(b), ...(dosya ? { dosya_adi: dosyaAd } : {}), ...(onizleme ? { onizleme } : {}) });
         mesaj(b === "duyuru" && r?.onay_bekliyor ? "Duyurunuz Yönetim Kurulu Başkanının onayına gönderildi. Onaylanınca herkese yayınlanır."
           : b === "duyuru"
           ? (typeof r?.basarili === "number" ? `Duyuru yayımlandı. ${r.basarili} telefona bildirim gönderildi (sizinki dahil).` : "Duyuru yayımlandı. Herkese bildirim gönderildi.")
