@@ -1442,7 +1442,7 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .muavin-kod { margin: 10px 0; display: grid; gap: 4px; }
 .muavin-kod p { margin: 4px 0 0; }
 .muavin-adres { word-break: break-all; }
-.muavin-kod-yazi { font-size: 24px; letter-spacing: 1px; font-family: ui-monospace, Consolas, monospace; }
+.muavin-kod-yazi { font-size: 24px; letter-spacing: 1px; font-family: ui-monospace, Consolas, monospace; -webkit-user-select: all; user-select: all; -webkit-touch-callout: default; cursor: text; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .ana-kutu.ak-muavin, :root:not([data-theme="light"]) .masraf-tus.muavin-tus { background: #2f6145; color: #fff; border-color: transparent; }
   :root:not([data-theme="light"]) .muavin-bakiye.borc { background: #3d1a17; color: #ffb4ab; }
