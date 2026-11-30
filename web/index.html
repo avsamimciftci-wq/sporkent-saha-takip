@@ -157,7 +157,7 @@
     </form>
   </main>
 
-  <!-- Yönetici onayı bekleniyor -->
+  <!-- YK Başkanı onayı bekleniyor -->
   <main id="ekran-bekle" class="ekran" hidden>
     <div class="kart" style="text-align:center">
       <div style="font-size:44px">⏳</div>
@@ -166,12 +166,12 @@
       <p id="bekle-not" class="bekle-not" hidden>⚠️ Girilen bilgiler kooperatifteki bilgilerle eşleşmiyor.<br><b>Lütfen parsel temsilciniz ile görüşün.</b></p>
       <div id="bekle-temsilci" style="text-align:left"></div>
       <div id="bekle-sms" style="text-align:left" hidden></div>
-      <p id="bekle-metin" class="ipucu" style="font-size:15px">Kaydınız yöneticiye (Yönetim Kurulu Başkanı) iletildi. Onaylandığında bu ekran kendiliğinden açılır.</p>
+      <p id="bekle-metin" class="ipucu" style="font-size:15px">Kaydınız YK Başkanına iletildi. Onaylandığında bu ekran kendiliğinden açılır.</p>
       <button id="bekle-bildirim" class="ikincil" style="width:100%">🔔 Onaylanınca bildirim gelsin</button>
     </div>
   </main>
 
-  <!-- Yönetici: üyeler ve ayarlar -->
+  <!-- YK Başkanı: üyeler ve ayarlar -->
   <main id="ekran-yonetim" class="ekran" hidden>
     <div id="yonetim" class="kart"></div>
   </main>
@@ -199,10 +199,10 @@
     </div>
   </main>
 
-  <!-- YK Saha Takip: yönetici ve yönetim kurulunun verdiği iş emirleri -->
+  <!-- YK Saha Takip: YK Başkanı ve yönetim kurulunun verdiği iş emirleri -->
   <main id="ekran-yksaha" class="ekran" hidden>
     <button class="geri geri-tam" type="button" data-geri-yk>← Geri</button>
-    <p class="modul-alt">Yönetici, yönetim kurulu, muhasebe, müdür ve şefin verdiği iş emirleri. Yalnızca bunlar görür.</p>
+    <p class="modul-alt">YK Başkanı, yönetim kurulu, muhasebe, müdür ve şefin verdiği iş emirleri. Yalnızca bunlar görür.</p>
     <div id="yk-ozet" class="ozet"></div>
     <button id="yk-gecikme" class="gecikme-uyari" hidden></button>
     <button id="yk-yeni" class="ana-dugme" type="button" style="margin-bottom:12px" hidden>➕ Yeni iş emri ver</button>
@@ -214,12 +214,12 @@
     <div id="program" class="kart"></div>
   </main>
 
-  <!-- Saha Takip Raporu (aylık, yalnızca yönetici) -->
+  <!-- Saha Takip Raporu (aylık, yalnızca YK Başkanı) -->
   <main id="ekran-faaliyet" class="ekran" hidden>
     <div id="faaliyet" class="kart"></div>
   </main>
 
-  <!-- Muhasebe ve yönetici: SMS kodu bekleyen ortaklar -->
+  <!-- Muhasebe ve YK Başkanı: SMS kodu bekleyen ortaklar -->
   <main id="ekran-smskod" class="ekran" hidden>
     <div id="smskod"></div>
   </main>
@@ -229,7 +229,7 @@
     <div id="belgeler"></div>
   </main>
 
-  <!-- Yönetim Kurulu iletişim kartları (ortaklar görür, yönetici girer) -->
+  <!-- Yönetim Kurulu iletişim kartları (ortaklar görür, YK Başkanı girer) -->
   <main id="ekran-ykiletisim" class="ekran" hidden>
     <div id="ykiletisim"></div>
   </main>
@@ -280,12 +280,12 @@
     <div id="parsel-icerik"></div>
   </main>
 
-  <!-- Duyurular: yönetici metin, görsel ya da PDF paylaşır; herkes görür -->
+  <!-- Duyurular: YK Başkanı metin, görsel ya da PDF paylaşır; herkes görür -->
   <main id="ekran-duyuru" class="ekran" hidden>
     <div id="duyuru"></div>
   </main>
 
-  <!-- Kullanım raporu (yalnızca yönetici) -->
+  <!-- Kullanım raporu (yalnızca YK Başkanı) -->
   <main id="ekran-rapor" class="ekran" hidden>
     <div id="rapor"></div>
   </main>
@@ -305,7 +305,7 @@
   <main id="ekran-muavin" class="ekran" hidden>
     <div id="muavin"></div>
   </main>
-  <!-- Ortak Muavinleri: yönetici, YK ve muhasebe -->
+  <!-- Ortak Muavinleri: YK Başkanı, YK ve muhasebe -->
   <main id="ekran-muavinler" class="ekran" hidden>
     <div id="muavinler"></div>
   </main>
@@ -373,7 +373,7 @@
     <form id="yeni-form" class="kart">
       <h1 id="yeni-baslik">Yeni kayıt</h1>
       <p id="yeni-temsilci-not" class="parsel-not" hidden>Parsel temsilcisi tarafından onaylanması halinde, bu kaydınız Saha Takip'e düşecektir. Sorun yaşamanız halinde lütfen parsel temsilciniz ile iletişime geçiniz.</p>
-      <p id="yeni-tur-not" class="yeni-tur-not" hidden>🔒 YK iş emri: yalnızca yönetici, yönetim kurulu, muhasebe, müdür ve şef görür.</p>
+      <p id="yeni-tur-not" class="yeni-tur-not" hidden>🔒 YK iş emri: yalnızca YK Başkanı, yönetim kurulu, muhasebe, müdür ve şef görür.</p>
 
       <div class="foto-alan">
         <img id="yeni-foto-onizleme" alt="" hidden>
@@ -424,7 +424,7 @@
     <div id="numarator" class="numarator" aria-label="Sporkent sokak numaratörü"></div>
   </main>
 
-  <!-- Servis aracı güzergahı: yönetici servisle bir tur atarken kaydeder -->
+  <!-- Servis aracı güzergahı: YK Başkanı servisle bir tur atarken kaydeder -->
   <main id="ekran-servis" class="ekran" hidden>
     <div class="baslik-cift">
       <section class="servis-saat">

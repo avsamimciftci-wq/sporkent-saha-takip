@@ -1,5 +1,5 @@
 // SPORKENT ASİSTAN: tek API ucu.
-// Giriş kodu yalnızca gruba katılırken kullanılır; yönetici (YK başkanı) onaylayınca telefon
+// Giriş kodu yalnızca gruba katılırken kullanılır; YK Başkanı onaylayınca telefon
 // kendi gizli anahtarıyla çalışır. Tarayıcıya hiçbir tablo açık değildir.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import webpush from "npm:web-push@3.6.7";
@@ -33,20 +33,20 @@ class Hata extends Error {
   constructor(msg: string, public status = 400, public ek: Record<string, unknown> = {}) { super(msg); }
 }
 
-// baskan: YK başkanı ve yönetici (onay, üye çıkarma, kodlar, tümden silme)
+// baskan: YK Başkanı (onay, üye çıkarma, kodlar, tümden silme)
 // baskan, mudur ve sef işi "yapıldı" olarak kapatır; onaylı her üye bütün kayıtları görür.
 // restoran: restoran yetkilisi; şahsi kodla girer, yalnızca Restoran bölümünü görür ve yönetir
 type Rol = "baskan" | "mudur" | "sef" | "yonetim" | "muhasebe" | "uye" | "restoran" | "animator";
 const ROLLER: Rol[] = ["baskan", "mudur", "sef", "yonetim", "muhasebe", "uye"];
 const KAPATABILIR: Rol[] = ["baskan", "mudur", "sef"];
-// Yönetim işleri: yönetici ve yönetim kurulu girer; yalnızca bu dört görev görür, bildirim de yalnızca onlara gider
-// YK iş emrini verenler: yönetici, yönetim kurulu, muhasebe, müdür (şef veremez, yalnızca görür ve kapatır)
+// Yönetim işleri: YK Başkanı ve yönetim kurulu girer; yalnızca bu dört görev görür, bildirim de yalnızca onlara gider
+// YK iş emrini verenler: YK Başkanı, yönetim kurulu, muhasebe, müdür (şef veremez, yalnızca görür ve kapatır)
 const YONETIM_ISI_GIREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur", "sef"];
 const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur", "sef"];
-// Muhasebe bölümü: yalnızca yönetim görür; muhasebe ve yönetici paylaşır
+// Muhasebe bölümü: yalnızca yönetim görür; muhasebe ve YK Başkanı paylaşır
 const MUHASEBE_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe"];
 const MUHASEBE_PAYLASAN: Rol[] = ["muhasebe"]; // yalnızca muhasebeci paylaşır
-const MUHASEBE_SILEN: Rol[] = ["baskan", "muhasebe"]; // yönetici uygun görmediğini silebilir
+const MUHASEBE_SILEN: Rol[] = ["baskan", "muhasebe"]; // YK Başkanı uygun görmediğini silebilir
 // "Aylık Masraflar Listesi": her ayın ilk günü muhasebe paylaşır (bir önceki ayın masrafları); başlığıyla tanınır
 const MASRAF_BASLIK = "Aylık Masraflar Listesi";
 const AY_AD = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -89,7 +89,7 @@ async function masrafDurumu(bolum = "muhasebe") {
   const gun = ilkIsGunu(bugun.slice(0, 7));
   return { ay: bugun.slice(0, 7), liste_ayi: oncekiAyAdi(bugun), paylasildi_at: data?.[0]?.created_at ?? null, bugun, gun, bugun_gunu: bugun === gun };
 }
-// Bu roller YK iş emrinin süresini görmez ve seçmez; süreyi yönetici ve yönetim kurulu belirler
+// Bu roller YK iş emrinin süresini görmez ve seçmez; süreyi YK Başkanı ve yönetim kurulu belirler
 const SURE_GORMEYEN: Rol[] = ["mudur", "sef", "muhasebe"];
 const kimeBildir = (k: { gizli?: boolean }): Hedef => (k.gizli ? YONETIM_ISI_GOREN : "hepsi");
 
@@ -131,14 +131,14 @@ async function temsilciGorunumu(liste: any[]) {
   return liste.map((t) => ({ id: t.id, baslik: t.baslik, ad: t.ad, telefon: t.telefon, no_bas: t.no_bas, no_bit: t.no_bit, resim_url: t.resim ? harita.get(t.resim) ?? null : null }));
 }
 // Katılım başvurusu: ortağın kendisi ("12 No'lu Ortak") ya da yakını ("12 No'lu Ortağın Yakını").
-// Parselinde temsilci varsa onay / ret YALNIZCA o temsilcinindir; temsilci yoksa yöneticinin.
+// Parselinde temsilci varsa onay / ret YALNIZCA o temsilcinindir; temsilci yoksa YK Başkanının.
 const katilimBasvurusu = (x: any) => x?.rol === "uye" && !!x?.ortak_no && /No'lu (Ortak$|Ortağın Yakını)/.test(x?.unvan ?? "");
 async function temsilciAraliklari() {
   const { data } = await db.from("parsel_temsilcileri").select("no_bas, no_bit");
   return (data ?? []) as { no_bas: number; no_bit: number }[];
 }
 const aralikta = (ar: { no_bas: number; no_bit: number }[], no: number) => ar.some((t) => no >= t.no_bas && no <= t.no_bit);
-// Yöneticinin onayına düşmeyen (parsel temsilcisinin onaylayacağı) bekleyen başvuru mu
+// YK Başkanının onayına düşmeyen (parsel temsilcisinin onaylayacağı) bekleyen başvuru mu
 const temsilciOnaylar = (x: any, ar: { no_bas: number; no_bit: number }[]) => x?.durum === "bekliyor" && !x?.dogrulama && katilimBasvurusu(x) && aralikta(ar, x.ortak_no);
 
 // Temsilcinin parsellerindeki onay bekleyen katılım başvuruları (ortaklar ve yakınları)
@@ -166,22 +166,22 @@ async function temsilciyeBildir(t: any, baslik: string, govde: string, ek: { kay
 }
 const MAKS_UYE = 800; // başkan dahil onaylı üye sınırı (400 ortak, bir kısmı iki telefondan; TG, YK ve görevliler)
 // Bu dört görevin yazdığı kayıt doğrudan iş listesine düşer; diğerlerininki (TG üyesi, muhasebe)
-// önce yönetici / yönetim kurulu onayını bekler, onaylanınca herkes görür.
+// önce YK Başkanı / yönetim kurulu onayını bekler, onaylanınca herkes görür.
 // Kaydı onay beklemeden iş listesine düşenler. TG üyeleri (rolü "uye", unvanı TG…) de onaysız girer;
-// yalnızca düz ortakların kaydı yönetici ya da YK onayı bekler.
+// yalnızca düz ortakların kaydı YK Başkanı ya da YK onayı bekler.
 const ONAYSIZ_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 // TG üyeleri ve Denetim Kurulu üyeleri: kişisel kodla girer, ekranları birebir aynıdır
 const tgGibi = (u: any) => u?.rol === "uye" && /^(TG|Denetim)/.test(u?.unvan ?? "");
 const onaysizGirer = (u: any) => ONAYSIZ_GIREN.includes(u.rol) || (!u.ortak_no && tgGibi(u));
 const KAYIT_ONAYLAYAN: Rol[] = ["baskan", "yonetim"];
-// Aidat resmini yönetici ve muhasebe ekler; iş programına bu dört görev girer
-// Aidat resmini yalnızca yönetici ekler ve siler; herkes görür
+// Aidat resmini YK Başkanı ve muhasebe ekler; iş programına bu dört görev girer
+// Aidat resmini yalnızca YK Başkanı ekler ve siler; herkes görür
 const AIDAT_EKLEYEN: Rol[] = ["baskan", "muhasebe"];
-// Personel: yönetici, YK, müdür, şef ve muhasebe görür; yönetici, muhasebe, müdür ve şef düzenler
+// Personel: YK Başkanı, YK, müdür, şef ve muhasebe görür; YK Başkanı, muhasebe, müdür ve şef düzenler
 const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const PERSONEL_DUZENLEYEN: Rol[] = ["baskan", "muhasebe", "mudur", "sef"];
 const DUYURU_PAYLASAN: Rol[] = ["baskan", "yonetim"];
-// Genel Kurul / Bütçe belgeleri: yönetici ekler; yönetici, YK, TG ve Denetim Kurulu üyeleri görür
+// Genel Kurul / Bütçe belgeleri: YK Başkanı ekler; YK Başkanı, YK, TG ve Denetim Kurulu üyeleri görür
 const belgeGorur = (u: any) => u.rol === "baskan" || u.rol === "yonetim" || tgGibi(u);
 const BELGE_ADI: Record<string, string> = { genelkurul: "Genel Kurul Kararları", butce: "Bütçe" };
 const PROGRAM_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
@@ -252,7 +252,7 @@ async function denemeTemizle(cihaz: string) {
   await db.from("giris_denemeleri").delete().eq("anahtar", "c:" + cihaz);
 }
 
-// Kodlar: yöneticinin değiştirdiği değer (ayarlar tablosu), yoksa sunucu sırrı
+// Kodlar: YK Başkanının değiştirdiği değer (ayarlar tablosu), yoksa sunucu sırrı
 async function kodlar(): Promise<Record<Rol, string>> {
   const { data } = await db.from("ayarlar").select("ad, deger").like("ad", "kod_%");
   const dbde = new Map((data ?? []).map((r: any) => [r.ad, r.deger]));
@@ -270,7 +270,7 @@ async function rolBul(kod: unknown): Promise<Rol | null> {
   return null;
 }
 
-// Yeni işlerin yapılma süresi (gün): yöneticinin ayarı, yoksa 3
+// Yeni işlerin yapılma süresi (gün): YK Başkanının ayarı, yoksa 3
 async function varsayilanSure(): Promise<number> {
   const { data } = await db.from("ayarlar").select("deger").eq("ad", "varsayilan_sure").maybeSingle();
   const n = Number(data?.deger);
@@ -281,7 +281,7 @@ async function varsayilanSure(): Promise<number> {
 const sonGun = (baslangic: string | Date, gun: number) =>
   new Date(new Date(baslangic).getTime() + 3 * 3600e3 + gun * 864e5).toISOString().slice(0, 10);
 
-// Görev programı: müdür ve şef işaretler; yönetici, yönetim kurulu, müdür ve şef görür
+// Görev programı: müdür ve şef işaretler; YK Başkanı, yönetim kurulu, müdür ve şef görür
 const GOREV_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
 const GOREV_ISARETLEYEN: Rol[] = ["mudur", "sef"];
 const kalemSayisi = (p: typeof GUNLUK) => p.bolumler.reduce((n, b) => n + b.kalemler.length, 0);
@@ -307,7 +307,7 @@ function kalemGecerliMi(kontrolIdleri: Set<string>) {
   return (k: string) => k.startsWith("K-") ? kontrolIdleri.has(k) : KALEM_IDLERI.has(k);
 }
 
-// gecmisli: geçmiş günler / haftalar özeti yalnızca yöneticiye gönderilir
+// gecmisli: geçmiş günler / haftalar özeti yalnızca YK Başkanına gönderilir
 async function gorevDurumu(gun: string, gecmisli = false) {
   const kontrol = await kontrolProgrami();
   const gecerli = kalemGecerliMi(new Set(kontrol.bolumler[0].kalemler.map((k) => k.id)));
@@ -441,7 +441,7 @@ async function yenilikBul(u: any, rol: Rol) {
 }
 
 // Plaka Bildirimi: bildirenin ortaklık numarası ve cep telefonu.
-// Ortakta kayıttan, yöneticide ayarlardan; TG ve YK üyelerinin kaydında yoktur: ilk bildirimde yazdıkları hatırlanır.
+// Ortakta kayıttan, YK Başkanında ayarlardan; TG ve YK üyelerinin kaydında yoktur: ilk bildirimde yazdıkları hatırlanır.
 const PLAKA_BILDIREN = (u: any, rol: Rol) => rol === "baskan" || rol === "yonetim" || (rol === "uye" && (!!u.ortak_no || tgGibi(u)));
 async function plakaKimlik(u: any, rol: Rol): Promise<{ no: number | null; tel: string | null }> {
   let no: number | null = u.ortak_no ?? null, tel: string | null = u.telefon ?? null;
@@ -496,7 +496,7 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
 }
 
 // ---------- SMS ile doğrulama (ortak kaydı ve Hesap Özeti) ----------
-// Muhasebe ya da yönetici, programın ürettiği kodu ortağın kooperatifte kayıtlı telefonuna kendi telefonundan SMS ile gönderir.
+// Muhasebe ya da YK Başkanı, programın ürettiği kodu ortağın kooperatifte kayıtlı telefonuna kendi telefonundan SMS ile gönderir.
 const SMS_GONDEREN: Rol[] = ["muhasebe", "baskan"];
 const SMS_SURE_SAAT = 48, SMS_DENEME = 5;
 const smsKodOzeti = (id: number, kod: string) => rehberOzeti(`sms:${id}:${kod}`);
@@ -507,7 +507,7 @@ async function smsTalebi(cihaz: string) {
   if (data.son && Date.parse(data.son) < Date.now()) return { ...data, suresi_doldu: true };
   return data;
 }
-// Yeni talep: aynı telefonun eski doğrulanmamış talepleri silinir; muhasebe ve yöneticiye bildirim gider
+// Yeni talep: aynı telefonun eski doğrulanmamış talepleri silinir; muhasebe ve YK Başkanına bildirim gider
 async function smsTalepAc(u: { cihaz: string; ad: string; ortak_no: number; telefon: string; eslesti?: boolean }, amac: "kayit" | "hesap") {
   await db.from("sms_dogrulama").delete().eq("cihaz", u.cihaz).is("dogrulandi_at", null);
   const { error } = await db.from("sms_dogrulama").insert({ cihaz: u.cihaz, ortak_no: u.ortak_no, ad: u.ad, telefon: u.telefon, amac, eslesti: u.eslesti !== false });
@@ -527,7 +527,7 @@ async function smsBekleyenSay() {
 const smsDurumu = (t: any) => !t ? "yok" : t.suresi_doldu ? "suresi_doldu" : t.deneme >= SMS_DENEME ? "kilitli" : t.kod_ozet ? "gonderildi" : "istendi";
 
 // ---------- Bilgisayardan kullanım ----------
-// Uygulama telefon içindir. Bilgisayardan yalnızca yönetici ve muhasebe, yöneticinin verdiği kendilerine özel linkle girer.
+// Uygulama telefon içindir. Bilgisayardan yalnızca YK Başkanı ve muhasebe, YK Başkanının verdiği kendilerine özel linkle girer.
 const BILGISAYAR_ROLLERI: Rol[] = ["baskan", "muhasebe"];
 async function bilgisayarAnahtari(r: Rol, yenile = false): Promise<string> {
   const ad = `bilgisayar_${r}`;
@@ -553,7 +553,7 @@ async function bilgisayarRolu(anahtar: unknown): Promise<Rol | null> {
 async function bilgisayarKontrol(g: any, ip: string) {
   await denemeKontrol("pc-" + ip, ip);
   const rol = await bilgisayarRolu(g.pc);
-  if (!rol) { await denemeHata("pc-" + ip, ip); throw new Hata("Bu bilgisayar linki geçersiz ya da yenilenmiş. Yöneticiden yeni link isteyin.", 403); }
+  if (!rol) { await denemeHata("pc-" + ip, ip); throw new Hata("Bu bilgisayar linki geçersiz ya da yenilenmiş. YK Başkanından yeni link isteyin.", 403); }
   return { rol };
 }
 
@@ -566,7 +566,7 @@ async function giris(g: any, ip: string) {
   // "Ortak 12" + kendi şifresi: TG üyesi olarak katılır (onay kuralı aynı)
   const m = ad.match(/^ortak\s*-?\s*(\d{1,4})$/i);
   const sifre = temiz(g.kod, 60);
-  // Eski "Ortak N + şifre" girişi kapandı: ortaklar artık yöneticinin gönderdiği davet koduyla kayıt olur
+  // Eski "Ortak N + şifre" girişi kapandı: ortaklar artık YK Başkanının gönderdiği davet koduyla kayıt olur
   if (m) throw new Hata("Ortak girişi artık şifreyle yapılmıyor. Ortak kaydı ekranında, yönetimin size gönderdiği davet koduyla kayıt olun.", 401);
   // TG Başkanı, TG üyeleri ve YK üyeleri: kişiye özel kod; ad, unvan ve görev listeden gelir, onay beklemez
   let tg: { ad: string; unvan: string; rol: Rol } | null = null;
@@ -576,19 +576,19 @@ async function giris(g: any, ip: string) {
   }
   if (!rol) rol = await rolBul(g.kod);
   if (!rol) { await denemeHata(cihaz, ip); throw new Hata("Kullanıcı adı ya da şifre / kod hatalı.", 401); }
-  // Bilgisayardan giriş: yalnızca linkin sahibi (yönetici ya da muhasebe) kendi koduyla girer
+  // Bilgisayardan giriş: yalnızca linkin sahibi (YK Başkanı ya da muhasebe) kendi koduyla girer
   if (g.masaustu === true) {
     const linkRol = await bilgisayarRolu(g.bilgisayar);
     if (!linkRol) throw new Hata(g.bilgisayar
       ? "Bu bilgisayardaki link eski: bilgisayar linki sonradan yenilenmiş. Telefonunuzdan Üyeler ve Ayarlar → Davet ve Ayarlar → Bilgisayar linkleri'ndeki güncel linki bu bilgisayarda açın, sonra yeniden giriş yapın."
-      : "Bilgisayardan yalnızca yönetici ve muhasebe, kendilerine gönderilen linkle girebilir. Lütfen telefonunuzdan kullanın.", 403);
-    if (linkRol !== rol) throw new Hata(`Bu bilgisayar linki yalnızca ${linkRol === "baskan" ? "yönetici" : "muhasebe"} içindir.`, 403);
+      : "Bilgisayardan yalnızca YK Başkanı ve muhasebe, kendilerine gönderilen linkle girebilir. Lütfen telefonunuzdan kullanın.", 403);
+    if (linkRol !== rol) throw new Hata(`Bu bilgisayar linki yalnızca ${linkRol === "baskan" ? "YK Başkanı" : "muhasebe"} içindir.`, 403);
   }
   await denemeTemizle(cihaz);
   if (!ad) throw new Hata("Ad ve cihaz bilgisi gerekli.");
 
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
-  if (var_?.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi yönetici tarafından kaldırıldı.", 403);
+  if (var_?.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi YK Başkanı tarafından kaldırıldı.", 403);
 
   // Kişiye özel hesap (Ortak N ya da kişisel kod): aynı kişinin başka bir yerden (tarayıcı,
   // ana ekran uygulaması, eski telefon) yaptığı eski girişler tek kayda indirilir.
@@ -598,7 +598,7 @@ async function giris(g: any, ip: string) {
   if (kisisel) {
     const { data: eskiler } = await db.from("uyeler").select("cihaz, durum, onay_at").eq("ad", ad).eq("rol", rol).neq("cihaz", cihaz);
     if ((eskiler ?? []).some((e: any) => e.durum === "cikarildi")) {
-      throw new Hata("Bu hesabın erişimi yönetici tarafından kaldırıldı.", 403);
+      throw new Hata("Bu hesabın erişimi YK Başkanı tarafından kaldırıldı.", 403);
     }
     eskiOnayli = (eskiler ?? []).find((e: any) => e.durum === "onayli")?.onay_at ?? null;
     const eskiCihazlar = (eskiler ?? []).map((e: any) => e.cihaz);
@@ -622,14 +622,14 @@ async function giris(g: any, ip: string) {
   if (durum === "bekliyor" && !testCihaz(cihaz)) {
     await bildir(["baskan"], "Onay bekleyen üye", `${ad} (${ROL_ADI[rol]}) gruba katılmak istiyor.`, { sayfa: "uyeler" });
   }
-  // Şahsi koduyla ilk kez giren (TG / YK üyesi, restoran yetkilisi…) yöneticiye bildirilir; yeniden girişler ve yönetici hariç
+  // Şahsi koduyla ilk kez giren (TG / YK üyesi, restoran yetkilisi…) YK Başkanına bildirilir; yeniden girişler ve YK Başkanı hariç
   if (durum === "onayli" && rol !== "baskan" && var_?.durum !== "onayli" && !eskiOnayli && !testCihaz(cihaz)) {
     await katildiBildir(ad, tg?.unvan ?? ROL_ADI[rol]);
   }
   return { rol, durum, anahtar, ad, unvan: tg?.unvan ?? null, vapid: VAPID_PUBLIC || null };
 }
 
-// Programa yeni katılan (onay beklemeden giren) yöneticiye bildirilir; toplam kişi sayısıyla
+// Programa yeni katılan (onay beklemeden giren) YK Başkanına bildirilir; toplam kişi sayısıyla
 async function katildiBildir(ad: string, kim: string) {
   const { count } = await db.from("uyeler").select("cihaz", { count: "exact", head: true }).eq("durum", "onayli").not("cihaz", "like", "test-%");
   await bildir(["baskan"], "✅ Programa yeni katılım", `${ad} (${kim}) SPORKENT ASİSTAN'a katıldı. Toplam ${count ?? "?"} kişi.`, { sayfa: "uyeler" });
@@ -660,8 +660,8 @@ async function listeyleKarsilastir(r: any, ad: string, telefon: string) {
 }
 
 // ---------- Ortak muavinleri ----------
-// Muhasebe İletişim Programı'nın her ortak için çıkardığı faiz dökümü. Yükleme: muhasebe ve yönetici (bilgisayardan, kodla).
-// Görme: yönetici, YK ve muhasebe hepsini; ortak yalnızca kendisininkini (adı, numarası ve telefonu resmi listeyle eşleşirse).
+// Muhasebe İletişim Programı'nın her ortak için çıkardığı faiz dökümü. Yükleme: muhasebe ve YK Başkanı (bilgisayardan, kodla).
+// Görme: YK Başkanı, YK ve muhasebe hepsini; ortak yalnızca kendisininkini (adı, numarası ve telefonu resmi listeyle eşleşirse).
 const MUAVIN_YUKLEYEN: Rol[] = ["baskan", "muhasebe"];
 const MUAVIN_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe"];
 const muavinYakinMi = (u: any) => /Yakını/.test(u?.unvan ?? "");
@@ -677,7 +677,7 @@ async function muavinHakki(u: any): Promise<{ hak: boolean; neden?: string; dogr
 }
 // Hesap Özeti'ni görebileceği ortak numaraları.
 // - Ortak: kendi numarası (adı, numarası ve telefonu resmi listeyle örtüşmeli); yakınlar göremez.
-// - Yönetici, YK, TG ve Denetim Kurulu üyesi: kişisel kod listesinde elle girilen numaralar, yoksa adının
+// - YK Başkanı, YK, TG ve Denetim Kurulu üyesi: kişisel kod listesinde elle girilen numaralar, yoksa adının
 //   resmi ortak listesinde geçtiği numaralar (birden çok villası olan hepsini görür).
 async function hesapNolari(u: any): Promise<{ nolar: number[]; neden?: string; dogrulama?: boolean }> {
   if (u.rol === "uye" && u.ortak_no) {
@@ -760,9 +760,10 @@ async function muavinPdfAdresi(m: any) {
   if (!data?.signedUrl) throw new Hata("PDF hazırlanamadı, tekrar deneyin.", 500);
   return data.signedUrl;
 }
-// Ortak listesi Muhasebe-İletişim'den güncellenir: ad ve telefonlar sunucuda gizli anahtarlı özete çevrilir, okunabilir hali saklanmaz
-// (yedekleme/rehber_yukle.py ile aynı kurallar). Yanlış dosyayla liste silinmesin diye mevcut sayının %95'inden azı kabul edilmez.
-async function rehberGuncelle(ortaklar: unknown) {
+// Ortak listesi: YK Başkanı Ayarlar › Ortak bilgileri'nden kooperatifin ortak Excel'ini seçer. Telefonda yalnızca ortak no, ad, soyad
+// ve telefonlar okunur (TC, doğum tarihi, adres, e-posta okunmaz, gönderilmez); burada gizli anahtarlı özete çevrilir, okunabilir
+// hali saklanmaz (yedekleme/rehber_yukle.py ile aynı kurallar). Yanlış dosyayla liste silinmesin diye mevcut sayının %95'inden azı kabul edilmez.
+async function rehberGuncelle(ortaklar: unknown, kim = "", dosya = "") {
   const liste = (Array.isArray(ortaklar) ? ortaklar : []).slice(0, 5000);
   const satirlar = new Map<number, any>();
   for (const x of liste as any[]) {
@@ -789,8 +790,9 @@ async function rehberGuncelle(ortaklar: unknown) {
   const { data: eski } = await db.from("ortak_rehberi").select("no");
   const silinecek = (eski ?? []).map((x: any) => x.no).filter((n: number) => !satirlar.has(n));
   if (silinecek.length) await db.from("ortak_rehberi").delete().in("no", silinecek);
-  await bildir(["baskan"], "👥 Ortak listesi güncellendi", `Muhasebe-İletişim'den ${yeni.length} ortak yüklendi${silinecek.length ? `, ${silinecek.length} numara listeden çıktı` : ""}.`, { sayfa: "uyeler" }).catch(() => {});
-  return { adet: yeni.length, cikan: silinecek.length };
+  const bilgi = { adet: yeni.length, cikan: silinecek.length, zaman: new Date().toISOString(), kim, dosya: temiz(dosya, 120) };
+  await db.from("ayarlar").upsert({ ad: "ortak_listesi_bilgi", deger: JSON.stringify(bilgi) });
+  return bilgi;
 }
 // Muhasebe-İletişim bağlantısı: kalıcı anahtarın SHA-256 özeti saklanır
 const anahtarOzeti = async (a: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a))), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -901,7 +903,7 @@ async function mesaiAraligi() {
   return { bas: a + b / 60, bit: c + d / 60, metin: `${iki(a)}:${iki(b)}–${iki(c)}:${iki(d)}`, ham: `${iki(a)}:${iki(b)}-${iki(c)}:${iki(d)}` };
 }
 const mesaiIcinde = (m: { bas: number; bit: number }) => { const h = trSaati(); return h >= m.bas && h < m.bit; };
-// Site sınırı: yöneticinin çizdiği çokgen (ayarlar: devriye_sinir = [[enlem, boylam], ...]).
+// Site sınırı: YK Başkanının çizdiği çokgen (ayarlar: devriye_sinir = [[enlem, boylam], ...]).
 // Konum sınırın içindeyse ya da kenara 30 m'den yakınsa kaydedilir (telefon konumu kenarda sapabilir).
 const SINIR_PAYI_M = 30;
 type Sinir = number[][];
@@ -946,7 +948,7 @@ function izMesafe(iz: { zaman: string; lat: number; lng: number; kopuk: boolean 
   }
   return Math.round(m);
 }
-// Devriyeyi kapatır, mesafeyi hesaplar ve yöneticiye bildirir
+// Devriyeyi kapatır, mesafeyi hesaplar ve YK Başkanına bildirir
 async function turKapat(tur: any, neden: string, bitisIstenen?: number, kesinti?: number) {
   const iz = await turIzleri([tur.id]);
   const basla = Date.parse(tur.basla), simdi = Date.now();
@@ -1042,7 +1044,7 @@ async function davetKoduDogrula(no: number, kod: string) {
 }
 
 // Ortak kaydı: şifre ve davet kodu yok. Ad soyad, ortaklık numarası ve cep telefonu; telefon kooperatif kayıtlarıyla
-// eşleşirse hemen girer, eşleşmezse yönetici onaylayınca girer. (Davet kodu yazılırsa yine geçerlidir.)
+// eşleşirse hemen girer, eşleşmezse YK Başkanı onaylayınca girer. (Davet kodu yazılırsa yine geçerlidir.)
 async function ortakKayit(g: any) {
   // Ortağın yakını (eşi, çocuğu, damadı, misafiri…): kendi adını, ortağın adını ve numarasını, kendi telefonunu yazar.
   // Uygulamada kendi adıyla görünür; ortağın adı ortak_adi'da saklanır (eski sürüm yalnızca ortağın adını gönderir: "Ortak Adı (yakını)")
@@ -1086,10 +1088,10 @@ async function ortakKayit(g: any) {
   // Ortağa özel davet kodu kaldırıldı: ortaklar ve yakınları ortak linkiyle başvurur, ortak SMS koduyla girer
   const davetId: number | null = null;
   // Yazdığı telefon, kooperatifin ortak listesinde bu numara için kayıtlı telefonlardan biriyse (ya da geçerli davet kodu
-  // yazdıysa) yönetici onayı beklemeden hemen girer. Tutmazsa yönetici onayına düşer.
-  // Yöneticinin daha önce çıkardığı ortak numarası ve dolu grup otomatik giremez.
+  // yazdıysa) YK Başkanı onayı beklemeden hemen girer. Tutmazsa YK Başkanı onayına düşer.
+  // YK Başkanının daha önce çıkardığı ortak numarası ve dolu grup otomatik giremez.
   const { uyuyor } = await listeyleKarsilastir(listede, yazilanAd, telefon);
-  // Ortak yakını, bilgileri eşleşse de eşleşmese de hemen girmez: başvurusu parsel temsilcisine (temsilci yoksa yöneticiye) gider
+  // Ortak yakını, bilgileri eşleşse de eşleşmese de hemen girmez: başvurusu parsel temsilcisine (temsilci yoksa YK Başkanına) gider
   let otomatik = !yakinlik && (uyuyor || !!davetId);
   // Bilgileri tutan ya da davet koduyla gelen ortak hemen girmez: muhasebe kayıtlı telefonuna SMS ile giriş kodu gönderir
   const smsIle = !yakinlik && (uyuyor || !!davetId) && !(ayni && var_.durum === "onayli");
@@ -1126,10 +1128,10 @@ async function ortakKayit(g: any) {
         ? `Ortaklığınızın bir yakını ${telefon} numaralı telefondan uygulamaya ${durum === "onayli" ? "katıldı" : "katılmak istiyor"}. Tanımıyorsanız hemen kooperatif yönetimine bildirin.`
         : `${no} numaralı ortaklığınız adına başka bir telefondan uygulamaya katılındı. Siz yapmadıysanız hemen kooperatif yönetimine bildirin.`);
     }
-    // Otomatik girenler yöneticiye "katıldı" diye bildirilir.
+    // Otomatik girenler YK Başkanına "katıldı" diye bildirilir.
     if (yeniOnay) await katildiBildir(ad, yakinlik ? `${no} No'lu ortağın yakını` : `${no} No'lu Ortak`);
-    // Onay bekleyen yakın parsel temsilcisine (temsilci yoksa yöneticiye), onay bekleyen ortak yöneticiye bildirilir.
-    // Onay bekleyen başvuru (ortak ya da yakını) parselin temsilcisine; temsilci yoksa yöneticiye gider
+    // Onay bekleyen yakın parsel temsilcisine (temsilci yoksa YK Başkanına), onay bekleyen ortak YK Başkanına bildirilir.
+    // Onay bekleyen başvuru (ortak ya da yakını) parselin temsilcisine; temsilci yoksa YK Başkanına gider
     if (durum === "bekliyor" && !smsBekler) {
       const t = await temsilciBul(no);
       const govde = yakinlik
@@ -1150,7 +1152,7 @@ async function kimlik(g: any) {
   if (!CIHAZ_BICIM.test(cihaz)) throw new Hata("Oturum geçersiz, tekrar giriş yapın.", 401, { cikis: true });
   const { data: u } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
   if (!u || !esitMi(String(u.anahtar), anahtar)) throw new Hata("Oturum geçersiz, tekrar giriş yapın.", 401, { cikis: true });
-  if (u.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi yönetici tarafından kaldırıldı.", 401, { cikis: true });
+  if (u.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi YK Başkanı tarafından kaldırıldı.", 401, { cikis: true });
   // Son görülme dakikada bir güncellenir
   if (!u.son_gorulme || Date.now() - Date.parse(u.son_gorulme) > 60_000) {
     await db.from("uyeler").update({ son_gorulme: new Date().toISOString() }).eq("cihaz", cihaz);
@@ -1171,11 +1173,11 @@ async function tumFotograflariSil() {
   }
 }
 
-// Yönetici (YK başkanı) gruptan çıkarılamaz; önce yöneticilik devredilmeli
+// YK Başkanı gruptan çıkarılamaz; önce başkanlık devredilmeli
 async function yoneticiyeDokunma(cihaz: string) {
   const { data } = await db.from("uyeler").select("rol, durum").eq("cihaz", cihaz).maybeSingle();
   if (data?.rol === "baskan" && data.durum === "onayli") {
-    throw new Hata("Yönetici gruptan çıkarılamaz. Gerekirse önce \"Yönetici Değiştir\" ile devredin.", 403);
+    throw new Hata("YK Başkanı gruptan çıkarılamaz. Gerekirse önce \"YK Başkanı Değiştir\" ile devredin.", 403);
   }
 }
 
@@ -1183,28 +1185,28 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
   const rol = u.rol;
   // Deneme telefonları (cihaz TEST_ONEK ile başlar) kimseye bildirim göndermez
   const duyur: typeof bildir = (...a) => (testCihaz(u.cihaz) ? Promise.resolve({ hedef: 0, basarili: 0 }) : bildir(...a));
-  const yonetici = () => { if (rol !== "baskan") throw new Hata("Bu işlemi yalnızca yönetici (YK başkanı) yapabilir.", 403); };
-  // Cevap yazma ve yapılma süresi: yönetici ve yönetim kurulu
-  const ykVeYonetici = () => { if (rol !== "baskan" && rol !== "yonetim") throw new Hata("Bu işlemi yalnızca yönetici ve yönetim kurulu yapabilir.", 403); };
+  const yonetici = () => { if (rol !== "baskan") throw new Hata("Bu işlemi yalnızca YK Başkanı yapabilir.", 403); };
+  // Cevap yazma ve yapılma süresi: YK Başkanı ve yönetim kurulu
+  const ykVeYonetici = () => { if (rol !== "baskan" && rol !== "yonetim") throw new Hata("Bu işlemi yalnızca YK Başkanı ve yönetim kurulu yapabilir.", 403); };
   // Onay bekleyen kaydı kim onaylar / reddeder: parsel temsilcisine düşmüşse yalnızca o temsilci,
-  // değilse yönetici ve yönetim kurulu
+  // değilse YK Başkanı ve yönetim kurulu
   const onayYetkisi = async (id: unknown) => {
     const { data: k } = await db.from("kayitlar").select("temsilci_id").eq("id", id).maybeSingle();
     if (!k) throw new Hata("Kayıt bulunamadı ya da zaten onaylanmış.");
     if (k.temsilci_id) {
       const tIds = (await temsilcilikleri(u)).map((t) => t.id);
       if (!tIds.includes(k.temsilci_id)) throw new Hata("Bu kaydı yalnızca ortağın parsel temsilcisi onaylar.", 403);
-    } else if (!KAYIT_ONAYLAYAN.includes(rol)) throw new Hata("Kayıtları yalnızca yönetici ve yönetim kurulu onaylar.", 403);
+    } else if (!KAYIT_ONAYLAYAN.includes(rol)) throw new Hata("Kayıtları yalnızca YK Başkanı ve yönetim kurulu onaylar.", 403);
   };
 
   // Onay bekleyen telefon yalnızca durumunu sorabilir ve bildirime kaydolabilir
   if (u.durum !== "onayli" && !["durum", "abone_ol", "izin_bildir", "sms_kod_dogrula", "sms_kod_tekrar"].includes(eylem)) {
-    throw new Hata("Kaydınız yönetici onayını bekliyor.", 403, { bekliyor: true });
+    throw new Hata("Kaydınız YK Başkanı onayını bekliyor.", 403, { bekliyor: true });
   }
   if (rol === "restoran" && !RESTORAN_ISLEMLERI.includes(eylem)) throw new Hata("Restoran yetkilisi yalnızca Restoran bölümünü kullanabilir.", 403);
   if (rol === "animator" && !ANIMATOR_ISLEMLERI.includes(eylem)) throw new Hata("Bu bölüm animatöre açık değil.", 403);
-  // Restoranı yöneten: restoran yetkilisi ve yönetici
-  const restoranYonetir = () => { if (rol !== "restoran" && rol !== "baskan") throw new Hata("Bu işlemi yalnızca restoran yetkilisi ve yönetici yapabilir.", 403); };
+  // Restoranı yöneten: restoran yetkilisi ve YK Başkanı
+  const restoranYonetir = () => { if (rol !== "restoran" && rol !== "baskan") throw new Hata("Bu işlemi yalnızca restoran yetkilisi ve YK Başkanı yapabilir.", 403); };
 
   switch (eylem) {
     case "durum": {
@@ -1227,7 +1229,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       let q = db.from("kayitlar").select("*").order("created_at", { ascending: false }).limit(300);
       if (!YONETIM_ISI_GOREN.includes(rol)) q = q.eq("gizli", false);
       // Onay bekleyen kaydı yazan kişi ve onaylayacak olan görür: ortağın kaydını parsel temsilcisi,
-      // diğerlerini yönetici ve yönetim kurulu
+      // diğerlerini YK Başkanı ve yönetim kurulu
       const temsil = await temsilcilikleri(u);
       const tIds: number[] = temsil.map((t) => t.id);
       const tKosul = tIds.length ? `,temsilci_id.in.(${tIds.join(",")})` : "";
@@ -1236,8 +1238,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         : q.or(`onay_durumu.eq.onayli,cihaz.eq.${u.cihaz}${tKosul}`);
       const { data, error } = await q;
       if (error) throw error;
-      // Parsel temsilcisi: ortak kendi temsilcisini görür; yönetici, YK, TG, DK, müdür, şef ve muhasebe hepsini görür (temsilci de)
-      // (resim yalnızca yönetici ekler; diğerleri yalnızca görür)
+      // Parsel temsilcisi: ortak kendi temsilcisini görür; YK Başkanı, YK, TG, DK, müdür, şef ve muhasebe hepsini görür (temsilci de)
+      // (resim yalnızca YK Başkanı ekler; diğerleri yalnızca görür)
       let parsel: any;
       if (rol === "uye" && (u as any).ortak_no) {
         const t = await temsilciBul((u as any).ortak_no);
@@ -1258,7 +1260,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         if (k.onay_durumu === "bekliyor") x.onaylayabilir = k.temsilci_id ? tIds.includes(k.temsilci_id) : KAYIT_ONAYLAYAN.includes(rol);
         // Bu ortağın parsel temsilcisi: kayda cevap yazabilir
         if (k.temsilci_id && tIds.includes(k.temsilci_id)) x.temsilcisiyim = true;
-        // Temsilci-ortak yazışmasını yalnızca ikisi ve yönetici görür
+        // Temsilci-ortak yazışmasını yalnızca ikisi ve YK Başkanı görür
         if (!x.temsilcisiyim && !x.benim && rol !== "baskan") delete x.temsilci_cevaplari;
         if (k.gizli) x.veren_rol = verenRol.get(c) ?? null;
         if (k.gizli && SURE_GORMEYEN.includes(rol)) x.son_tarih = null;
@@ -1272,8 +1274,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       }
       let ykUyeler: string[] | undefined;
       if (rol === "baskan" || rol === "yonetim") {
-        // Yönetici ve yönetim kurulu, müdür ve şefin her kaydı ne zaman gördüğünü de alır.
-        // Yönetim kurulu üyelerinin ne zaman gördüğünü yalnızca yönetici alır.
+        // YK Başkanı ve yönetim kurulu, müdür ve şefin her kaydı ne zaman gördüğünü de alır.
+        // Yönetim kurulu üyelerinin ne zaman gördüğünü yalnızca YK Başkanı alır.
         const ids = kayitlar.map((k: any) => k.id);
         let gq = db.from("goruntulemeler").select("kayit_id, ad, rol, ilk_at").in("kayit_id", ids).order("ilk_at");
         if (rol !== "baskan") gq = gq.in("rol", ["mudur", "sef", "muhasebe"]);
@@ -1313,14 +1315,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "yukleme_adresi": {
       // Duyuru ve restoran paylaşımında PDF de yüklenir; diğer her şey JPEG fotoğraf
-      // Duyuru dosyasını yalnızca yönetici yükler
-      if (g.tur === "duyuru") { if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuru dosyasını yalnızca yönetici, YK üyeleri ve animatör yükler.", 403); }
+      // Duyuru dosyasını yalnızca YK Başkanı yükler
+      if (g.tur === "duyuru") { if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuru dosyasını yalnızca YK Başkanı, YK üyeleri ve animatör yükler.", 403); }
       else if (g.tur === "temsilci" || g.tur === "ykiletisim" || g.tur === "belge") yonetici();
-      else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca yönetici yükleyebilir.", 403); }
+      else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca YK Başkanı yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
       else if (g.tur === "muhasebe") { if (!MUHASEBE_PAYLASAN.includes(rol) && !(rol === "baskan" && g.uzanti === "jpg")) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); } // başkan: yalnızca PDF ilk sayfa görseli
       else if (g.tur === "devriye") { if (!["baskan", "mudur", "sef"].includes(rol)) throw new Hata("Bu işlem size açık değil.", 403); }
-      else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca yönetici, muhasebe, müdür ve şef ekler.", 403); }
+      else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
       const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe";
@@ -1373,7 +1375,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "kapat": {
-      if (!KAPATABILIR.includes(rol)) throw new Hata("Bu işlemi yalnızca yönetici, müdür veya şef yapabilir.", 403);
+      if (!KAPATABILIR.includes(rol)) throw new Hata("Bu işlemi yalnızca YK Başkanı, müdür veya şef yapabilir.", 403);
       if (rol === "baskan") {
         const { data: kk } = await db.from("kayitlar").select("gizli").eq("id", g.id).maybeSingle();
         if (kk?.gizli) throw new Hata("YK iş emrini yalnızca müdür ya da şef \"Yapıldı\" olarak kapatabilir.", 403);
@@ -1402,7 +1404,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: k } = await db.from("kayitlar").select("id, created_at, durum, gizli, cihaz, bildiren").eq("id", g.id).maybeSingle();
       if (!k) throw new Hata("Kayıt bulunamadı.");
       if (k.durum === "tamam") throw new Hata("Bu iş zaten yapıldı.");
-      // YK iş emrinin süresini yalnızca emri veren değiştirir (yönetici ve diğer YK üyeleri değiştiremez)
+      // YK iş emrinin süresini yalnızca emri veren değiştirir (YK Başkanı ve diğer YK üyeleri değiştiremez)
       const verenRolu = k.gizli && k.cihaz ? (await db.from("uyeler").select("rol").eq("cihaz", k.cihaz).maybeSingle()).data?.rol : null;
       if (k.gizli && k.cihaz !== u.cihaz && k.bildiren !== u.ad && !SURE_GORMEYEN.includes(verenRolu)) {
         throw new Hata(`Bu YK iş emrinin süresini yalnızca emri veren (${k.bildiren}) değiştirebilir.`, 403);
@@ -1414,7 +1416,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "yapildi_goruldu": {
-      // Yapılan işi açan ya da yenilik penceresinde gören herkesin ilk görüşü (yönetici "Kimler gördü?" ile bakar)
+      // Yapılan işi açan ya da yenilik penceresinde gören herkesin ilk görüşü (YK Başkanı "Kimler gördü?" ile bakar)
       const ids = (Array.isArray(g.ids) ? g.ids : [g.id]).map(Number).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 50);
       if (!ids.length || rol === "baskan") return { tamam: true };
       let q = db.from("kayitlar").select("id").in("id", ids).eq("durum", "tamam");
@@ -1430,7 +1432,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "yapildi_gorenler": {
-      // Yalnızca yönetici: yapılan işi kimler gördü, kimler henüz görmedi
+      // Yalnızca YK Başkanı: yapılan işi kimler gördü, kimler henüz görmedi
       yonetici();
       const id = Number(g.id);
       const { data: k } = await db.from("kayitlar").select("id, gizli, durum, kapanis_at").eq("id", id).maybeSingle();
@@ -1471,7 +1473,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "yk_cevap": {
-      // YK iş emrine yönetici ya da yönetim kurulu cevap yazar; Yönetim Kurulu bölümündeki herkes görür ve bildirim alır
+      // YK iş emrine YK Başkanı ya da yönetim kurulu cevap yazar; Yönetim Kurulu bölümündeki herkes görür ve bildirim alır
       ykVeYonetici();
       const metin = temiz(g.metin, 1000);
       if (!metin) throw new Hata("Cevap boş olamaz.");
@@ -1504,7 +1506,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "cevap_ver": {
-      // Yönetici ya da yönetim kurulu işi kapatmadan "Bu iş N gün içinde yapılacaktır." der; son gün bugünden sayılır
+      // YK Başkanı ya da yönetim kurulu işi kapatmadan "Bu iş N gün içinde yapılacaktır." der; son gün bugünden sayılır
       ykVeYonetici();
       const gun = Number(g.gun);
       if (!Number.isInteger(gun) || gun < 1 || gun > 60) throw new Hata("Süre 1 ile 60 gün arasında olmalı.");
@@ -1518,16 +1520,16 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "gorevler": {
-      if (!GOREV_GOREN.includes(rol)) throw new Hata("Görev programını yalnızca yönetici, yönetim kurulu, müdür ve şef görür.", 403);
+      if (!GOREV_GOREN.includes(rol)) throw new Hata("Görev programını yalnızca YK Başkanı, yönetim kurulu, müdür ve şef görür.", 403);
       const bugun = sonGun(new Date(), 0);
-      // Geçmiş günleri yönetici ve yönetim kurulu açabilir; müdür ve şef açamaz
+      // Geçmiş günleri YK Başkanı ve yönetim kurulu açabilir; müdür ve şef açamaz
       const gecmisli = rol === "baskan" || rol === "yonetim";
       const gun = gecmisli && /^\d{4}-\d{2}-\d{2}$/.test(String(g.gun ?? "")) && g.gun <= bugun ? String(g.gun) : bugun;
       return { ...(await gorevDurumu(gun, gecmisli)), isaretleyebilir: GOREV_ISARETLEYEN.includes(rol), devriye: await devriyeVerisi(gun, u) };
     }
 
     case "kontrol_kalem": {
-      // Günlük Kontrol kalemleri: yalnızca Yönetim Kurulu Başkanı (yönetici)
+      // Günlük Kontrol kalemleri: yalnızca Yönetim Kurulu Başkanı
       yonetici();
       const islemTur = String(g.islem ?? "");
       if (islemTur === "ekle") {
@@ -1612,7 +1614,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "kayit_onayla": {
-      // Yönetici ya da yönetim kurulu üyesi onaylar: kayıt iş listesine düşer, herkes görür.
+      // YK Başkanı ya da yönetim kurulu üyesi onaylar: kayıt iş listesine düşer, herkes görür.
       // Yapılma süresi onay gününden başlar.
       // Ortağın kaydını yalnızca kendi parsel temsilcisi onaylar
       await onayYetkisi(g.id);
@@ -1626,7 +1628,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "kayit_reddet": {
-      // Onay bekleyen kaydı yönetici ya da yönetim kurulu reddeder: fotoğrafıyla silinir
+      // Onay bekleyen kaydı YK Başkanı ya da yönetim kurulu reddeder: fotoğrafıyla silinir
       await onayYetkisi(g.id);
       const { data: k } = await db.from("kayitlar").select("id, no, yer, cihaz, foto_once, onay_durumu, temsilci_id, temsilci_cevaplari").eq("id", g.id).maybeSingle();
       if (!k || k.onay_durumu !== "bekliyor") throw new Hata("Kayıt bulunamadı ya da zaten onaylanmış.");
@@ -1651,7 +1653,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "plaka_talebi": {
-      // Ortak (ya da ortağın yakını), TG ve YK üyesi, yönetici kendi aracının ya da yakınının aracının plakasını kooperatife bildirir
+      // Ortak (ya da ortağın yakını), TG ve YK üyesi, YK Başkanı kendi aracının ya da yakınının aracının plakasını kooperatife bildirir
       const uu = u as any;
       if (!PLAKA_BILDIREN(u, rol)) throw new Hata("Plaka Bildirimini ortaklar, TG ve YK üyeleri yapar.", 403);
       const arac = g.arac === "yakin" ? "yakin" : g.arac === "kendi" ? "kendi" : "";
@@ -1670,7 +1672,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         sahibiTel = telDuzelt(temiz(g.arac_sahibi_tel, 30));
         if (!sahibiTel) throw new Hata("Yakınınızın cep telefonu numarasını doğru yazın (örn. 0532 123 45 67).");
       }
-      // Daire = bildirimi yapanın ortaklık numarası. Ortakta ve yöneticide kayıttan alınır;
+      // Daire = bildirimi yapanın ortaklık numarası. Ortakta ve YK Başkanında kayıttan alınır;
       // TG ve YK üyesi ilk bildirimde yazar (sonra hatırlanır, isterse değiştirir)
       let { no: kayitNo, tel: kayitTel } = await plakaKimlik(u, rol);
       if (!uu.ortak_no && rol !== "baskan") {
@@ -1715,7 +1717,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "yakin_onayla":
     case "yakin_reddet": {
-      // Katılım başvurusunu (ortak ya da yakını) parselin temsilcisi onaylar / reddeder; temsilci yoksa yönetici
+      // Katılım başvurusunu (ortak ya da yakını) parselin temsilcisi onaylar / reddeder; temsilci yoksa YK Başkanı
       const hedef = temiz(g.hedef, 80);
       const { data: y } = await db.from("uyeler").select("cihaz, ad, rol, ortak_no, unvan, durum").eq("cihaz", hedef).maybeSingle();
       if (!y || !katilimBasvurusu(y) || y.durum !== "bekliyor") throw new Hata("Başvuru bulunamadı ya da zaten sonuçlandı.");
@@ -1723,13 +1725,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (temsilciVar) {
         const temsil = await temsilcilikleri(u);
         if (!temsil.some((t) => y.ortak_no >= t.no_bas && y.ortak_no <= t.no_bit)) throw new Hata("Bu başvuruyu yalnızca ortağın parsel temsilcisi onaylar.", 403);
-      } else if (rol !== "baskan") throw new Hata("Bu parselde temsilci olmadığından başvuruyu yönetici onaylar.", 403);
+      } else if (rol !== "baskan") throw new Hata("Bu parselde temsilci olmadığından başvuruyu YK Başkanı onaylar.", 403);
       if (eylem === "yakin_onayla") {
         const { count } = await db.from("uyeler").select("cihaz", { count: "exact", head: true }).eq("durum", "onayli");
         if ((count ?? 0) >= MAKS_UYE) throw new Hata(`Grup dolu (${MAKS_UYE} kişi).`);
         await db.from("uyeler").update({ durum: "onayli", onay_at: new Date().toISOString() }).eq("cihaz", hedef);
         await duyur({ cihaz: hedef }, "Gruba kabul edildiniz", "SPORKENT ASİSTAN uygulamasını kullanmaya başlayabilirsiniz.");
-        // Temsilci onayladıysa yönetici de haberdar olur (yöneticinin kendi onayında gerek yok)
+        // Temsilci onayladıysa YK Başkanı de haberdar olur (YK Başkanının kendi onayında gerek yok)
         if (rol !== "baskan" && !testCihaz(u.cihaz)) await katildiBildir(y.ad, `${/Yakını/.test(y.unvan ?? "") ? `${y.ortak_no} No'lu ortağın yakını` : `${y.ortak_no} No'lu Ortak`}, temsilci ${u.ad} onayladı`);
       } else {
         await db.from("abonelikler").delete().eq("cihaz", hedef);
@@ -1739,7 +1741,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "temsilci_resim": {
-      // Parsel temsilcisinin resmini yalnızca yönetici ekler / değiştirir
+      // Parsel temsilcisinin resmini yalnızca YK Başkanı ekler / değiştirir
       yonetici();
       const yol = temiz(g.yol, 200);
       if (!yol.startsWith("temsilci/")) throw new Hata("Resim yüklenemedi, tekrar deneyin.");
@@ -1752,7 +1754,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- Aidat ----------
     case "aidat_liste": {
-      // Aylık ödeme tablosu (resim eklenmez; yönetici ve muhasebe tutarları elle girer)
+      // Aylık ödeme tablosu (resim eklenmez; YK Başkanı ve muhasebe tutarları elle girer)
       const { data, error } = await db.from("aidat_tablosu").select("baslik, kolonlar, satirlar, guncelleyen, updated_at").eq("id", 1).maybeSingle();
       if (error) throw error;
       return { tablo: data ?? null, ekleyebilir: AIDAT_EKLEYEN.includes(rol) };
@@ -1811,7 +1813,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
-    // ---------- Yönetim Kurulu iletişim kartları: herkes görür, yönetici girer ----------
+    // ---------- Yönetim Kurulu iletişim kartları: herkes görür, YK Başkanı girer ----------
     case "yk_iletisim_liste": {
       const { data, error } = await db.from("yk_iletisim").select("id, ad, gorev, telefon, resim, sira").order("sira").order("id");
       if (error) throw error;
@@ -1857,7 +1859,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "personel_mesai": {
-      yonetici(); // mesai saatlerini yalnızca yönetici değiştirir
+      yonetici(); // mesai saatlerini yalnızca YK Başkanı değiştirir
       const mesai = String(g.mesai ?? "").replace(/\r/g, "").trim().slice(0, 800);
       const { error } = await db.from("ayarlar").upsert({ ad: "personel_mesai", deger: mesai });
       if (error) throw error;
@@ -1865,7 +1867,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "personel_kaydet": {
-      if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personeli yalnızca yönetici, muhasebe, müdür ve şef düzenler.", 403);
+      if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personeli yalnızca YK Başkanı, muhasebe, müdür ve şef düzenler.", 403);
       const ad = temiz(g.ad, 80), gorev = temiz(g.gorev, 80);
       if (!ad) throw new Hata("Personelin adını yazın.");
       let telefon = String(g.telefon ?? "").replace(/\D/g, "");
@@ -1891,7 +1893,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "personel_sil": {
-      if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personeli yalnızca yönetici, muhasebe, müdür ve şef siler.", 403);
+      if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personeli yalnızca YK Başkanı, muhasebe, müdür ve şef siler.", 403);
       const { data: x } = await db.from("personel").select("id, resim").eq("id", Number(g.id)).maybeSingle();
       if (!x) throw new Hata("Personel bulunamadı.");
       await db.from("personel").delete().eq("id", x.id);
@@ -1900,7 +1902,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "aidat_kaydet": {
-      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat tablosunu yalnızca yönetici ve muhasebe değiştirir.", 403);
+      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat tablosunu yalnızca YK Başkanı ve muhasebe değiştirir.", 403);
       const kolonlar = (Array.isArray(g.kolonlar) ? g.kolonlar : []).map((k: unknown) => temiz(k, 60));
       if (!kolonlar.length || kolonlar.length > 8) throw new Hata("Tabloda en az 1, en çok 8 sütun olabilir.");
       if (kolonlar.some((k: string) => !k)) throw new Hata("Her sütunun bir adı olmalı.");
@@ -1920,7 +1922,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "aidat_ekle": {
-      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat resmini yalnızca yönetici ekler.", 403);
+      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat resmini yalnızca YK Başkanı ekler.", 403);
       const yol = temiz(g.yol, 200);
       if (!yol.startsWith("aidat/")) throw new Hata("Resim yüklenemedi, tekrar deneyin.");
       const baslik = temiz(g.baslik, 120);
@@ -1931,7 +1933,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "aidat_sil": {
-      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat resmini yalnızca yönetici siler.", 403);
+      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat resmini yalnızca YK Başkanı siler.", 403);
       const { data: x } = await db.from("aidat_resimleri").select("id, yol").eq("id", g.id).maybeSingle();
       if (!x) throw new Hata("Resim bulunamadı.");
       await db.storage.from(BUCKET).remove([x.yol]);
@@ -1940,7 +1942,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     // ---------- Restoran: paylaşımlar (görsel, metin, PDF) ve sipariş telefonu ----------
-    // ---------- Duyurular: yalnızca yönetici paylaşır, herkes görür, her paylaşım herkese bildirilir ----------
+    // ---------- Duyurular: yalnızca YK Başkanı paylaşır, herkes görür, her paylaşım herkese bildirilir ----------
     case "duyuru_liste": {
       eskiVideolariSil().catch(() => {});
       const { data: hepsi, error } = await db.from("restoran_paylasim").select("*").eq("bolum", "duyuru").order("created_at", { ascending: false }).limit(100);
@@ -1960,7 +1962,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "duyuru_paylas": {
-      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca yönetici, yönetim kurulu üyeleri ve animatör paylaşır.", 403);
+      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca YK Başkanı, yönetim kurulu üyeleri ve animatör paylaşır.", 403);
       const onayBekler = rol === "animator"; // animatörün duyurusu Yönetim Kurulu Başkanı onaylayınca yayına girer
       const tur = ["gorsel", "metin", "pdf", "excel", "video"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Duyuru türünü seçin.");
@@ -1978,7 +1980,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       const ek = { gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)", video: " (video)" }[tur as "gorsel"];
-      // Gönderen yönetici de alır: duyurunun gittiğini kendi telefonunda görür
+      // Gönderen YK Başkanı de alır: duyurunun gittiğini kendi telefonunda görür
       const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").slice(0, 180), { sayfa: "duyuru", resim });
       return { id: p.id, ...giden };
     }
@@ -2004,16 +2006,16 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "duyuru_sil": {
-      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca yönetici, yönetim kurulu üyeleri ve animatör siler.", 403);
+      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca YK Başkanı, yönetim kurulu üyeleri ve animatör siler.", 403);
       const { data: x } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol, cihaz").eq("id", g.id).eq("bolum", "duyuru").maybeSingle();
       if (!x) throw new Hata("Duyuru bulunamadı.");
-      if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi paylaştığınız duyuruyu silebilirsiniz; yönetici her duyuruyu silebilir.", 403);
+      if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi paylaştığınız duyuruyu silebilirsiniz; YK Başkanı her duyuruyu silebilir.", 403);
       if (x.yol) await db.storage.from(BUCKET).remove(dosyaYollari(x));
       await db.from("restoran_paylasim").delete().eq("id", x.id);
       return { tamam: true };
     }
 
-    // ---------- Kullanım: bölüm açılışlarını sayar; rapor yalnızca yöneticide ----------
+    // ---------- Kullanım: bölüm açılışlarını sayar; rapor yalnızca YK Başkanında ----------
     case "kullanim": {
       const bolum = temiz(g.bolum, 30);
       if (KULLANIM_BOLUMLERI.includes(bolum) && bolum !== "acilis") await db.rpc("kullanim_say", { p_cihaz: u.cihaz, p_bolum: bolum });
@@ -2078,9 +2080,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       };
     }
 
-    // ---------- Muhasebe: yönetim görür; muhasebe ve yönetici paylaşır (görsel, metin, PDF) ----------
+    // ---------- Muhasebe: yönetim görür; muhasebe ve YK Başkanı paylaşır (görsel, metin, PDF) ----------
     case "muhasebe_liste": {
-      if (!MUHASEBE_GOREN.includes(rol)) throw new Hata("Muhasebe bölümünü yalnızca yönetici, yönetim kurulu ve muhasebe görür.", 403);
+      if (!MUHASEBE_GOREN.includes(rol)) throw new Hata("Muhasebe bölümünü yalnızca YK Başkanı, yönetim kurulu ve muhasebe görür.", 403);
       const alt = muhasebeAlt(g.alt);
       const { data, error } = await db.from("restoran_paylasim").select("*").eq("bolum", alt.bolum).order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
@@ -2098,8 +2100,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "muavin_kod_al": {
-      // Telefondaki yönetici / muhasebe, bilgisayardaki yükleme sayfası için 30 dakikalık kod alır
-      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Muavini yalnızca muhasebe ve yönetici yükler.", 403);
+      // Telefondaki YK Başkanı / muhasebe, bilgisayardaki yükleme sayfası için 30 dakikalık kod alır
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Muavini yalnızca muhasebe ve YK Başkanı yükler.", 403);
       await db.from("muavin_kodlari").delete().or(`son.lt.${new Date().toISOString()},cihaz.eq.${u.cihaz}`);
       const kod = gucluKod("m");
       const son = new Date(Date.now() + 30 * 60000).toISOString();
@@ -2121,8 +2123,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "muavin_liste": {
-      // Yönetici, YK ve muhasebe: bütün ortakların muavin özeti
-      if (!MUAVIN_GOREN.includes(rol)) throw new Hata("Ortak muavinlerini yalnızca yönetici, YK ve muhasebe görür.", 403);
+      // YK Başkanı, YK ve muhasebe: bütün ortakların muavin özeti
+      if (!MUAVIN_GOREN.includes(rol)) throw new Hata("Ortak muavinlerini yalnızca YK Başkanı, YK ve muhasebe görür.", 403);
       const { data, error } = await db.from("muavinler").select("ortak_no, ad, bilgi, toplam, yuklendi_at, yukleyen").order("ortak_no");
       if (error) throw error;
       const ilk = data?.[0];
@@ -2140,7 +2142,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "muavin_pdf": {
-      // Ortak kendi muavinini; yönetici, YK ve muhasebe istediği ortağınkini açar. Her açılış kaydedilir.
+      // Ortak kendi muavinini; YK Başkanı, YK ve muhasebe istediği ortağınkini açar. Her açılış kaydedilir.
       let no: number;
       if (MUAVIN_GOREN.includes(rol)) {
         no = Number(g.ortak_no);
@@ -2196,7 +2198,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "muhasebe_sil": {
-      if (!MUHASEBE_SILEN.includes(rol)) throw new Hata("Yalnızca muhasebe ve yönetici silebilir.", 403);
+      if (!MUHASEBE_SILEN.includes(rol)) throw new Hata("Yalnızca muhasebe ve YK Başkanı silebilir.", 403);
       const { data: x } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol").eq("id", g.id).in("bolum", ["muhasebe", "muhasebe_restoran", "muhasebe_masraf"]).maybeSingle();
       if (!x) throw new Hata("Paylaşım bulunamadı.");
       if (x.yol) await db.storage.from(BUCKET).remove(dosyaYollari(x));
@@ -2220,7 +2222,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "paylasim_goruldu": {
-      // Ekranı açan herkesin ilk görüşü saklanır. Yöneticininki de saklanır (tuştaki rakam için) ama Kullanım Raporu'nda sayılmaz.
+      // Ekranı açan herkesin ilk görüşü saklanır. YK Başkanınınki de saklanır (tuştaki rakam için) ama Kullanım Raporu'nda sayılmaz.
       const ids = (Array.isArray(g.ids) ? g.ids : []).map(Number).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 100);
       if (!ids.length) return { tamam: true };
       const { data: pp } = await db.from("restoran_paylasim").select("id").in("id", ids).in("bolum", ["duyuru", "restoran"]);
@@ -2230,7 +2232,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "paylasim_gorulme": {
-      // Yalnızca yönetici: son paylaşımlar ve kaç kişinin gördüğü
+      // Yalnızca YK Başkanı: son paylaşımlar ve kaç kişinin gördüğü
       yonetici();
       const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, tur, metin, created_at").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
         .order("created_at", { ascending: false }).limit(40);
@@ -2296,7 +2298,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "restoran_sil": {
-      // Restoran yetkilisi ve yönetici her paylaşımı silebilir
+      // Restoran yetkilisi ve YK Başkanı her paylaşımı silebilir
       restoranYonetir();
       const { data: x } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol").eq("id", g.id).eq("bolum", "restoran").maybeSingle();
       if (!x) throw new Hata("Paylaşım bulunamadı.");
@@ -2318,7 +2320,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- Yönetim iş programı (takvim) ----------
     case "program_liste": {
-      if (!PROGRAM_GIREN.includes(rol)) throw new Hata("İş programını yalnızca yönetici, yönetim kurulu, müdür ve şef görür.", 403);
+      if (!PROGRAM_GIREN.includes(rol)) throw new Hata("İş programını yalnızca YK Başkanı, yönetim kurulu, müdür ve şef görür.", 403);
       const tarihMi = (x: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(x ?? ""));
       const bas = tarihMi(g.bas) ? String(g.bas) : sonGun(new Date(), -40);
       const bit = tarihMi(g.bit) ? String(g.bit) : sonGun(new Date(), 40);
@@ -2330,7 +2332,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "program_ekle": {
-      if (!PROGRAM_GIREN.includes(rol)) throw new Hata("İş programına yalnızca yönetici, yönetim kurulu, müdür ve şef girer.", 403);
+      if (!PROGRAM_GIREN.includes(rol)) throw new Hata("İş programına yalnızca YK Başkanı, yönetim kurulu, müdür ve şef girer.", 403);
       const tarih = String(g.tarih ?? "");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih)) throw new Hata("Tarih seçin.");
       const tekrar: string = ["yok", "gunluk", "haftalik", "aylik", "hafta"].includes(g.tekrar) ? g.tekrar : "yok";
@@ -2356,7 +2358,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!["yok", "hafta"].includes(x.tekrar)) throw new Hata("Her gün / her hafta tekrarlanan işler “Yapıldı” yapılamaz.");
       if (geri) {
         if (!x.yapildi_at) return { tamam: true };
-        if (rol !== "baskan" && x.yapan_cihaz !== u.cihaz) throw new Hata("“Yapıldı”yı yalnızca işaretleyen kişi ya da yönetici geri alabilir.", 403);
+        if (rol !== "baskan" && x.yapan_cihaz !== u.cihaz) throw new Hata("“Yapıldı”yı yalnızca işaretleyen kişi ya da YK Başkanı geri alabilir.", 403);
         await db.from("is_programi").update({ yapildi_at: null, yapildi_gun: null, yapan: null, yapan_cihaz: null }).eq("id", x.id);
         return { tamam: true };
       }
@@ -2366,7 +2368,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
-    // ---------- Aylık Faaliyet Raporu (yalnızca yönetici) ----------
+    // ---------- Aylık Faaliyet Raporu (yalnızca YK Başkanı) ----------
     case "faaliyet_raporlari": {
       yonetici();
       const { data } = await db.from("faaliyet_raporlari").select("ay, yol, is_sayisi, program_sayisi, olusturma").order("ay", { ascending: false }).limit(60);
@@ -2388,13 +2390,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!PROGRAM_GIREN.includes(rol)) throw new Hata("Yetkiniz yok.", 403);
       const { data: x } = await db.from("is_programi").select("id, cihaz").eq("id", g.id).maybeSingle();
       if (!x) throw new Hata("Kayıt bulunamadı.");
-      if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi girdiğinizi silebilirsiniz; yönetici her kaydı silebilir.", 403);
+      if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi girdiğinizi silebilirsiniz; YK Başkanı her kaydı silebilir.", 403);
       await db.from("is_programi").delete().eq("id", x.id);
       return { tamam: true };
     }
 
     case "kayit_sil": {
-      // Yönetici uygun görmediği kaydı fotoğraflarıyla birlikte herkesten kaldırır
+      // YK Başkanı uygun görmediği kaydı fotoğraflarıyla birlikte herkesten kaldırır
       yonetici();
       const { data: k } = await db.from("kayitlar").select("id, foto_once, foto_sonra").eq("id", g.id).maybeSingle();
       if (!k) throw new Hata("Kayıt bulunamadı.");
@@ -2415,13 +2417,21 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "yonetici_ayarlari": {
-      // Davet ve Ayarlar ekranı: yöneticinin değiştirdiği ayarların güncel değerleri
+      // Davet ve Ayarlar ekranı: YK Başkanının değiştirdiği ayarların güncel değerleri
       yonetici();
-      const { data } = await db.from("ayarlar").select("ad, deger").in("ad", ["servis_saatleri", "restoran_tel"]);
+      const { data } = await db.from("ayarlar").select("ad, deger").in("ad", ["servis_saatleri", "restoran_tel", "ortak_listesi_bilgi"]);
       const al = (ad: string) => (data ?? []).find((x: any) => x.ad === ad)?.deger ?? "";
       let servis: string[] = [];
       try { const x = JSON.parse(String(al("servis_saatleri") || "[]")); if (Array.isArray(x)) servis = x.map(String); } catch { /* boş */ }
-      return { devriye_mesai: (await mesaiAraligi()).ham, servis_saatleri: servis, restoran_tel: al("restoran_tel") };
+      let ortakListesi = null; try { ortakListesi = JSON.parse(String(al("ortak_listesi_bilgi") || "null")); } catch { /* boş */ }
+      const { count: ortakSayisi } = await db.from("ortak_rehberi").select("no", { count: "exact", head: true });
+      return { devriye_mesai: (await mesaiAraligi()).ham, servis_saatleri: servis, restoran_tel: al("restoran_tel"), ortak_listesi: ortakListesi, ortak_sayisi: ortakSayisi ?? 0 };
+    }
+
+    case "ortak_listesi_yukle": {
+      // Ayarlar › Ortak bilgileri (Excel): yalnızca YK Başkanı
+      yonetici();
+      return await rehberGuncelle(g.ortaklar, u.ad, g.dosya);
     }
 
     case "bilgisayar_linkleri": {
@@ -2432,7 +2442,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- SMS ile doğrulama ----------
     case "sms_bekleyenler": {
-      if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve yönetici gönderir.", 403);
+      if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve YK Başkanı gönderir.", 403);
       const { data, error } = await db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at")
         .is("dogrulandi_at", null).gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("created_at", { ascending: false });
       if (error) throw error;
@@ -2444,7 +2454,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "sms_kod_uret": {
-      if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve yönetici gönderir.", 403);
+      if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve YK Başkanı gönderir.", 403);
       const { data: t } = await db.from("sms_dogrulama").select("*").eq("id", Number(g.id)).is("dogrulandi_at", null).maybeSingle();
       if (!t) throw new Hata("Talep bulunamadı ya da zaten doğrulandı.");
       // Her basışta yeni kod: öncekiler geçersiz olur
@@ -2512,13 +2522,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "izin_bildir": {
-      // Telefonun bildirim izni; yönetici üye listesinde kimin bildirim alamadığını görür
+      // Telefonun bildirim izni; YK Başkanı üye listesinde kimin bildirim alamadığını görür
       const izin = ["granted", "denied", "default", "ios-tarayici", "desteklenmiyor"].includes(g.izin) ? g.izin : null;
       await db.from("uyeler").update({ bildirim_izni: izin }).eq("cihaz", u.cihaz);
       return { tamam: true };
     }
 
-    // ---------- Yönetici (YK başkanı) ----------
+    // ---------- YK Başkanı ----------
     case "uye_listesi": {
       yonetici();
       let { data, error } = await db.from("uyeler")
@@ -2526,7 +2536,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (error) throw error;
       const { data: ab } = await db.from("abonelikler").select("cihaz");
       const aboneler = new Set((ab ?? []).map((x: any) => x.cihaz));
-      // Parselinde temsilci olan bekleyen başvurular yöneticinin listesine gelmez (onay / ret temsilcinin)
+      // Parselinde temsilci olan bekleyen başvurular YK Başkanının listesine gelmez (onay / ret temsilcinin)
       const uyeAr = await temsilciAraliklari();
       data = (data ?? []).filter((x: any) => !temsilciOnaylar(x, uyeAr));
       // Ortak başvurusunu resmi ortak listesiyle karşılaştır: aynı ortak no + listedeki telefonlardan biri
@@ -2542,7 +2552,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "rehber_ara": {
-      // Yönetici davet için ortak numarasıyla ya da telefonla arar. Listede telefon okunabilir değil;
+      // YK Başkanı davet için ortak numarasıyla ya da telefonla arar. Listede telefon okunabilir değil;
       // yazılan telefonun özeti çıkarılıp listedeki özetlerle karşılaştırılır.
       yonetici();
       // İsimle: yazılan her kelime (ad, soyad) listedeki kelime özetleriyle karşılaştırılır; kelimenin tamamı yazılmalı
@@ -2623,7 +2633,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "servis_saat_kaydet": {
-      // Sefer saatlerini yalnızca yönetici değiştirir; "SS:DD" biçiminde, sıralı ve tekrarsız saklanır
+      // Sefer saatlerini yalnızca YK Başkanı değiştirir; "SS:DD" biçiminde, sıralı ve tekrarsız saklanır
       yonetici();
       const ham = (Array.isArray(g.saatler) ? g.saatler : []).map((x: any) => temiz(x, 5));
       if (ham.some((x: string) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(x))) throw new Hata("Saatleri doğru yazın (örn. 10:00).");
@@ -2705,24 +2715,24 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "yonetici_degistir": {
-      // Yöneticilik devri: seçilen üye YK başkanı olur, bütün eski yönetici telefonları seçilen göreve iner.
-      // Eski yönetici kodla geri giremesin diye yönetici kodu yenilenir; yeni yönetici ayarlarda görür.
+      // Başkanlık devri: seçilen üye YK başkanı olur, bütün eski YK Başkanı telefonları seçilen göreve iner.
+      // Eski YK Başkanı kodla geri giremesin diye YK Başkanı kodu yenilenir; yeni YK Başkanı ayarlarda görür.
       yonetici();
       const hedef = temiz(g.hedef, 80);
       const eskiRol = g.eski_rol === "uye" ? "uye" : "yonetim";
       const { data: yeni } = await db.from("uyeler").select("cihaz, ad, rol, durum").eq("cihaz", hedef).maybeSingle();
-      if (!yeni || yeni.durum !== "onayli") throw new Hata("Yeni yönetici gruptaki onaylı biri olmalı.");
-      if (yeni.rol === "baskan") throw new Hata("Bu kişi zaten yönetici.");
+      if (!yeni || yeni.durum !== "onayli") throw new Hata("Yeni YK Başkanı gruptaki onaylı biri olmalı.");
+      if (yeni.rol === "baskan") throw new Hata("Bu kişi zaten YK Başkanı.");
       const { data: eskiler } = await db.from("uyeler").select("cihaz").eq("rol", "baskan");
       const eskiCihazlar = (eskiler ?? []).map((x: any) => x.cihaz);
-      // Önce yeni yönetici atanır; bir adım yarıda kalsa bile grup yöneticisiz kalmaz
+      // Önce yeni YK Başkanı atanır; bir adım yarıda kalsa bile grup YK Başkanı olmadan kalmaz
       const { error: e1 } = await db.from("uyeler").update({ rol: "baskan" }).eq("cihaz", hedef);
       if (e1) throw e1;
       await db.from("abonelikler").update({ rol: "baskan" }).eq("cihaz", hedef);
       const { error: e2 } = await db.from("uyeler").update({ rol: eskiRol }).in("cihaz", eskiCihazlar);
       if (e2) throw e2;
       await db.from("abonelikler").update({ rol: eskiRol }).in("cihaz", eskiCihazlar);
-      // Kişisel kod listesi: yeni başkan kendi koduyla girse de başkan (yönetici) olarak girer; eski başkan seçilen göreve iner
+      // Kişisel kod listesi: yeni başkan kendi koduyla girse de başkan (YK Başkanı) olarak girer; eski başkan seçilen göreve iner
       const { data: eskiAdlar } = await db.from("uyeler").select("ad").in("cihaz", eskiCihazlar);
       const eskiAd = [...new Set((eskiAdlar ?? []).map((x: any) => x.ad))];
       if (eskiAd.length) await db.from("tg_uyeleri").update({ rol: eskiRol, unvan: eskiRol === "yonetim" ? "YK Üyesi" : "TG Üyesi" }).in("ad", eskiAd).eq("rol", "baskan");
@@ -2733,7 +2743,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const yeniKod = gucluKod("baskan");
       await db.from("ayarlar").upsert({ ad: "kod_baskan", deger: yeniKod });
       await duyur({ cihaz: hedef }, "Yönetim Kurulu Başkanı oldunuz",
-        `${u.ad} başkanlığı ve program yöneticiliğini size devretti. Üyeler ve ayarlar artık sizde.`, { sayfa: "uyeler" });
+        `${u.ad} Yönetim Kurulu Başkanlığını size devretti. Üyeler ve ayarlar artık sizde.`, { sayfa: "uyeler" });
       return { rol: eskiRol };
     }
 
@@ -2944,11 +2954,10 @@ Deno.serve(async (req) => {
       return yanit(await muavinYukleme(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     }
     // Bağlı Muhasebe-İletişim (kalıcı bilgisayar anahtarıyla): muhasebe belgesi paylaşma ve ortak listesini güncelleme
-    if (g.bilgisayar && ["yukleme_adresi", "muhasebe_paylas", "bilgisayar_rehber", "bilgisayar_durum"].includes(g.eylem)) {
+    if (g.bilgisayar && ["yukleme_adresi", "muhasebe_paylas", "bilgisayar_durum"].includes(g.eylem)) {
       const b = await muavinBilgisayari(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64));
       await db.from("muavin_bilgisayarlar").update({ son_kullanim: new Date().toISOString() }).eq("id", b.id);
       if (g.eylem === "bilgisayar_durum") return yanit({ ad: b.ad, baglayan: b.baglayan, created_at: b.created_at });
-      if (g.eylem === "bilgisayar_rehber") return yanit(await rehberGuncelle(g.ortaklar));
       // Muhasebe kullanıcısı gibi işlenir (yükleme yalnızca muhasebe klasörüne)
       const pc = { cihaz: `pc-${b.id}`, ad: "Muhasebe", rol: "muhasebe" as Rol, durum: "onayli" };
       return yanit(await islem(g.eylem, pc, g.eylem === "yukleme_adresi" ? { ...g, tur: "muhasebe" } : g));
