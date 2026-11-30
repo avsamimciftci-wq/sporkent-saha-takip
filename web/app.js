@@ -198,7 +198,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
+  const GERI_EKRANLARI = ["tg", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran || ekran.querySelector(":scope > [data-genel-geri]")) return;
@@ -207,7 +207,7 @@
   document.addEventListener("click", (e) => {
     if (!e.target.closest("[data-genel-geri]")) return;
     const s = history.state;
-    if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon) return history.back();
+    if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon || s?.tg) return history.back();
     const ad = document.querySelector(".ekran:not([hidden])")?.id.replace("ekran-", "");
     if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("ayarlar");
     anaAc();
@@ -1380,6 +1380,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#belgeler") return belgelerAc();
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
+    if (location.hash === "#temsilciler-grubu") return tgAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
     if (location.hash === "#iletisim") return iletisimAc();
@@ -1679,8 +1680,16 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
         <div class="veri-tuslari">${VERI_TUSLARI.map(([k, e, ad]) => `<button type="button" class="veri-tus" data-veri-ac="${k}"><span>${e}</span>${ad}</button>`).join("")}</div>
         <h2 class="ayar-ekran-baslik">⚙️ Ayarlar</h2>
-        <p class="ipucu ayar-ust">Bir başlığa dokunun, içi açılır; yeniden dokununca kapanır.</p>`;
+        <p class="ipucu ayar-ust">Bir tuşa dokunun, ayar tuşların altında açılır; yeniden dokununca kapanır.</p>
+        <div class="veri-tuslari ayar-tuslari" data-ayar-tuslari></div>`;
       for (const x of [...$("#yonetim").querySelectorAll("[data-bolum=ayar]")]) { x.hidden = false; kap.append(x); }
+      // Ayarlar da Veri girişi gibi tuşlar (2026-11-30, kullanıcı isteği): her ayarın kutusu gizli, tuşa dokununca altında açılır
+      const ayarKutulari = [...kap.querySelectorAll("details.ayar-kutu")];
+      kap.querySelector("[data-ayar-tuslari]").innerHTML = ayarKutulari.map((d, i) => {
+        const [simge, ...ad] = d.querySelector("summary").textContent.trim().split(/\s+/);
+        return `<button type="button" class="veri-tus ayar-tus${d.classList.contains("tehlikeli") ? " tehlikeli" : ""}" data-ayar-tus="${i}"><span>${kac(simge)}</span>${kac(ad.join(" "))}</button>`;
+      }).join("");
+      for (const d of ayarKutulari) { d.open = false; d.hidden = true; }
       $("#yonetim").innerHTML = ""; $("#yonetim").append(kap);
       ayarServisCiz();
       return;
@@ -1733,7 +1742,23 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   }
   $("#yonetim").addEventListener("toggle", (e) => {
     if (e.target.matches?.("[data-ayar-pc]") && e.target.open) pcLinkleriCiz();
+    // Ayar kutusu başlığından kapatılınca kutu gizlenir, tuşun seçimi kalkar
+    if (e.target.matches?.("details.ayar-kutu") && !e.target.open && $("#yonetim [data-ayar-tuslari]")) {
+      e.target.hidden = true;
+      const i = [...$("#yonetim").querySelectorAll("details.ayar-kutu")].indexOf(e.target);
+      $(`#yonetim [data-ayar-tus="${i}"]`)?.classList.remove("secili");
+    }
   }, true);
+  $("#yonetim").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-ayar-tus]"); if (!t) return;
+    const kutular = [...$("#yonetim").querySelectorAll("details.ayar-kutu")], d = kutular[Number(t.dataset.ayarTus)];
+    const acik = t.classList.contains("secili");
+    for (const x of kutular) { x.open = false; x.hidden = true; }
+    for (const x of $("#yonetim").querySelectorAll("[data-ayar-tus]")) x.classList.remove("secili");
+    if (acik || !d) return;
+    t.classList.add("secili"); d.hidden = false; d.open = true;
+    setTimeout(() => d.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  });
   $("#yonetim").addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.matches("[data-ykiletisim-git]")) { history.pushState({ uyeler: 1 }, "", "#yk-iletisim"); return ykIletisimAc(); }
@@ -3477,7 +3502,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: ykIletisimAc, belgeler: belgelerAc, smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
@@ -3520,7 +3545,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator"].includes(oturum?.rol);
-    $("#ana-kutular [data-ac=belgeler]").hidden = !belgeGorur();
+    // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
+    const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
+    $("#ana-kutular [data-ac=tg]").hidden = !ykGorunum;
+    $("#ana-kutular [data-ac=belgeler]").hidden = !belgeGorur() || ykGorunum;
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -3568,7 +3596,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin" };
+  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", belgeler: "belgeler", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -3826,10 +3854,37 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     }
   });
 
+  // ---------- Temsilciler Grubu (2026-11-30, kullanıcı isteği): YK Başkanı ve YK üyeleri, TG üyelerinin ana ekranında
+  // öbür ortaklardan farklı olarak gördüğü tuşları burada görür ve açar (TG üyesinin gördüğü sayfanın aynısı) ----------
+  function tgAc() {
+    if (!["baskan", "yonetim"].includes(oturum?.rol)) return anaAc();
+    if (location.hash !== "#temsilciler-grubu") history.replaceState(history.state, "", "#temsilciler-grubu");
+    goster("tg");
+    $("#tg-ekran").innerHTML = `
+      <h2 class="tg-baslik">🤝 Temsilciler Grubu</h2>
+      <p class="modul-alt">Temsilciler Grubu (TG) ve Denetim Kurulu üyelerinin ana ekranında, <b>öbür ortaklarda olmayan</b> tuşlar. Dokununca TG üyesinin gördüğü sayfa açılır.</p>
+      <div class="ana-kutular tg-kutular">
+        <button type="button" class="ana-kutu ak-masraf" data-tg-ac="masraf"><span>📋</span>Aylık Masraflar Listesi</button>
+        <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="belgeler"><span>🏛️</span>Genel Kurul / Bütçe</button>
+      </div>
+      <div class="kart tg-not"><b>TG üyelerinde ayrıca farklı olanlar</b>
+        <ul>
+          <li><b>👤 Parsel Temsilcileri:</b> ortak yalnızca kendi parsel temsilcisini görür; TG üyesi bütün parsel temsilcilerini görür.</li>
+          <li>Parsel temsilcisi olan TG üyesi, kendi parseli için <b>👨‍👩‍👧 Katılım Onayları</b> ve <b>📝 Saha Takip Onayları</b> tuşlarını da görür (ortak yakınlarının katılımını ve parselindeki Saha Takip kayıtlarını onaylar).</li>
+          <li><b>📒 Hesap Özeti:</b> TG üyesi de öbür ortaklar gibi yalnızca kendi hesap özetini görür.</li>
+        </ul></div>`;
+  }
+  $("#tg-ekran").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tg-ac]"); if (!b) return;
+    const k = b.dataset.tgAc;
+    history.pushState({ tg: 1 }, "", k === "masraf" ? "#masraf" : "#belgeler");
+    if (k === "masraf") masrafListeAc(); else belgelerAc();
+  });
+
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
   let masrafVeri = null;
   async function masrafListeAc() {
-    if (!tgGibi()) return;
+    if (!(tgGibi() || ["baskan", "yonetim"].includes(oturum?.rol))) return;
     if (location.hash !== "#masraf") history.replaceState(history.state, "", "#masraf");
     goster("masraf");
     if (!masrafVeri) $("#masraf").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -4779,6 +4834,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#belgeler") return belgelerAc();
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
+    if (location.hash === "#temsilciler-grubu") return tgAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
     if (location.hash === "#iletisim") return iletisimAc();

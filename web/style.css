@@ -1413,6 +1413,12 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 /* Ana sayfa: Aylık Masraflar Listesi (TG ve Denetim Kurulu üyeleri) */
 .ak-masraf { background: linear-gradient(145deg, #c07a2c, #8a4f12); }
 .ana-kutu.ak-masraf { background: #f3dcc4; color: #6b3507; border: 1.5px solid #6b350733; }
+.ana-kutu.ak-tg { background: #d6e4f0; color: #1d3f6e; border: 1.5px solid #1d3f6e33; }
+.tg-baslik { margin: 4px 0 2px; font-size: 22px; }
+.tg-kutular { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.tg-kutular .ana-kutu { min-height: 120px; }
+.tg-not { font-size: 15px; line-height: 1.45; } .tg-not ul { margin: 8px 0 0; padding-left: 20px; } .tg-not li { margin-bottom: 6px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-tg { background: #2c4a6b; color: #fff; border-color: transparent; } }
 #ekran-ana .ak-masraf { line-height: 1.05; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .ana-kutu.ak-masraf { background: #8a5a26; color: #fff; border-color: transparent; }
@@ -1771,6 +1777,11 @@ button.rapor-kutu:active { transform: scale(.97); }
 .veri-tus { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid #4a3d2233; background: #f4efe4; color: #3b3020; font: inherit; font-weight: 700; font-size: 16px; text-align: left; cursor: pointer; }
 .veri-tus span { font-size: 26px; line-height: 1; }
 .veri-tus:active { transform: scale(.97); }
+.veri-tus.ayar-tus { background: #e9edf3; border-color: #2b3a5233; color: #1f2b3d; }
+.veri-tus.ayar-tus.tehlikeli { background: #fdecea; border-color: #a1281d55; color: #a1281d; }
+.veri-tus.ayar-tus.secili { background: #2b6f93; border-color: #2b6f93; color: #fff; }
+.veri-tus.ayar-tus.tehlikeli.secili { background: #a1281d; border-color: #a1281d; color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .veri-tus.ayar-tus { background: #232b36; color: #e4ebf5; } }
 .veri-bandi { position: sticky; top: 0; z-index: 30; margin: 0; padding: 7px 12px; background: #fff4d6; color: #6b4a00; border-bottom: 2px solid #e8c46a; font-size: 14.5px; text-align: center; }
 .veri-git { display: block; width: 100%; text-align: left; font: inherit; cursor: pointer; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-ayarlar { background: #6b5d40; color: #fff; border-color: transparent; } :root:not([data-theme="light"]) .veri-tus { background: #2c2a24; color: #f1e8d4; } }
