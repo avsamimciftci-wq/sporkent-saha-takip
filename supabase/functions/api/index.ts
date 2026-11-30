@@ -1483,7 +1483,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { error } = await db.from("kayitlar").update({ cevaplar }).eq("id", k.id);
       if (error) throw error;
       if (!testCihaz(u.cihaz)) {
-        await bildir(YONETIM_ISI_GOREN, `💬 YK cevabı • ${k.yer}`.slice(0, 80), `${u.ad}: ${metin}`.slice(0, 200), { kayitId: k.id, haric: u.cihaz });
+        await bildir(YONETIM_ISI_GOREN, `💬 YK cevabı • ${k.yer}`.slice(0, 80), `${u.ad}: ${metin}`.slice(0, 200), { kayitId: k.id });
       }
       return { cevaplar };
     }
@@ -1798,8 +1798,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (error) throw error;
       { // Her eklenen belge YK, TG ve Denetim Kurulu üyelerine bildirilir
         const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%,unvan.ilike.Denetim%");
-        const cihazlar = (kisiler ?? []).filter((x: any) => belgeGorur(x) && x.cihaz !== u.cihaz).map((x: any) => x.cihaz);
-        await bildir({ cihazlar }, `🏛️ ${BELGE_ADI[bolum]} eklendi`, `${baslik}. Genel Kurul / Bütçe bölümünden açabilirsiniz.`.slice(0, 180), { sayfa: "belgeler" });
+        // Ekleyen kişiye de gider (2026-11-30, kullanıcı isteği: kendi yaptığı işin bildirimi de gelsin)
+        const cihazlar = (kisiler ?? []).filter((x: any) => belgeGorur(x)).map((x: any) => x.cihaz);
+        await bildir({ cihazlar }, `🏛️ ${BELGE_ADI[bolum]} eklendi`, `${baslik}. ${BELGE_ADI[bolum]} bölümünden açabilirsiniz.`.slice(0, 180), { sayfa: bolum === "butce" ? "butce" : "genel-kurul" });
       }
       return { tamam: true };
     }
@@ -1834,14 +1835,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { data: x } = await db.from("tg_toplantilar").select("id, zaman").eq("id", Number(g.id)).maybeSingle();
         if (!x) throw new Hata("Toplantı bulunamadı.");
         const degisti = new Date(x.zaman).getTime() !== zaman.getTime();
-        const { error } = await db.from("tg_toplantilar").update({ ...kayit, updated_at: new Date().toISOString(), ...(degisti ? { hatirlatma_at: null } : {}) }).eq("id", x.id);
+        const { error } = await db.from("tg_toplantilar").update({ ...kayit, updated_at: new Date().toISOString(), ...(degisti ? { hatirlatma_at: null, hatirlatma1_at: null } : {}) }).eq("id", x.id);
         if (error) throw error;
-        if (degisti && gelecek) await bildir({ cihazlar: await toplantiKitlesi(u.cihaz) }, "🎥 Toplantı saati değişti", `${baslik}: ${toplantiZamani(kayit.zaman)}`.slice(0, 180), { sayfa: "tg-toplanti" });
+        if (degisti && gelecek) await bildir({ cihazlar: await toplantiKitlesi() }, "🎥 Toplantı saati değişti", `${baslik}: ${toplantiZamani(kayit.zaman)}`.slice(0, 180), { sayfa: "tg-toplanti" });
         return { tamam: true };
       }
       const { error } = await db.from("tg_toplantilar").insert({ ...kayit, ekleyen: u.ad });
       if (error) throw error;
-      if (gelecek) await bildir({ cihazlar: await toplantiKitlesi(u.cihaz) }, "🎥 Yeni toplantı", `${baslik}: ${toplantiZamani(kayit.zaman)}. Gündemi görmek için dokunun.`.slice(0, 180), { sayfa: "tg-toplanti" });
+      if (gelecek) await bildir({ cihazlar: await toplantiKitlesi() }, "🎥 Yeni toplantı", `${baslik}: ${toplantiZamani(kayit.zaman)}. Gündemi görmek için dokunun.`.slice(0, 180), { sayfa: "tg-toplanti" });
       return { tamam: true, bildirildi: gelecek };
     }
 
@@ -2238,7 +2239,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni not", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel" }[tur as "gorsel"];
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
-      const giden = await duyur(MUHASEBE_GOREN, masraf ? `📋 Aylık Masraflar Listesi paylaşıldı` : `🧾 Muhasebe · ${alt.ad}: ${ad}`, (metin || "Muhasebe bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: "muhasebe", resim });
+      const giden = await duyur(MUHASEBE_GOREN, masraf ? `📋 Aylık Masraflar Listesi paylaşıldı` : `🧾 Muhasebe · ${alt.ad}: ${ad}`, (metin || "Muhasebe bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: masraf ? "masraf" : "muhasebe", resim });
       if (masraf) {
         const { data: tg } = await db.from("uyeler").select("cihaz, rol, unvan").eq("rol", "uye").eq("durum", "onayli").or("unvan.ilike.TG%,unvan.ilike.Denetim%");
         await Promise.all((tg ?? []).filter(tgGibi).map((x: any) => bildir({ cihaz: x.cihaz }, `📋 Aylık Masraflar Listesi paylaşıldı`, metin.slice(0, 180), { sayfa: "masraf" }).catch(() => {})));
@@ -2413,7 +2414,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       }
       if (x.yapildi_at) throw new Hata("Bu iş zaten yapıldı olarak işaretlenmiş.");
       await db.from("is_programi").update({ yapildi_at: new Date().toISOString(), yapildi_gun: sonGun(new Date(), 0), yapan: u.ad, yapan_cihaz: u.cihaz }).eq("id", x.id);
-      await duyur(PROGRAM_GIREN, "✅ İş programında yapıldı", `${x.baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", haric: u.cihaz });
+      await duyur(PROGRAM_GIREN, "✅ İş programında yapıldı", `${x.baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program" });
       return { tamam: true };
     }
 
@@ -2990,19 +2991,29 @@ async function toplantiKitlesi(haric?: string) {
   const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
   return (kisiler ?? []).filter((x: any) => toplantiGorur(x) && x.cihaz !== haric).map((x: any) => x.cihaz);
 }
+// İki hatırlatma (2026-11-30, kullanıcı isteği): 1,5 saat önce ve 20 dakika önce. Zamanlayıcı 5 dakikada bir bakar.
+// Toplantı 30 dakikadan az kala girildiyse yalnız 20 dakika öncekini gönderir.
 async function toplantiHatirlat() {
-  const simdi = new Date();
-  const { data } = await db.from("tg_toplantilar").select("id, zaman, baslik, meet").is("hatirlatma_at", null)
-    .gt("zaman", simdi.toISOString()).lte("zaman", new Date(simdi.getTime() + 20 * 60000).toISOString());
-  if (!data?.length) return { hatirlatilan: 0 };
+  const simdi = new Date(), sonra = (dk: number) => new Date(simdi.getTime() + dk * 60000).toISOString();
+  const { data: yakin } = await db.from("tg_toplantilar").select("id, zaman, baslik, meet").is("hatirlatma_at", null)
+    .gt("zaman", simdi.toISOString()).lte("zaman", sonra(20));
+  const { data: uzak } = await db.from("tg_toplantilar").select("id, zaman, baslik, meet").is("hatirlatma1_at", null)
+    .gt("zaman", sonra(30)).lte("zaman", sonra(90));
+  if (!yakin?.length && !uzak?.length) return { hatirlatilan: 0 };
   const cihazlar = await toplantiKitlesi();
-  for (const t of data) {
-    await db.from("tg_toplantilar").update({ hatirlatma_at: simdi.toISOString() }).eq("id", t.id);
+  const saat = (z: string) => new Date(z).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+  for (const t of uzak ?? []) {
+    await db.from("tg_toplantilar").update({ hatirlatma1_at: simdi.toISOString() }).eq("id", t.id);
+    await bildir({ cihazlar }, `🎥 Toplantı saat ${saat(t.zaman)} (yaklaşık 1,5 saat sonra)`, `${t.baslik}. Gündemi görmek için dokunun. Toplantıdan 20 dakika önce Meet bağlantısıyla yeniden hatırlatılır.`.slice(0, 180),
+      { sayfa: "tg-toplanti" });
+  }
+  for (const t of yakin ?? []) {
+    await db.from("tg_toplantilar").update({ hatirlatma_at: simdi.toISOString(), hatirlatma1_at: simdi.toISOString() }).eq("id", t.id);
     const dk = Math.max(1, Math.round((new Date(t.zaman).getTime() - simdi.getTime()) / 60000));
-    await bildir({ cihazlar }, `🎥 Toplantı ${dk} dakika sonra`, (t.meet ? `${t.baslik}. Katılmak için bildirime dokunun, Google Meet açılır.` : `${t.baslik}. Toplantı bilgileri için dokunun.`).slice(0, 180),
+    await bildir({ cihazlar }, `🎥 Toplantı ${dk} dakika sonra (${saat(t.zaman)})`, (t.meet ? `${t.baslik}. Katılmak için bildirime dokunun, Google Meet açılır.` : `${t.baslik}. Toplantı bilgileri için dokunun.`).slice(0, 180),
       { sayfa: "tg-toplanti", ...(t.meet ? { link: t.meet } : {}) });
   }
-  return { hatirlatilan: data.length };
+  return { hatirlatilan: (yakin?.length ?? 0) + (uzak?.length ?? 0) };
 }
 
 Deno.serve(async (req) => {

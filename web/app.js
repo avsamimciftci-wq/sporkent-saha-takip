@@ -81,6 +81,58 @@
   const tgGibi = () => oturum?.rol === "uye" && /^(TG|Denetim)/.test(oturum?.unvan || "");
   // TG toplantılarına YK Başkanı, YK üyeleri ve TG üyeleri katılır; Denetim Kurulu katılmaz
   const toplantiGorur = () => ["baskan", "yonetim"].includes(oturum?.rol) || (oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || ""));
+  // ---------- Yanıp sönen tuşlar (2026-11-30, kullanıcı isteği): bildirim gelen her bölümün tuşu, bölüm açılana kadar
+  // kırmızı yanıp söner. Bildirimi servis çalışanı (sw.js) "yeniler" kaydına yazar; bölüm açılınca silinir. ----------
+  const rozetYanar = new Set();
+  let yeniler = {};
+  const YK = "#ana-kutular [data-ac=yonetim]", TGK = "#ana-kutular [data-ac=tg]";
+  // sayfa → hangi ekran açılınca söner (e), hangi tuşlar yanar (k)
+  const YENI = {
+    duyuru: { e: ["duyuru"], k: ["#ana-kutular [data-ac=duyuru]"] },
+    restoran: { e: ["restoran"], k: ["#ana-kutular [data-ac=restoran]"] },
+    muavin: { e: ["muavin"], k: ["#ana-kutular [data-ac=muavin]"] },
+    muavinler: { e: ["muavinler"], k: [YK, "#muhasebe-ac", "#muavinler-ac"] },
+    masraf: { e: ["masraf"], k: ["#ana-kutular [data-ac=masraf]", TGK, "[data-tg-ac=masraf]", "#m-masraf-ac"] },
+    "tg-toplanti": { e: ["toplanti"], k: ["#ana-kutular [data-ac=toplanti]", TGK, "[data-tg-ac=toplanti]"] },
+    "genel-kurul": { e: [], k: ["#ana-kutular [data-ac=genelkurul]", TGK, "[data-tg-ac=genelkurul]"] },
+    butce: { e: [], k: ["#ana-kutular [data-ac=butce]", TGK, "[data-tg-ac=butce]"] },
+    belgeler: { e: [], k: ["#ana-kutular [data-ac=genelkurul]", "#ana-kutular [data-ac=butce]", TGK, "[data-tg-ac=genelkurul]", "[data-tg-ac=butce]"] },
+    aidat: { e: ["aidat"], k: ["#ana-kutular [data-ac=aidat]"] },
+    muhasebe: { e: ["muhasebe"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#m-restoran-ac"] },
+    program: { e: ["program"], k: [YK, "#program-ac"] },
+    smskod: { e: ["smskod"], k: [YK, "#smskod-ac"] },
+    faaliyet: { e: ["faaliyet"], k: [YK, "#faaliyet-ac"] },
+    uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
+    kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac"] },
+  };
+  function kutuYanipSon() {
+    const yanan = new Set(rozetYanar);
+    for (const [s, v] of Object.entries(YENI)) if (yeniler[s]) for (const q of v.k) for (const el of document.querySelectorAll(q)) yanan.add(el);
+    for (const el of document.querySelectorAll(".yeni-bildirim")) if (!yanan.has(el)) el.classList.remove("yeni-bildirim");
+    for (const el of yanan) el.classList.add("yeni-bildirim");
+  }
+  async function yenilerOku() {
+    try { const r = await (await caches.open("sk-durum")).match("yeniler"); yeniler = r ? await r.json() : {}; } catch { yeniler = {}; }
+    // Şu an açık olan bölümün bildirimi hemen söner
+    const acik = [...document.querySelectorAll(".ekran")].find((x) => !x.hidden)?.id?.replace("ekran-", "");
+    if (acik) yeniEkranAcildi(acik); else kutuYanipSon();
+  }
+  async function yeniSil(...kler) {
+    kler = kler.filter((k) => yeniler[k]); if (!kler.length) return;
+    for (const k of kler) delete yeniler[k];
+    kutuYanipSon();
+    try {
+      const c = await caches.open("sk-durum"), r = await c.match("yeniler"), o = r ? await r.json() : {};
+      for (const k of kler) delete o[k];
+      await c.put("yeniler", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } }));
+    } catch {}
+  }
+  function yeniEkranAcildi(ad) {
+    const sil = Object.keys(YENI).filter((s) => yeniler[s] && YENI[s].e.includes(ad));
+    if (sil.length) yeniSil(...sil); else kutuYanipSon();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) yenilerOku(); });
+  setTimeout(yenilerOku, 300);
   // Yönetim Kurulu bölümüne girenler; muhasebe orada yalnızca YK Saha Takip'i görür
   const programGorur = () => ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol);
   const gorevGorur = () => ["baskan", "yonetim", "mudur", "sef"].includes(oturum?.rol);
@@ -216,6 +268,7 @@
   });
   function goster(ad) {
     genelGeriKoy(ad);
+    setTimeout(() => yeniEkranAcildi(ad), 0);
     const bant = $("#veri-bandi"); if (bant) bant.hidden = !(oturum?.rol === "baskan" && veriGirisi && VERI_EKRANLARI.includes(ad));
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
@@ -1317,6 +1370,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       // Uygulama açıkken bildirim gelirse hemen tazele (pencere ve ses yenilikKontrol'den)
       navigator.serviceWorker.addEventListener("message", (e) => {
         if (e.data?.tip !== "bildirim" || !oturum) return;
+        yenilerOku();
         if (!onayli()) return durumKontrol();
         // Uygulama önündeyken gelen bildirim zaten ekranda açılıyor; çubukta ve simgede birikmesin
         // Duyuru ve restoran bildirimi çubukta kalır: paylaşan kişi de bildirimin geldiğini görür
@@ -3198,8 +3252,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       const kutu = $(`#ana-kutular [data-ac=${b}]`), k = kutu?.querySelector("small"); if (!k) continue;
       const n = b === "muavin" ? (muavinYeni() ? 1 : 0) : okunmamis[b] || 0;
       k.textContent = n ? (n > 99 ? "99+" : String(n)) : "";
-      kutu.classList.toggle("yeni-bildirim", !!n);
+      if (n) rozetYanar.add(kutu); else rozetYanar.delete(kutu);
     }
+    kutuYanipSon();
   }
   // Duyurular açılınca hepsi okunmuş sayılır
   const duyuruGorulduIsaretle = (v) => { yenilikIsaretle((y) => y.tip === "duyuru"); if (v.paylasimlar[0]) sakla.koy("sk_duyuru_gorulen", v.paylasimlar[0].created_at); };
@@ -3487,7 +3542,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
-    goster("yonetimisleri");
+    goster("yonetimisleri"); kutuYanipSon();
     // İkili ızgarada tek kalan son tuş tam genişlik olsun (YK Saha Takip zaten tam genişlik)
     const ikili = [...document.querySelectorAll("#ekran-yonetimisleri .yonetim-kutu")].filter((k) => !k.hidden && !k.classList.contains("kutu-yksaha"));
     ikili.forEach((k, i) => k.classList.toggle("tek-son", i === ikili.length - 1 && ikili.length % 2 === 1));
@@ -3888,7 +3943,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <li><b>📒 Hesap Özeti:</b> TG üyesi de öbür ortaklar gibi yalnızca kendi hesap özetini görür.</li>
           <li><b>🎥 TG Toplantıları:</b> TG üyeleri, YK Başkanı ve YK üyeleri görür ve katılır; Denetim Kurulu üyeleri görmez.</li>
         </ul></div>`;
-    toplantiRozeti();
+    toplantiRozeti(); kutuYanipSon();
   }
   $("#tg-ekran").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tg-ac]"); if (!b) return;
@@ -3931,7 +3986,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <label>Gündem<textarea name="gundem" rows="5" maxlength="4000" placeholder="1. …&#10;2. …">${kac(t?.gundem || "")}</textarea></label>
       <label>Toplantı notu <small>(toplantıdan sonra)</small><textarea name="notlar" rows="6" maxlength="10000" placeholder="Konuşulanlar, alınan kararlar…">${kac(t?.notlar || "")}</textarea></label>
       <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-toplanti-vazgec>Vazgeç</button></div>
-      ${t ? "" : `<p class="ipucu">Kaydedince YK Başkanı, YK üyeleri ve TG üyelerine bildirim gider; toplantıdan 15 dakika önce de Meet bağlantılı hatırlatma gider (dokununca Meet açılır).</p>`}
+      ${t ? "" : `<p class="ipucu">Kaydedince YK Başkanı, YK üyeleri ve TG üyelerine bildirim gider; toplantıdan 1,5 saat önce ve 20 dakika önce iki kez hatırlatma gider (20 dakika öncekine dokununca Meet açılır).</p>`}
     </form>`;
   }
   function toplantiKarti(t, ac) {
@@ -3990,7 +4045,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
   let masrafVeri = null;
   async function masrafListeAc() {
-    if (!(tgGibi() || ["baskan", "yonetim"].includes(oturum?.rol))) return;
+    if (!(tgGibi() || ["baskan", "yonetim", "muhasebe"].includes(oturum?.rol))) return;
     if (location.hash !== "#masraf") history.replaceState(history.state, "", "#masraf");
     goster("masraf");
     if (!masrafVeri) $("#masraf").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -4358,6 +4413,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== adres) history.replaceState(history.state, "", adres);
     goster("belgeler");
     if (!belgeVeri) $("#belgeler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    yeniSil("belgeler", ...(belgeTek ? [belgeBolum === "butce" ? "butce" : "genel-kurul"] : ["genel-kurul", "butce"]));
     try { const v0 = await api("belge_liste"); belgeVeri = gorunum(v0); belgelerCiz(); if (v0.ekleyebilir) eskiBelgeOnizle(v0); }
     catch (e) { $("#belgeler").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
