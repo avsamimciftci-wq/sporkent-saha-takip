@@ -3706,7 +3706,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <p>Muhasebe-İletişim'de <b>1 · Muhasebe</b> sayfasındaki <b>Sporkent Asistan'a Gönder</b> tuşuna basın. Sorulan yere bu kodu yazın:</p>
           <b class="muavin-kod-yazi">${kac(r.kod)}</b>
           <small class="ipucu">Kod ${new Date(r.son).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}'e kadar (30 dakika) geçerlidir. Bir kez yazılır; bilgisayar bundan sonra kod sormadan gönderir.</small>
-          <div class="davet-tel"><a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent("Sporkent Asistan bağlantı kodu: " + r.kod)}" target="_blank" rel="noopener">WhatsApp ile gönder</a></div></div>`;
+          <div class="davet-tel"><button type="button" class="davet-dugme kopya" data-muavin-kopya="${kac(r.kod)}" data-kopya-mesaj="Kod kopyalandı. Programda sorulan yere yapıştırın (Ctrl+V).">📋 Kodu kopyala</button>
+          <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent("Sporkent Asistan bağlantı kodu: " + r.kod)}" target="_blank" rel="noopener">WhatsApp ile gönder</a></div></div>`;
       } catch (err) { mesaj(err.message); }
       kb.disabled = false;
       return;
@@ -3727,7 +3728,17 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       return;
     }
     const kp = e.target.closest("[data-muavin-kopya]");
-    if (kp) { try { await navigator.clipboard.writeText(kp.dataset.muavinKopya); mesaj("Bağlantı kopyalandı."); } catch { mesaj("Kopyalanamadı; adresi ve kodu elle yazın."); } }
+    if (kp) {
+      const metin = kp.dataset.muavinKopya, tamam = kp.dataset.kopyaMesaj || "Bağlantı kopyalandı.";
+      try { await navigator.clipboard.writeText(metin); mesaj(tamam); }
+      catch {
+        // Pano izni yoksa eski yöntem: geçici kutudan seçip kopyala
+        const t = document.createElement("textarea"); t.value = metin; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+        document.body.append(t); t.select(); t.setSelectionRange(0, metin.length);
+        const ok = document.execCommand("copy"); t.remove();
+        mesaj(ok ? tamam : "Kopyalanamadı; kodu elle yazın.");
+      }
+    }
   });
 
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
