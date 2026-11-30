@@ -1762,7 +1762,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- Personel: mesai saatleri, görev, telefon ve fotoğraf ----------
     case "personel_liste": {
-      if (!PERSONEL_GOREN.includes(rol)) throw new Hata("Bu bölüm size açık değil.", 403);
+      // Ortaklar, ortak yakınları, TG ve Denetim Kurulu üyeleri (rol "uye") de görür; ama personelin telefonu onlara gönderilmez (2026-11-30, kullanıcı isteği)
+      const telefonsuz = rol === "uye";
+      if (!PERSONEL_GOREN.includes(rol) && !telefonsuz) throw new Hata("Bu bölüm size açık değil.", 403);
       const [{ data, error }, { data: m }] = await Promise.all([
         db.from("personel").select("id, ad, gorev, telefon, resim, sira, bolum").order("sira").order("id"),
         db.from("ayarlar").select("deger").eq("ad", "personel_mesai").maybeSingle(),
@@ -1772,7 +1774,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
       return { mesai: m?.deger ?? "", duzenler: PERSONEL_DUZENLEYEN.includes(rol), mesai_duzenler: rol === "baskan",
-        personel: (data ?? []).map(({ resim, ...x }: any) => ({ ...x, resim_url: resim ? harita.get(resim) ?? null : null })) };
+        personel: (data ?? []).map(({ resim, telefon, ...x }: any) => ({ ...x, ...(telefonsuz ? {} : { telefon }), resim_url: resim ? harita.get(resim) ?? null : null })) };
     }
 
     // ---------- Genel Kurul / Bütçe: PDF belgeler ----------
