@@ -760,9 +760,49 @@ async function muavinPdfAdresi(m: any) {
   if (!data?.signedUrl) throw new Hata("PDF hazırlanamadı, tekrar deneyin.", 500);
   return data.signedUrl;
 }
-// Bilgisayardaki yükleme sayfası (oturum yok, telefondan alınan kodla)
+// Muhasebe-İletişim bağlantısı: kalıcı anahtarın SHA-256 özeti saklanır
+const anahtarOzeti = async (a: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a))), (x) => x.toString(16).padStart(2, "0")).join("");
+async function muavinBilgisayari(g: any, ip: string) {
+  const a = temiz(g.bilgisayar, 120);
+  await denemeKontrol("muavinb-" + ip, ip);
+  const { data: b } = a.length >= 30 ? await db.from("muavin_bilgisayarlar").select("*").eq("anahtar_ozet", await anahtarOzeti(a)).maybeSingle() : { data: null };
+  if (!b) {
+    await denemeHata("muavinb-" + ip, ip);
+    throw new Hata("Bu bilgisayarın Sporkent Asistan bağlantısı kaldırılmış. Telefondan yeni kod alıp yeniden bağlayın.", 401);
+  }
+  return b;
+}
+const muavinMevcut = async () => {
+  const { data: m } = await db.from("muavinler").select("bilgi, yuklendi_at, yukleyen").limit(1).maybeSingle();
+  const { count } = await db.from("muavinler").select("ortak_no", { count: "exact", head: true });
+  return m ? { adet: count ?? 0, hesap_tarihi: m.bilgi?.hesap_tarihi ?? "", yuklendi_at: m.yuklendi_at, yukleyen: m.yukleyen } : null;
+};
+// Bilgisayardaki yükleme sayfası (oturum yok, telefondan alınan kodla) ya da bağlı Muhasebe-İletişim (kalıcı anahtarla)
 async function muavinYukleme(g: any, ip: string) {
-  const k = await muavinKodu(g, ip);
+  if (g.eylem === "muavin_bagla") {
+    // Telefondaki 30 dakikalık kod bir kez girilir; bilgisayara kalıcı anahtar verilir
+    const k0 = await muavinKodu(g, ip);
+    const { data: kilit } = await db.from("muavin_kodlari").update({ kullanildi: true }).eq("kod", k0.kod).eq("kullanildi", false).select("kod");
+    if (!kilit?.length) throw new Hata("Bu kod kullanıldı. Telefondan yeni kod alın.", 401);
+    const anahtar = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
+    const ad = temiz(g.ad, 60) || "Muhasebe-İletişim";
+    const { error } = await db.from("muavin_bilgisayarlar").insert({ anahtar_ozet: await anahtarOzeti(anahtar), ad, baglayan: k0.ad ?? null });
+    if (error) throw error;
+    await bildir(["baskan"], "💻 Muhasebe-İletişim bağlandı", `${k0.ad ?? ""} bir bilgisayarı hesap özeti göndermek için bağladı. İstemezseniz Muhasebe › Hesap Özetleri'nden kaldırabilirsiniz.`, { sayfa: "muavinler" }).catch(() => {});
+    return { anahtar, ad: k0.ad, mevcut: await muavinMevcut() };
+  }
+  let k: any;
+  if (g.bilgisayar) {
+    const b = await muavinBilgisayari(g, ip);
+    if (g.eylem === "muavin_baslat") {
+      if (b.yukleme_id) await db.from("muavin_yukleme").delete().eq("yukleme_id", b.yukleme_id);
+      const yid = crypto.randomUUID();
+      await db.from("muavin_bilgisayarlar").update({ yukleme_id: yid, son_kullanim: new Date().toISOString() }).eq("id", b.id);
+      return { mevcut: await muavinMevcut() };
+    }
+    if (!b.yukleme_id) throw new Hata("Gönderim başlatılmadı; tuşa yeniden basın.");
+    k = { ad: b.baglayan || b.ad, yukleme_id: b.yukleme_id, bilgisayar: b };
+  } else k = await muavinKodu(g, ip);
   if (g.eylem === "muavin_kod_kontrol") {
     const { data: m } = await db.from("muavinler").select("bilgi, yuklendi_at, yukleyen").limit(1).maybeSingle();
     const { count } = await db.from("muavinler").select("ortak_no", { count: "exact", head: true });
@@ -778,9 +818,11 @@ async function muavinYukleme(g: any, ip: string) {
   if (g.eylem === "muavin_tamamla") {
     const { count } = await db.from("muavin_yukleme").select("ortak_no", { count: "exact", head: true }).eq("yukleme_id", k.yukleme_id);
     if (!count || count !== Number(g.adet)) throw new Hata(`Yükleme eksik kaldı (${count ?? 0} / ${Number(g.adet) || 0}). Önceki muavin değiştirilmedi; tekrar deneyin.`);
-    // Kod tek kullanımlık: aynı anda iki tamamlama olmasın
-    const { data: kilit } = await db.from("muavin_kodlari").update({ kullanildi: true }).eq("kod", k.kod).eq("kullanildi", false).select("kod");
-    if (!kilit?.length) throw new Hata("Bu kodla yükleme zaten tamamlandı.");
+    // Kod (ya da bilgisayarın o anki gönderimi) tek kullanımlık: aynı anda iki tamamlama olmasın
+    const { data: kilit } = k.bilgisayar
+      ? await db.from("muavin_bilgisayarlar").update({ yukleme_id: null }).eq("id", k.bilgisayar.id).eq("yukleme_id", k.yukleme_id).select("id")
+      : await db.from("muavin_kodlari").update({ kullanildi: true }).eq("kod", k.kod).eq("kullanildi", false).select("kod");
+    if (!kilit?.length) throw new Hata("Bu yükleme zaten tamamlandı.");
     const { data: n, error } = await db.rpc("muavin_degistir", { p_yukleme: k.yukleme_id, p_yukleyen: k.ad ?? null });
     if (error) throw error;
     await muavinKlasoruSil().catch(() => {});
@@ -795,6 +837,7 @@ async function muavinYukleme(g: any, ip: string) {
       const r = await bildir({ cihazlar }, "📒 Hesap özetiniz güncellendi", "Hesap dökümünüze ana sayfadaki Hesap Özeti tuşundan bakabilirsiniz.", { sayfa: "muavin" });
       bildirilen = r.basarili ?? 0;
     }
+    if (k.bilgisayar) await bildir(["baskan", "muhasebe"], "📒 Hesap özetleri güncellendi", `${n} ortağın hesap özeti Muhasebe-İletişim'den gönderildi.`, { sayfa: "muavinler" }).catch(() => {});
     return { adet: n, bildirilen };
   }
   throw new Hata("Bilinmeyen işlem.");
@@ -2031,6 +2074,18 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { kod, son };
     }
 
+    case "muavin_bilgisayarlar": {
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Bu işlem size açık değil.", 403);
+      const { data } = await db.from("muavin_bilgisayarlar").select("id, ad, baglayan, son_kullanim, created_at").order("created_at");
+      return { bilgisayarlar: data ?? [] };
+    }
+
+    case "muavin_bilgisayar_sil": {
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Bu işlem size açık değil.", 403);
+      await db.from("muavin_bilgisayarlar").delete().eq("id", Number(g.id));
+      return { tamam: true };
+    }
+
     case "muavin_liste": {
       // Yönetici, YK ve muhasebe: bütün ortakların muavin özeti
       if (!MUAVIN_GOREN.includes(rol)) throw new Hata("Ortak muavinlerini yalnızca yönetici, YK ve muhasebe görür.", 403);
@@ -2851,7 +2906,7 @@ Deno.serve(async (req) => {
     if (g.eylem === "giris") return yanit(await giris(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "ortak_kayit") return yanit(await ortakKayit(g));
     if (g.eylem === "bilgisayar_kontrol") return yanit(await bilgisayarKontrol(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
-    if (["muavin_kod_kontrol", "muavin_parca", "muavin_tamamla"].includes(g.eylem)) {
+    if (["muavin_kod_kontrol", "muavin_parca", "muavin_tamamla", "muavin_bagla", "muavin_baslat"].includes(g.eylem)) {
       return yanit(await muavinYukleme(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     }
     const u = await kimlik(g);

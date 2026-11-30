@@ -3640,8 +3640,19 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
 
   let muavinVeri = null, muavinAra = "";
+  let muavinBagli = null;
+  function muavinBagliHtml() {
+    if (!muavinBagli) return `<p class="ipucu">Bağlı bilgisayarlar yükleniyor…</p>`;
+    return muavinBagli.length ? muavinBagli.map((x) => `<div class="muavin-bagli-satir"><span><b>💻 ${kac(x.ad || "Muhasebe-İletişim")}</b><small>Bağlayan: ${kac(x.baglayan || "—")} · ${tarihSaat(x.created_at)}${x.son_kullanim ? ` · Son gönderim: ${tarihSaat(x.son_kullanim)}` : ""}</small></span>
+      <button type="button" class="kucuk-dugme tehlike" data-muavin-bagli-sil="${x.id}">Kaldır</button></div>`).join("") : `<p class="ipucu">Henüz bağlı bilgisayar yok.</p>`;
+  }
+  async function muavinBagliYukle() {
+    try { muavinBagli = (await api("muavin_bilgisayarlar")).bilgisayarlar; } catch { muavinBagli = []; }
+    const k = $("#muavinler [data-muavin-bagli-liste]"); if (k) k.innerHTML = muavinBagliHtml();
+  }
   async function muavinlerAc() {
     if (!MUAVIN_GOREN.includes(oturum?.rol)) return;
+    if (["baskan", "muhasebe"].includes(oturum?.rol)) muavinBagliYukle();
     if (location.hash !== "#muavinler") history.replaceState(history.state, "", "#muavinler");
     goster("muavinler");
     if (!muavinVeri) $("#muavinler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -3663,7 +3674,11 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#muavinler").innerHTML = `
       <button class="geri geri-tam" type="button" data-muavin-geri>← Geri</button>
       <div class="muavin-ust">${b ? `<b>📒 ${b.adet} ortağın muavini</b><span>Hesap tarihi: ${kac(b.hesap_tarihi)} · Yüklendi: ${tarihSaat(b.yuklendi_at)}${b.yukleyen ? " · " + kac(b.yukleyen) : ""}</span>` : `<b>📒 Henüz muavin yüklenmedi</b>`}</div>
-      ${v.yukleyebilir ? `<button type="button" class="ana-dugme" data-muavin-kod>💻 Bilgisayardan muavin yükle</button><div data-muavin-kod-kutu></div>` : ""}
+      ${v.yukleyebilir ? `<div class="kart muavin-bagli"><b>🔗 Muhasebe-İletişim'den doğrudan gönderme</b>
+        <small class="ipucu">Muhasebe, Faiz Hesaplama'daki <b>Sporkent Asistan'a Gönder</b> tuşuyla hesap özetlerini kod sormadan gönderir. Bilgisayar bir kez bağlanır: aşağıdaki tuştan kod alın, programda ilk basışta istenen yere yazın.</small>
+        <div data-muavin-bagli-liste>${muavinBagliHtml()}</div>
+        <button type="button" class="ana-dugme" data-muavin-kod data-bagla="1">🔗 Bilgisayarı bağlamak için kod al</button></div>
+      <div data-muavin-kod-kutu></div>` : ""}
       ${v.muavinler.length ? `<input class="davet-ara" type="search" placeholder="Ortak no ya da isim" data-muavin-ara value="${kac(muavinAra)}" autocomplete="off">
       <div class="muavin-liste" data-muavin-liste>${muavinListeHtml()}</div>` : ""}
       <p class="ipucu">🔒 Her muavin açılışı kaydedilir. Ortaklar yalnızca kendi muavinlerini görür.</p>`;
@@ -3676,7 +3691,26 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (e.target.closest("[data-muavin-geri]")) { if (history.state?.yk || history.state?.muh) history.back(); else yonetimIsleriAc(); return; }
     const satir = e.target.closest("[data-muavin-satir]");
     if (satir && e.target.closest("[data-muavin-pdf]")) return muavinPdfHazirla(satir, Number(satir.dataset.muavinSatir));
+    const bs = e.target.closest("[data-muavin-bagli-sil]");
+    if (bs) {
+      if (!confirm("Bu bilgisayarın bağlantısı kaldırılsın mı? Muhasebe-İletişim'den gönderebilmesi için yeniden bağlanması gerekir.")) return;
+      try { await api("muavin_bilgisayar_sil", { id: Number(bs.dataset.muavinBagliSil) }); mesaj("Bağlantı kaldırıldı."); await muavinBagliYukle(); } catch (err) { mesaj(err.message); }
+      return;
+    }
     const kb = e.target.closest("[data-muavin-kod]");
+    if (kb && kb.dataset.bagla) {
+      kb.disabled = true;
+      try {
+        const r = await api("muavin_kod_al");
+        $("#muavinler [data-muavin-kod-kutu]").innerHTML = `<div class="kart muavin-kod">
+          <p>Muhasebe-İletişim'de <b>1 · Muhasebe</b> sayfasındaki <b>Sporkent Asistan'a Gönder</b> tuşuna basın. Sorulan yere bu kodu yazın:</p>
+          <b class="muavin-kod-yazi">${kac(r.kod)}</b>
+          <small class="ipucu">Kod ${new Date(r.son).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}'e kadar (30 dakika) geçerlidir. Bir kez yazılır; bilgisayar bundan sonra kod sormadan gönderir.</small>
+          <div class="davet-tel"><a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent("Sporkent Asistan bağlantı kodu: " + r.kod)}" target="_blank" rel="noopener">WhatsApp ile gönder</a></div></div>`;
+      } catch (err) { mesaj(err.message); }
+      kb.disabled = false;
+      return;
+    }
     if (kb) {
       kb.disabled = true;
       try {
