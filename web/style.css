@@ -1876,3 +1876,5 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .personel-sirala.acik { background: #2b6f93; color: #fff; }
 .personel-kart.sirali img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .personel-kimlik > .personel-sag { flex: none; min-width: 0; }
+.belge-kart .belge-tarih { display: block; color: var(--soluk, #667); font-size: 15px; margin: 0 2px 2px; }
+.belge-kart .belge-tarih + .pdf-onizleme { margin-top: 6px; }
