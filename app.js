@@ -3107,7 +3107,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     }
     // Restoran ve Muhasebe: paylaşımlar (en yenisi üstte) önce, yeni paylaşım penceresi en altta
     const onayNotu = v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
-    $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + form;
+    // Sporkent 87 / Restoran Ödeme Tablosu: yenisi gelince öncekiler silinir (2026-12-01)
+    const yenileNotu = b === "muhasebe" && !masraf && v.yonetir ? `<p class="ipucu tablo-yenile">♻️ Yeni tablo paylaştığınızda öncekiler herkesin ekranından kendiliğinden silinir; yalnız en son tablo görünür.</p>` : "";
+    $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + yenileNotu + form;
   }
   // ---------- PDF önizleme: ilk sayfa JPEG'e çizilir, sayfadaki en büyük yazı başlık sayılır ----------
   const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
@@ -4015,19 +4017,37 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // ---------- TG Sohbeti (2026-12-01, kullanıcı isteği): TG üyeleri, YK Başkanı ve YK üyelerinin ortak grup sohbeti.
   // Yazı, fotoğraf, PDF ve Excel gönderilir; her mesaj öbürlerine bildirim olarak gider. ----------
-  let sohbetVeri = null, sohbetZamanlayici = null;
+  // Görünüm WhatsApp'a benzer (2026-12-01, kullanıcı isteği): tam ekran, yeşil üst bant, desenli zemin, konuşma balonları, altta sabit yazı kutusu
+  let sohbetVeri = null, sohbetZamanlayici = null, sohbetDosya = null;
+  const SOHBET_RENK = ["#1f7a52", "#b4385e", "#6a4bb3", "#c0601a", "#1d6fa5", "#8a6d00", "#a23ba3", "#2e7d32", "#c62828", "#00838f"];
+  const sohbetRenk = (ad) => { let h = 0; for (const c of String(ad)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SOHBET_RENK[h % SOHBET_RENK.length]; };
+  // Klavye açılınca ekran klavyenin üstüne sığsın (Android ve iPhone)
+  function sohbetBoy() {
+    const e = $("#ekran-tgsohbet"), v = window.visualViewport; if (!e || !v) return;
+    e.style.height = v.height + "px"; e.style.top = v.offsetTop + "px";
+  }
+  window.visualViewport?.addEventListener("resize", () => { if (!$("#ekran-tgsohbet").hidden) { sohbetBoy(); const l = $("#sohbet-liste"); if (l) l.scrollTop = l.scrollHeight; } });
+  window.visualViewport?.addEventListener("scroll", () => { if (!$("#ekran-tgsohbet").hidden) sohbetBoy(); });
   async function tgSohbetAc() {
     if (!toplantiGorur()) return anaAc();
     if (location.hash !== "#tg-sohbet") history.replaceState(history.state, "", "#tg-sohbet");
     goster("tgsohbet");
+    sohbetBoy();
     if (!$("#sohbet-liste")) $("#tgsohbet").innerHTML = `
-      <div class="sohbet-ust"><b>💬 TG Sohbeti</b><small>TG üyeleri, YK Başkanı ve YK üyeleri görür ve yazar.</small></div>
-      <div id="sohbet-liste" class="sohbet-liste"><p class="bos">Yükleniyor…</p></div>
+      <div class="wa-ust">
+        <button type="button" class="wa-geri" data-genel-geri aria-label="Geri">←</button>
+        <span class="wa-avatar">TG</span>
+        <div class="wa-baslik"><b>TG Sohbeti</b><small>TG üyeleri, YK Başkanı, YK üyeleri</small></div>
+      </div>
+      <div id="sohbet-liste" class="sohbet-liste"><p class="wa-bilgi">Yükleniyor…</p></div>
       <form id="sohbet-form" class="sohbet-form">
         <div id="sohbet-ek" class="sohbet-ek" hidden></div>
         <div class="sohbet-satir">
-          <label class="sohbet-ekle" aria-label="Fotoğraf ya da dosya ekle">📎<input type="file" name="dosya" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" hidden></label>
-          <textarea name="metin" rows="1" maxlength="2000" placeholder="Mesajınızı yazın…"></textarea>
+          <div class="wa-kutu">
+            <textarea name="metin" rows="1" maxlength="2000" placeholder="Mesaj"></textarea>
+            <label class="wa-ikon" aria-label="Dosya ekle (PDF, Excel, fotoğraf)">📎<input type="file" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" hidden></label>
+            <label class="wa-ikon" aria-label="Fotoğraf çek">📷<input type="file" accept="image/*" capture="environment" hidden></label>
+          </div>
           <button type="submit" class="sohbet-gonder" aria-label="Gönder">➤</button>
         </div>
       </form>`;
@@ -4041,49 +4061,57 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function sohbetGun(t) {
     const g = new Date(t), b = new Date(); b.setHours(0, 0, 0, 0);
     const fark = Math.round((b - new Date(g.getFullYear(), g.getMonth(), g.getDate())) / 864e5);
-    return fark === 0 ? "Bugün" : fark === 1 ? "Dün" : g.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+    return fark === 0 ? "Bugün" : fark === 1 ? "Dün" : g.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
   }
-  function sohbetBalon(m) {
+  // ilk: gönderen değişti (ad yazılır, balonun köşesinde kuyruk olur)
+  function sohbetBalon(m, ilk) {
     let ic = "";
     if (m.tur === "gorsel") ic = m.url ? `<button type="button" class="sohbet-resim" data-resim="${kac(m.url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(m.url)}" alt="" loading="lazy"></button>` : `<div class="foto-bos">Fotoğraf açılamadı</div>`;
-    else if (["pdf", "excel"].includes(m.tur)) ic = m.url ? `<a class="paylasim-pdf dosya-${m.tur}" href="${kac(m.url)}" target="_blank" rel="noopener">
-        <span class="dosya-ikon">${m.tur === "excel" ? "📊" : "📄"}</span><span class="dosya-ad">${kac(m.dosya_adi || (m.tur === "excel" ? "Excel tablosu" : "PDF belgesi"))}</span></a>` : "";
+    else if (["pdf", "excel"].includes(m.tur)) ic = m.url ? `<a class="wa-dosya" href="${kac(m.url)}" target="_blank" rel="noopener">
+        <span class="wa-dosya-ikon ${m.tur}">${m.tur === "excel" ? "XLS" : "PDF"}</span><span class="wa-dosya-ad">${kac(m.dosya_adi || (m.tur === "excel" ? "Excel tablosu" : "PDF belgesi"))}</span></a>` : "";
     const saat = new Date(m.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-    return `<div class="sohbet-mesaj${m.ben ? " ben" : ""}">
-      ${m.ben ? "" : `<b class="sohbet-ad">${kac(m.ad || "")}${m.unvan ? ` <small>${kac(m.unvan)}</small>` : ""}</b>`}
-      ${ic}${m.metin ? `<p>${linkliMetin(m.metin)}</p>` : ""}
-      <span class="sohbet-saat">${saat}${m.silebilir ? ` · <button type="button" class="sohbet-sil" data-sohbet-sil="${m.id}">Sil</button>` : ""}</span>
+    const alt = `<span class="wa-alt">${m.silebilir ? `<button type="button" class="sohbet-sil" data-sohbet-sil="${m.id}">Sil</button>` : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
+    return `<div class="sohbet-mesaj${m.ben ? " ben" : ""}${ilk ? " ilk" : ""}">
+      ${!m.ben && ilk ? `<b class="sohbet-ad" style="color:${sohbetRenk(m.ad || "")}">${kac(m.ad || "")}${m.unvan ? ` <small>${kac(m.unvan)}</small>` : ""}</b>` : ""}
+      ${ic}${m.metin ? `<p>${linkliMetin(m.metin)}${alt}</p>` : alt}
     </div>`;
   }
   async function sohbetYenile(asagi) {
     const l = $("#sohbet-liste"); if (!l) return;
     let v;
-    try { v = await api("tgsohbet_liste"); } catch (e) { if (!sohbetVeri) l.innerHTML = `<p class="hata">${kac(e.message)}</p>`; return; }
+    try { v = await api("tgsohbet_liste"); } catch (e) { if (!sohbetVeri) l.innerHTML = `<p class="wa-bilgi hata">${kac(e.message)}</p>`; return; }
     const eskiSon = sohbetVeri?.mesajlar?.at(-1)?.id, yeniSon = v.mesajlar.at(-1)?.id;
-    const dipte = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160;
+    const dipte = l.scrollTop + l.clientHeight >= l.scrollHeight - 160;
     if (sohbetVeri && eskiSon === yeniSon && sohbetVeri.mesajlar.length === v.mesajlar.length) return;
     sohbetVeri = v;
-    let gun = "";
-    l.innerHTML = v.mesajlar.length ? v.mesajlar.map((m) => {
+    let gun = "", onceki = null;
+    l.innerHTML = `<p class="wa-bilgi kilit">🔒 Bu sohbeti yalnız TG üyeleri, YK Başkanı ve YK üyeleri görür.</p>` + (v.mesajlar.length ? v.mesajlar.map((m) => {
       const g = sohbetGun(m.created_at), ayrac = g !== gun ? `<div class="sohbet-gun"><span>${kac(g)}</span></div>` : "";
-      gun = g; return ayrac + sohbetBalon(m);
-    }).join("") : `<p class="bos">Henüz mesaj yok. İlk mesajı siz yazın. 👋</p>`;
-    if (asagi || dipte || eskiSon !== yeniSon) requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const ilk = !!ayrac || onceki !== (m.ben ? "ben" : m.ad);
+      gun = g; onceki = m.ben ? "ben" : m.ad;
+      return ayrac + sohbetBalon(m, ilk);
+    }).join("") : `<p class="wa-bilgi">Henüz mesaj yok. İlk mesajı siz yazın.</p>`);
+    if (asagi || dipte || eskiSon !== yeniSon) requestAnimationFrame(() => { l.scrollTop = l.scrollHeight; });
+  }
+  function sohbetEkTemizle() {
+    sohbetDosya = null; $("#sohbet-ek").hidden = true;
+    for (const i of document.querySelectorAll("#sohbet-form input[type=file]")) i.value = "";
   }
   $("#tgsohbet").addEventListener("click", async (e) => {
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
-    if (e.target.closest("[data-sohbet-ek-kaldir]")) { $("#sohbet-form [name=dosya]").value = ""; $("#sohbet-ek").hidden = true; return; }
+    if (e.target.closest("[data-sohbet-ek-kaldir]")) return sohbetEkTemizle();
     const s = e.target.closest("[data-sohbet-sil]"); if (!s) return;
     if (!confirm("Bu mesaj silinsin mi? Herkesin ekranından kalkar.")) return;
     try { await api("tgsohbet_sil", { id: Number(s.dataset.sohbetSil) }); sohbetVeri = null; await sohbetYenile(false); mesaj("Mesaj silindi."); }
     catch (err) { mesaj(err.message); }
   });
   $("#tgsohbet").addEventListener("change", (e) => {
-    if (!e.target.matches("#sohbet-form [name=dosya]")) return;
+    if (!e.target.matches("#sohbet-form input[type=file]")) return;
     const f = e.target.files?.[0], k = $("#sohbet-ek");
-    if (!f) { k.hidden = true; return; }
+    if (!f) return;
     const tur = dosyaTuru(f);
-    if (!["gorsel", "pdf", "excel"].includes(tur)) { e.target.value = ""; k.hidden = true; return alert("Buraya yalnızca fotoğraf, PDF ya da Excel gönderebilirsiniz."); }
+    if (!["gorsel", "pdf", "excel"].includes(tur)) { sohbetEkTemizle(); return alert("Buraya yalnızca fotoğraf, PDF ya da Excel gönderebilirsiniz."); }
+    sohbetDosya = f;
     k.innerHTML = `<span>${tur === "gorsel" ? "📷" : tur === "excel" ? "📊" : "📄"} ${kac(f.name)}</span><button type="button" class="kucuk-dugme" data-sohbet-ek-kaldir>✖ Kaldır</button>`;
     k.hidden = false;
   });
@@ -4095,14 +4123,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#tgsohbet").addEventListener("submit", async (e) => {
     if (!e.target.matches("#sohbet-form")) return;
     e.preventDefault();
-    const f = e.target, d = f.querySelector("button[type=submit]"), dosya = f.dosya.files?.[0], metin = f.metin.value.trim();
+    const f = e.target, d = f.querySelector("button[type=submit]"), dosya = sohbetDosya, metin = f.metin.value.trim();
     if (!dosya && !metin) return mesaj("Mesajınızı yazın ya da 📎 ile dosya ekleyin.");
     const tur = dosya ? dosyaTuru(dosya) : "metin";
     d.disabled = true; d.textContent = "…";
     try {
       const yol = dosya ? await paylasimDosyaYukle("tgsohbet", dosya) : null;
       await api("tgsohbet_yaz", { tur, metin, yol, ...(dosya ? { dosya_adi: dosya.name.replace(/\.(pdf|xlsx|xls|csv)$/i, "") } : {}) });
-      f.reset(); f.metin.style.height = ""; $("#sohbet-ek").hidden = true;
+      f.metin.value = ""; f.metin.style.height = ""; sohbetEkTemizle();
       await sohbetYenile(true);
     } catch (err) { mesaj(err.message); }
     d.disabled = false; d.textContent = "➤";
