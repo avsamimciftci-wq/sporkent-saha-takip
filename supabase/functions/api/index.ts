@@ -205,7 +205,7 @@ const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "li
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
-  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti"];
+  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet"];
 
 const temiz = (v: unknown, max = 2000) => String(v ?? "").trim().slice(0, max);
 
@@ -1332,9 +1332,10 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "muhasebe") { if (!MUHASEBE_PAYLASAN.includes(rol) && !(rol === "baskan" && g.uzanti === "jpg")) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); } // başkan: yalnızca PDF ilk sayfa görseli
       else if (g.tur === "devriye") { if (!["baskan", "mudur", "sef"].includes(rol)) throw new Hata("Bu işlem size açık değil.", 403); }
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
+      else if (g.tur === "tgsohbet") { if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
-      const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe";
+      const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe" || g.tur === "tgsohbet";
       // Duyuru, Restoran ve Muhasebe: görsel (jpg), PDF ve Excel (xlsx, xls, csv); Duyuru ve Restoran'a video da (48 saat sonra silinir)
       const videoOlur = (g.tur === "duyuru" || g.tur === "restoran") && VIDEO_UZANTI.includes(g.uzanti);
       const uzanti = g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
@@ -1831,6 +1832,43 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data, error } = await db.from("tg_toplantilar").select("id, zaman, baslik, gundem, meet, notlar, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
       if (error) throw error;
       return { ekleyebilir: toplantiYonetir(u), toplantilar: data ?? [] };
+    }
+
+    // TG Sohbeti (2026-12-01, kullanıcı isteği): TG üyeleri, YK Başkanı ve YK üyelerinin ortak grup sohbeti
+    case "tgsohbet_liste": {
+      if (!toplantiGorur(u)) throw new Hata("TG Sohbetini TG üyeleri, YK Başkanı ve YK üyeleri görür.", 403);
+      const { data, error } = await db.from("tg_sohbet").select("id, cihaz, ad, unvan, tur, metin, yol, dosya_adi, created_at").order("id", { ascending: false }).limit(300);
+      if (error) throw error;
+      const liste = (data ?? []).reverse();
+      const yollar = liste.map((x: any) => x.yol).filter(Boolean);
+      const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
+      const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
+      return { mesajlar: liste.map((x: any) => ({ id: x.id, ad: x.ad, unvan: x.unvan, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi, created_at: x.created_at,
+        url: x.yol ? harita.get(x.yol) ?? null : null, ben: x.cihaz === u.cihaz, silebilir: x.cihaz === u.cihaz || rol === "baskan" })) };
+    }
+
+    case "tgsohbet_yaz": {
+      if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403);
+      const tur = ["gorsel", "pdf", "excel"].includes(g.tur) ? g.tur : "metin";
+      const metin = temiz(g.metin, 2000);
+      const yol = tur === "metin" ? null : temiz(g.yol, 200);
+      if (tur === "metin" && !metin) throw new Hata("Mesajınızı yazın.");
+      if (tur !== "metin" && !yol?.startsWith("tgsohbet/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
+      const unvan = rol === "baskan" ? "YK Başkanı" : rol === "yonetim" ? "YK Üyesi" : ((u as any).unvan || "TG Üyesi");
+      const { data: m, error } = await db.from("tg_sohbet").insert({ cihaz: u.cihaz, ad: u.ad, unvan, rol, tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur) }).select("id").single();
+      if (error) throw error;
+      const govde = metin ? metin.slice(0, 180) : ({ gorsel: "📷 Fotoğraf gönderdi", pdf: "📄 PDF gönderdi", excel: "📊 Excel gönderdi" } as Record<string, string>)[tur];
+      const giden = await duyur({ cihazlar: await toplantiKitlesi(u.cihaz) }, `💬 TG Sohbeti · ${u.ad}`, govde, { sayfa: "tg-sohbet" });
+      return { id: m.id, ...giden };
+    }
+
+    case "tgsohbet_sil": {
+      const { data: m } = await db.from("tg_sohbet").select("id, cihaz, yol").eq("id", Number(g.id)).maybeSingle();
+      if (!m) throw new Hata("Mesaj bulunamadı.", 404);
+      if (m.cihaz !== u.cihaz && rol !== "baskan") throw new Hata("Yalnızca kendi mesajınızı silebilirsiniz.", 403);
+      await db.from("tg_sohbet").delete().eq("id", m.id);
+      if (m.yol) await db.storage.from(BUCKET).remove([m.yol]).catch(() => {});
+      return { tamam: true };
     }
 
     case "toplanti_kaydet": {
