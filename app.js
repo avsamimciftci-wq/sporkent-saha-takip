@@ -3627,19 +3627,22 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Üyeler ve Ayarlar yalnızca YK Başkanında; onay bekleyen üye varsa sayısı yazar
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=ayarlar]").hidden = !yonetici();
-    $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
-    $("#ana-kutular [data-ac=toplanti]").hidden = !(toplantiGorur() && oturum?.rol === "uye");
+    // TG Başkanı ve TG üyeleri (2026-12-01, kullanıcı isteği): YK gibi tek bir Temsilciler Grubu tuşu; TG tuşları onun içinde.
+    // Denetim Kurulu üyelerinde tuşlar eskisi gibi ana ekranda.
+    const tgUyesi = oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || "");
+    $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi() || tgUyesi;
+    $("#ana-kutular [data-ac=toplanti]").hidden = true;
     // Tuşta yaklaşan toplantının günü yazsın
     if (toplantiGorur()) api("toplanti_liste").then((v) => { if (!toplantiDuzen) toplantiVeri = gorunum(v); toplantiRozeti(); }).catch(() => {});
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator"].includes(oturum?.rol);
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
     const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
-    $("#ana-kutular [data-ac=tg]").hidden = !ykGorunum;
+    $("#ana-kutular [data-ac=tg]").hidden = !(ykGorunum || tgUyesi);
     $("#ana-kutular [data-ac=belgeler]").hidden = true;
     // TG Üyeleri: TG üyelerinde var, Denetim Kurulu üyelerinde yok
-    $("#ana-kutular [data-ac=tguyeleri]").hidden = !(toplantiGorur() && oturum?.rol === "uye");
-    for (const k of ["genelkurul", "butce", "anasozlesme", "yonetmelik"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !belgeGorur() || ykGorunum;
+    $("#ana-kutular [data-ac=tguyeleri]").hidden = true;
+    for (const k of ["genelkurul", "butce", "anasozlesme", "yonetmelik"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !belgeGorur() || ykGorunum || tgUyesi;
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -3955,7 +3958,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // ---------- Temsilciler Grubu (2026-11-30, kullanıcı isteği): YK Başkanı ve YK üyeleri, TG üyelerinin ana ekranında
   // öbür ortaklardan farklı olarak gördüğü tuşları burada görür ve açar (TG üyesinin gördüğü sayfanın aynısı) ----------
   function tgAc() {
-    if (!["baskan", "yonetim"].includes(oturum?.rol)) return anaAc();
+    if (!toplantiGorur()) return anaAc(); // YK Başkanı, YK üyeleri, TG Başkanı ve TG üyeleri
     if (location.hash !== "#temsilciler-grubu") history.replaceState(history.state, "", "#temsilciler-grubu");
     goster("tg");
     $("#tg-ekran").innerHTML = `
@@ -3968,14 +3971,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <button type="button" class="ana-kutu ak-yonetmelik" data-tg-ac="yonetmelik"><span>📗</span>Çalışma Yönetmeliği</button>
         <button type="button" class="ana-kutu ak-toplanti" data-tg-ac="toplanti"><span>🎥</span>TG Toplantıları<small></small></button>
       </div>
-      <div class="kart tg-not"><b>TG üyelerinde ayrıca farklı olanlar</b>
+      ${oturum?.rol === "uye" ? "" : `<div class="kart tg-not"><b>TG üyelerinde ayrıca farklı olanlar</b>
         <ul>
           <li><b>👤 Parsel Temsilcileri:</b> ortak yalnızca kendi parsel temsilcisini görür; TG üyesi bütün parsel temsilcilerini görür.</li>
           <li>Parsel temsilcisi olan TG üyesi, kendi parseli için <b>👨‍👩‍👧 Katılım Onayları</b> ve <b>📝 Saha Takip Onayları</b> tuşlarını da görür (ortak yakınlarının katılımını ve parselindeki Saha Takip kayıtlarını onaylar).</li>
           <li><b>📒 Hesap Özeti:</b> TG üyesi de öbür ortaklar gibi yalnızca kendi hesap özetini görür.</li>
           <li><b>🎥 TG Toplantıları:</b> TG üyeleri, YK Başkanı ve YK üyeleri görür ve katılır; Denetim Kurulu üyeleri görmez.</li>
           <li><b>👥 TG Üyeleri:</b> TG üyeleri, YK Başkanı ve YK üyeleri görür; Denetim Kurulu üyeleri görmez.</li>
-        </ul></div>`;
+        </ul></div>`}`;
     toplantiRozeti(); kutuYanipSon();
   }
   $("#tg-ekran").addEventListener("click", (e) => {
