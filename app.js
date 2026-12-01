@@ -3036,13 +3036,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       ic = p.url ? `<video class="paylasim-video" src="${kac(p.url)}#t=0.1" controls playsinline preload="metadata"></video>` : `<div class="foto-bos">Video açılamadı</div>`;
       if (kalan) ic += `<small class="video-sure">🎬 Video ${p.onay_bekliyor ? "onaylandıktan 48 saat sonra" : `${kalan} saat sonra`} kendiliğinden silinecek</small>`;
     }
-    return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·") ? " masraf" : ""}">
+    const masrafKart = b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·");
+    // Resimli duyuru çerçevesiz (2026-12-01, kullanıcı isteği); Aylık Masraflar Listesi'nde başlık kırmızı alanda yazdığı için alttaki yazı tekrarlanmaz
+    return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${masrafKart ? " masraf" : ""}${p.tur === "gorsel" && p.url ? " gorselli" : ""}">
       ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
         <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
         ${(p.silebilir ?? yonetir) ? `<button type="button" class="kucuk-dugme tehlike" data-paylasim-sil="${p.id}">🗑 Sil</button>` : ""}</div>
       ${ic}
-      ${p.metin ? (() => { const ilk = String(p.metin).match(URL_RE)?.[0]; return `${ilk ? linkKarti(urlTemiz(ilk)) : ""}<p class="paylasim-metin">${linkliMetin(p.metin)}</p>`; })() : ""}
+      ${p.metin && !(masrafKart && p.tur === "pdf" && p.onizleme) ? (() => { const ilk = String(p.metin).match(URL_RE)?.[0]; return `${ilk ? linkKarti(urlTemiz(ilk)) : ""}<p class="paylasim-metin">${linkliMetin(p.metin)}</p>`; })() : ""}
     </article>`;
   }
   function paylasimCiz(b, v) {
@@ -4107,7 +4109,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function sohbetBalon(m, ilk) {
     let ic = "";
     if (m.tur === "gorsel") ic = m.url ? `<button type="button" class="sohbet-resim" data-resim="${kac(m.url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(m.url)}" alt="" loading="lazy" draggable="false"></button>` : `<div class="foto-bos">Fotoğraf açılamadı</div>`;
-    else if (["pdf", "excel"].includes(m.tur)) ic = m.url ? `<a class="wa-dosya" href="${kac(m.url)}" target="_blank" rel="noopener" draggable="false">
+    else if (["pdf", "excel"].includes(m.tur)) ic = m.url ? `<a class="wa-dosya" href="${kac(m.url)}" target="_blank" rel="noopener" draggable="false"${m.tur === "pdf" ? " data-pdf" : ""}>
         <span class="wa-dosya-ikon ${m.tur}">${m.tur === "excel" ? "XLS" : "PDF"}</span><span class="wa-dosya-ad">${kac(m.dosya_adi || (m.tur === "excel" ? "Excel tablosu" : "PDF belgesi"))}</span></a>` : "";
     else if (m.tur === "ses") ic = m.url ? `<div class="wa-ses" data-ses="${kac(m.url)}" data-sure="${Number(m.sure) || 0}">
         <button type="button" class="wa-ses-oynat" data-ses-oynat aria-label="Sesli mesajı dinle">▶</button>
@@ -4864,13 +4866,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </div>` : ""}
       </div>`;
     };
-    // TG Üyeleri ekranında önce Yönetim Kurulu (YK Başkanı, YK üyeleri), sonra TG üyeleri (2026-12-01, kullanıcı isteği).
+    // TG Üyeleri ekranında YK Başkanı ve YK üyeleri de görünür (2026-12-01, kullanıcı isteği).
     // YK kartları burada yalnız gösterilir; düzeltmesi Yönetim Kurulu kartlarından yapılır.
-    const tgYk = ykGrup === "tg" ? v.kisiler.filter((p) => p.grup === "yk") : [];
-    const liste = (dizi) => dizi.map((p) => (p.grup === "yk" && ykGrup === "tg") ? kart({ ...p, _salt: true }) : kart(p)).join("");
-    const icerik = tgYk.length
-      ? `<h3 class="tg-bolum">🏛️ Yönetim Kurulu</h3>${liste(tgYk)}<h3 class="tg-bolum">👥 Temsilciler Grubu</h3>${liste(v.kisiler.filter((p) => p.grup !== "yk"))}`
-      : v.kisiler.map(kart).join("");
+    // Sıra sunucudan gelir: TG Başkanı, YK Başkanı, YK üyeleri, öbür TG üyeleri alfabetik (ayrı başlık yok)
+    const icerik = v.kisiler.map((p) => (p.grup === "yk" && ykGrup === "tg") ? kart({ ...p, _salt: true }) : kart(p)).join("");
     $("#ykiletisim").innerHTML = `
       ${YK_GRUP[ykGrup].ust ? `<p class="modul-alt">${YK_GRUP[ykGrup].ust}</p>` : ""}
       ${v.kisiler.length ? icerik : `<p class="bos">${v.duzenler ? `Henüz kimse eklenmedi. Aşağıdaki tuşla ${YK_GRUP[ykGrup].uye} ekleyin.` : "Bilgiler yakında eklenecek."}</p>`}
@@ -5175,6 +5174,96 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     d.disabled = false; d.textContent = eski;
   });
   window.addEventListener("popstate", () => resimKapat(true));
+
+  // ---------- Uygulama içi PDF görüntüleyici (2026-12-01, kullanıcı isteği) ----------
+  // Duyuru, belge, muhasebe, sohbet… hangi PDF açılırsa açılsın telefonun kendi görüntüleyicisi yerine burada açılır;
+  // sol üstteki "✕ Kapat" sabit durur, kaybolmaz. Büyütme iki parmakla ya da + / − tuşlarıyla; geri tuşu da kapatır.
+  let pdfBelge = null, pdfGozcu = null, pdfOlcek = 1, pdfNo = 0;
+  const PDF_OLCEKLER = [1, 1.5, 2, 3];
+  function pdfMi(a) {
+    if (!a?.href || a.hasAttribute("download")) return false;
+    if (a.matches(".pdf-onizleme, .paylasim-pdf.dosya-pdf, .belge-ac, .muavin-ac, [data-pdf]")) return true;
+    try { return /\.pdf$/i.test(new URL(a.href, location.href).pathname); } catch { return false; }
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]"); if (!a || !pdfMi(a) || e.defaultPrevented) return;
+    e.preventDefault();
+    const ad = a.querySelector(".pdf-ad, .dosya-ad, .wa-dosya-ad")?.childNodes[0]?.textContent?.replace(/^📄\s*/, "").trim() || "PDF";
+    pdfGoster(a.href, ad);
+  }, true);
+  async function pdfGoster(url, baslik) {
+    const kutu = $("#pdf-gorucu"), alan = $("#pdf-sayfalar"), no = ++pdfNo;
+    kutu.hidden = false; document.body.classList.add("gorucu-acik");
+    $("#pdf-baslik").textContent = baslik || "PDF";
+    alan.innerHTML = `<p class="pdf-yukleniyor">Yükleniyor…</p>`; pdfOlcek = 1; alan.style.width = "100%"; $("#pdf-alan").scrollTo(0, 0);
+    history.pushState({ ...(history.state || {}), pdf: 1 }, "", location.hash || "#");
+    try {
+      const lib = await pdfjsAl();
+      const doc = await lib.getDocument({ url }).promise;
+      if (no !== pdfNo || kutu.hidden) { doc.destroy(); return; }
+      pdfBelge = doc; alan.innerHTML = "";
+      const ilk = (await doc.getPage(1)).getViewport({ scale: 1 });
+      for (let i = 1; i <= doc.numPages; i++) {
+        const d = document.createElement("div"); d.className = "pdf-sayfa"; d.dataset.sayfa = i;
+        d.style.aspectRatio = `${ilk.width} / ${ilk.height}`; alan.append(d);
+      }
+      // Yalnız ekrana yakın sayfalar çizilir, uzaklaşanlar boşaltılır (telefon belleği dolmasın)
+      pdfGozcu = new IntersectionObserver((ler) => ler.forEach((g) => g.isIntersecting ? pdfSayfaCiz(g.target, no) : pdfSayfaBosalt(g.target)), { root: $("#pdf-alan"), rootMargin: "150% 0px" });
+      alan.querySelectorAll(".pdf-sayfa").forEach((d) => pdfGozcu.observe(d));
+    } catch {
+      if (no !== pdfNo) return;
+      alan.innerHTML = `<div class="pdf-hata"><p>PDF burada açılamadı.</p><a class="ana-dugme" href="${kac(url)}" target="_blank" rel="noopener" download>📄 Telefonda aç</a></div>`;
+    }
+  }
+  async function pdfSayfaCiz(d, no) {
+    if (!pdfBelge || d.dataset.cizili === String(pdfOlcek)) return;
+    const olcek = pdfOlcek; d.dataset.cizili = String(olcek);
+    try {
+      const s = await pdfBelge.getPage(Number(d.dataset.sayfa));
+      if (no !== pdfNo) return;
+      const v1 = s.getViewport({ scale: 1 });
+      d.style.aspectRatio = `${v1.width} / ${v1.height}`;
+      const px = Math.min(2600, d.clientWidth * (window.devicePixelRatio || 1) * 1.25);
+      const v = s.getViewport({ scale: px / v1.width });
+      const c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
+      const cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height);
+      await s.render({ canvasContext: cx, viewport: v }).promise;
+      if (no !== pdfNo || d.dataset.cizili !== String(olcek)) return;
+      d.querySelector("canvas")?.remove(); d.append(c);
+    } catch { delete d.dataset.cizili; }
+  }
+  function pdfSayfaBosalt(d) { const c = d.querySelector("canvas"); if (c) { c.width = c.height = 0; c.remove(); } delete d.dataset.cizili; }
+  function pdfYakinlastir(yeni, merkezX = 0.5, merkezY = 0.5) {
+    yeni = Math.max(1, Math.min(3, yeni)); if (Math.abs(yeni - pdfOlcek) < 0.01) return;
+    const a = $("#pdf-alan"), sx = (a.scrollLeft + a.clientWidth * merkezX) / a.scrollWidth, sy = (a.scrollTop + a.clientHeight * merkezY) / a.scrollHeight;
+    pdfOlcek = yeni; $("#pdf-sayfalar").style.width = `${yeni * 100}%`;
+    a.scrollLeft = sx * a.scrollWidth - a.clientWidth * merkezX; a.scrollTop = sy * a.scrollHeight - a.clientHeight * merkezY;
+    clearTimeout(pdfYakinlastir.z);
+    pdfYakinlastir.z = setTimeout(() => { if (!pdfGozcu) return; $("#pdf-sayfalar").querySelectorAll(".pdf-sayfa").forEach((d) => { pdfGozcu.unobserve(d); pdfGozcu.observe(d); }); }, 250);
+  }
+  $("#pdf-gorucu").addEventListener("click", (e) => {
+    const y = e.target.closest("[data-pdf-yakin]"); if (!y) return;
+    pdfYakinlastir(Number(y.dataset.pdfYakin) > 0 ? (PDF_OLCEKLER.find((o) => o > pdfOlcek + 0.01) ?? 3) : ([...PDF_OLCEKLER].reverse().find((o) => o < pdfOlcek - 0.01) ?? 1));
+  });
+  // İki parmakla büyütme: sayfanın kendisi büyümez (Kapat tuşu ekrandan kaçmasın), yalnız belge büyür
+  (() => {
+    const a = $("#pdf-alan"); let ilk = 0, ilkOlcek = 1, mx = 0.5, my = 0.5;
+    const ara = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    a.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { ilk = ara(e.touches); ilkOlcek = pdfOlcek; const r = a.getBoundingClientRect();
+      mx = ((e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left) / r.width; my = ((e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top) / r.height; } }, { passive: true });
+    a.addEventListener("touchmove", (e) => { if (e.touches.length === 2 && ilk) { e.preventDefault(); pdfYakinlastir(ilkOlcek * ara(e.touches) / ilk, mx, my); } }, { passive: false });
+    a.addEventListener("touchend", (e) => { if (e.touches.length < 2) ilk = 0; }, { passive: true });
+  })();
+  function pdfKapat(geriden) {
+    const kutu = $("#pdf-gorucu"); if (kutu.hidden) return;
+    kutu.hidden = true; pdfNo++; document.body.classList.remove("gorucu-acik");
+    pdfGozcu?.disconnect(); pdfGozcu = null;
+    $("#pdf-sayfalar").querySelectorAll(".pdf-sayfa").forEach(pdfSayfaBosalt); $("#pdf-sayfalar").innerHTML = "";
+    pdfBelge?.destroy(); pdfBelge = null;
+    if (!geriden && history.state?.pdf) history.back();
+  }
+  $("#pdf-kapat").addEventListener("click", () => pdfKapat());
+  window.addEventListener("popstate", () => pdfKapat(true));
 
 
   // ---------- Yönetim iş programı (takvim): gün / hafta / ay ----------
