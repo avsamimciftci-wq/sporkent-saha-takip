@@ -1997,12 +1997,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { data: pt } = await db.from("parsel_temsilcileri").select("ad, baslik");
         const parsel = new Map((pt ?? []).map((x: any) => [adNorm(x.ad), String(x.baslik ?? "").replace(/\s*Parsel Temsilcisi\s*$/i, "").trim()]));
         const baskanMi = (x: any) => /başkan/i.test(x.gorev ?? "") ? 0 : 1;
-        const yk = kisiler.filter((x: any) => x.grup === "yk");
+        // Sıra (2026-12-01, kullanıcı isteği): TG Başkanı, YK Başkanı, YK üyeleri (Yönetim Kurulu kartlarındaki sırayla),
+        // sonra öbür TG üyeleri alfabetik. YK, TG'nin doğal üyesidir; ayrı başlık yok.
+        const yk = kisiler.filter((x: any) => x.grup === "yk").sort((a: any, b: any) => (a.sira ?? 0) - (b.sira ?? 0) || a.id - b.id);
         const ykAd = new Set(yk.map((x: any) => adNorm(x.ad)));
         // Hem YK'da hem TG'de kartı olan kişi bir kez, YK kartıyla görünür
-        const tg = kisiler.filter((x: any) => x.grup === "tg" && !ykAd.has(adNorm(x.ad)))
-          .sort((a: any, b: any) => baskanMi(a) - baskanMi(b) || String(a.ad).localeCompare(String(b.ad), "tr"));
-        kisiler = [...yk, ...tg].map((x: any) => ({ ...x, parsel: parsel.get(adNorm(x.ad)) || null }));
+        const tg = kisiler.filter((x: any) => x.grup === "tg" && !ykAd.has(adNorm(x.ad)));
+        const tgBaskan = tg.filter((x: any) => baskanMi(x) === 0);
+        const tgDiger = tg.filter((x: any) => baskanMi(x) !== 0).sort((a: any, b: any) => String(a.ad).localeCompare(String(b.ad), "tr"));
+        kisiler = [...tgBaskan, ...yk, ...tgDiger].map((x: any) => ({ ...x, parsel: parsel.get(adNorm(x.ad)) || null }));
       }
       return { duzenler: rol === "baskan", kisiler };
     }

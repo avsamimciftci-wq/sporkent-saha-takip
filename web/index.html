@@ -468,6 +468,16 @@
   </nav>
 
   <!-- Resmi tam ekran gösterir: iki parmakla büyütülür -->
+  <!-- Uygulama içi PDF görüntüleyici (2026-12-01): sol üstte her zaman duran Kapat tuşu -->
+  <div id="pdf-gorucu" class="pdf-gorucu" hidden>
+    <div class="pdf-ust">
+      <button id="pdf-kapat" class="pdf-kapat" type="button" aria-label="Kapat">✕ Kapat</button>
+      <span id="pdf-baslik" class="pdf-baslik"></span>
+      <button type="button" class="pdf-yakin" data-pdf-yakin="-1" aria-label="Küçült">−</button>
+      <button type="button" class="pdf-yakin" data-pdf-yakin="1" aria-label="Büyüt">+</button>
+    </div>
+    <div id="pdf-alan" class="pdf-alan"><div id="pdf-sayfalar" class="pdf-sayfalar"></div></div>
+  </div>
   <div id="resim-gorucu" class="resim-gorucu" hidden>
     <div id="resim-gorucu-alan" class="resim-gorucu-alan"></div>
     <button id="resim-kapat" class="resim-kapat" type="button" aria-label="Kapat">✕ Kapat</button>
