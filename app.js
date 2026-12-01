@@ -1387,6 +1387,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
+        else if (e.data.sayfa === "muhasebe-takip") misTakipAc();
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
@@ -1451,6 +1452,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#calisma-yonetmeligi") return belgelerAc("yonetmelik");
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
+    if (location.hash === "#muhasebe-takip") return misTakipAc();
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
@@ -3302,7 +3304,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
-    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti" };
+    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "🧮 Muhasebe İş Takibi" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
   let raporGun = 30, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
@@ -3587,6 +3589,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#muhasebe-ac").hidden = true;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
+    $("#mistakip-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
@@ -4493,6 +4496,67 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       mesaj(r.bildirildi ? "Toplantı kaydedildi. YK üyelerine ve TG üyelerine bildirildi." : "Kaydedildi.");
       toplantiDuzen = null; await toplantiAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+  });
+
+  // ---------- Muhasebe İş Takibi (2026-12-01, kullanıcı isteği) ----------
+  // Muhasebe aylık rutin işleri ve düzenli ödeme / beyanları "yapıldı" diye işaretler; YK Başkanı ve YK üyeleri izler.
+  // Ödemelerin son gününden 1 gün önce sabah 09.00'da muhasebeye ve YK'ya hatırlatma bildirimi gider (sunucuda).
+  let misAy = null, misVeri = null;
+  const misAyAdi = (ay) => { const [y, m] = ay.split("-").map(Number); return `${AYLAR[m - 1]} ${y}`; };
+  const misAyKaydir = (ay, n) => { const [y, m] = ay.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  const misGun = (t) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
+  async function misTakipAc(ay) {
+    if (!MUHASEBE_GOREN.includes(oturum?.rol)) return anaAc();
+    if (ay) misAy = ay;
+    if (location.hash !== "#muhasebe-takip") history.replaceState(history.state, "", "#muhasebe-takip");
+    goster("mistakip");
+    if (!misVeri) $("#mistakip").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { misVeri = await api("mis_takip", misAy ? { ay: misAy } : {}); misAy = misVeri.ay; misCiz(); }
+    catch (e) { $("#mistakip").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function misCiz() {
+    const v = misVeri, buAy = v.bugun.slice(0, 7);
+    const yapilan = (l) => l.filter((x) => x.yapildi_at).length;
+    const durum = (x, odeme) => {
+      if (x.yapildi_at) return `<span class="mis-durum tamam">✅ Yapıldı · ${kac(x.yapan || "")} · ${tarihSaat(x.yapildi_at)}</span>`;
+      if (odeme && x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
+      if (odeme && x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
+      if (!odeme && v.ay < buAy) return `<span class="mis-durum gecikti">⚠ Yapıldı işaretlenmedi</span>`;
+      return `<span class="mis-durum bekliyor">⏳ Bekliyor</span>`;
+    };
+    const tus = (x) => v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}" data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
+      : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
+    $("#mistakip").innerHTML = `
+      <div class="mis-ay">
+        <button type="button" class="ikincil" data-mis-ay="-1" aria-label="Önceki ay">‹</button>
+        <b>${misAyAdi(v.ay)}</b>
+        <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay > buAy ? "disabled" : ""}>›</button>
+      </div>
+      <p class="mis-ozet">💳 Ödeme ve beyan: <b>${yapilan(v.odemeler)} / ${v.odemeler.length}</b> · 📋 Rutin iş: <b>${yapilan(v.rutin)} / ${v.rutin.length}</b></p>
+      ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
+      <h3 class="mis-baslik">💳 Ödeme ve beyan takvimi</h3>
+      <p class="ipucu">Son günden 1 gün önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider.</p>
+      ${v.odemeler.map((o) => `<div class="mis-satir${o.yapildi_at ? " yapildi" : ""}">
+        ${tus(o)}
+        <div class="mis-yazi"><b>${kac(o.ad)}</b>
+          <small>Son gün: <b>${misGun(o.son_gun)}</b> · ${kac(o.periyot)}</small>
+          ${durum(o, true)}</div>
+      </div>`).join("")}
+      <h3 class="mis-baslik">📋 Aylık rutin işler</h3>
+      ${v.rutin.map((r, i) => `<div class="mis-satir${r.yapildi_at ? " yapildi" : ""}">
+        ${tus(r)}
+        <div class="mis-yazi"><b><span class="mis-no">${i + 1}.</span> ${kac(r.metin)}</b>${durum(r, false)}</div>
+      </div>`).join("")}`;
+  }
+  $("#mistakip").addEventListener("click", async (e) => {
+    const a = e.target.closest("[data-mis-ay]");
+    if (a) { misVeri = null; return misTakipAc(misAyKaydir(misAy, Number(a.dataset.misAy))); }
+    const b = e.target.closest("[data-mis]"); if (!b || b.disabled) return;
+    const yapildi = b.dataset.yapildi === "1";
+    if (!yapildi && !confirm("Bu iş 'yapılmadı' olarak geri alınsın mı?")) return;
+    b.disabled = true;
+    try { await api("mis_isaretle", { ay: misAy, kod: b.dataset.mis, yapildi }); await misTakipAc(); }
+    catch (err) { mesaj(err.message); b.disabled = false; }
   });
 
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
@@ -5539,6 +5603,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   for (const [id, alt] of [["#m-sporkent-ac", "sporkent"], ["#m-restoran-ac", "restoran"], ["#m-masraf-ac", "masraf"]])
     $(id).addEventListener("click", () => { muhasebeAlt = alt; if (alt === "masraf") yeniSil("masraf"); history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
+  $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-takip"); misTakipAc(); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
@@ -5669,6 +5734,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#calisma-yonetmeligi") return belgelerAc("yonetmelik");
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
+    if (location.hash === "#muhasebe-takip") return misTakipAc();
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
