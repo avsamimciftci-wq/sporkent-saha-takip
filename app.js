@@ -4034,6 +4034,17 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const SOHBET_RENK = ["#1f7a52", "#b4385e", "#6a4bb3", "#c0601a", "#1d6fa5", "#8a6d00", "#a23ba3", "#2e7d32", "#c62828", "#00838f"];
   const sohbetRenk = (ad) => { let h = 0; for (const c of String(ad)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SOHBET_RENK[h % SOHBET_RENK.length]; };
   const sohbetOzet = (m) => m.metin ? m.metin.slice(0, 140) : { gorsel: "📷 Fotoğraf", pdf: "📄 " + (m.dosya_adi || "PDF"), excel: "📊 " + (m.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj" }[m.tur] || "";
+  // Çizgi simgeler (WhatsApp'a benzer sade görünüm)
+  const SVG = (d, ek = "") => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" ${ek}>${d}</svg>`;
+  const SIMGE = {
+    atac: SVG(`<path d="M16.5 7.5l-7.6 7.6a2 2 0 0 0 2.8 2.8l8-8a4 4 0 0 0-5.7-5.7l-8.2 8.2a6 6 0 0 0 8.5 8.5l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`),
+    kamera: SVG(`<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/>`),
+    mikrofon: SVG(`<rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
+    gonder: SVG(`<path d="M3.4 20.4l17.4-7.5a1 1 0 0 0 0-1.8L3.4 3.6a.7.7 0 0 0-1 .8L4.6 11l9 1-9 1-2.2 6.6a.7.7 0 0 0 1 .8z" fill="currentColor"/>`),
+    galeri: SVG(`<rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="9.5" r="1.8" fill="currentColor"/><path d="M4 18l5-5 3.5 3.5L16 13l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`),
+    belge: SVG(`<path d="M6 2.5h8l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4a1.5 1.5 0 0 1 1-1.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2.5V8h5M8.5 13h7M8.5 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
+    cop: SVG(`<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`),
+  };
   const sureYaz = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   // Klavye açılınca ekran klavyenin üstüne sığsın (Android ve iPhone)
   function sohbetBoy() {
@@ -4059,18 +4070,23 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <div id="sohbet-yanit" class="sohbet-yanit" hidden></div>
         <div id="sohbet-ek" class="sohbet-ek" hidden></div>
         <div id="sohbet-kayit" class="wa-kayit" hidden>
-          <button type="button" class="wa-kayit-iptal" data-ses-iptal aria-label="Sesli mesajı iptal et">🗑️</button>
+          <button type="button" class="wa-kayit-iptal" data-ses-iptal aria-label="Sesli mesajı iptal et">${SIMGE.cop}</button>
           <span class="wa-kayit-nokta"></span><b id="sohbet-kayit-sure">0:00</b><span class="wa-kayit-yazi">Kaydediliyor…</span>
-          <button type="button" class="sohbet-gonder" data-ses-gonder aria-label="Sesli mesajı gönder">➤</button>
+          <button type="button" class="sohbet-gonder" data-ses-gonder aria-label="Sesli mesajı gönder">${SIMGE.gonder}</button>
+        </div>
+        <!-- 📎'ya basınca açılan ekleme paneli (WhatsApp gibi): Galeri, Kamera, Belge -->
+        <div id="sohbet-ek-panel" class="wa-ek-panel" hidden>
+          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input type="file" accept="image/*" hidden></label>
+          <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input type="file" accept="image/*" capture="environment" hidden></label>
+          <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
         </div>
         <div class="sohbet-satir">
           <div class="wa-kutu">
             <textarea name="metin" rows="1" maxlength="2000" placeholder="Mesaj"></textarea>
-            <label class="wa-ikon" aria-label="Dosya ekle (PDF, Excel)">📎<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
-            <label class="wa-ikon" aria-label="Galeriden fotoğraf seç">🖼️<input type="file" accept="image/*" hidden></label>
-            <label class="wa-ikon" aria-label="Fotoğraf çek">📷<input type="file" accept="image/*" capture="environment" hidden></label>
+            <button type="button" class="wa-ikon" data-ek-panel aria-label="Ekle: galeri, kamera, belge">${SIMGE.atac}</button>
+            <label class="wa-ikon" aria-label="Fotoğraf çek">${SIMGE.kamera}<input type="file" accept="image/*" capture="environment" hidden></label>
           </div>
-          <button type="submit" class="sohbet-gonder" aria-label="Sesli mesaj kaydet">🎤</button>
+          <button type="submit" class="sohbet-gonder mikrofon" aria-label="Sesli mesaj kaydet">${SIMGE.mikrofon}</button>
         </div>
       </form>`;
     // Her açılışta okunmamış çizgisi yeniden hesaplanır
@@ -4097,7 +4113,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <button type="button" class="wa-ses-oynat" data-ses-oynat aria-label="Sesli mesajı dinle">▶</button>
         <span class="wa-ses-cubuk"><i></i></span><span class="wa-ses-sure">${sureYaz(m.sure)}</span></div>` : `<div class="foto-bos">Sesli mesaj açılamadı</div>`;
     const saat = new Date(m.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-    const alt = `<span class="wa-alt">${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
+    const alt = `<span class="wa-alt">${m.saklandi ? `<span class="wa-saklandi" title="Saklandı: 48 saat sonra silinmez">💾</span> ` : ""}${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
     const y = m.yanit ? `<button type="button" class="wa-alinti" data-sohbet-git="${m.yanit.id}" style="--r:${m.yanit.ben ? "#06cf9c" : sohbetRenk(m.yanit.ad || "")}">
         <b>${m.yanit.ben ? "Siz" : kac(m.yanit.ad || "")}</b><span>${kac(m.yanit.ozet || "")}</span></button>` : "";
     return `<div class="sohbet-mesaj${m.ben ? " ben" : ""}${ilk ? " ilk" : ""}${m.tur === "ses" ? " ses" : ""}" data-mesaj-id="${m.id}"><span class="wa-yanit-ok" aria-hidden="true">↩</span>
@@ -4113,7 +4129,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const eskiSon = sohbetVeri?.mesajlar?.at(-1)?.id, yeniSon = v.mesajlar.at(-1)?.id;
     const dipte = l.scrollTop + l.clientHeight >= l.scrollHeight - 160;
     // Düzenleme ve sabitleme de yeniden çizdirir
-    const imza = v.mesajlar.map((m) => `${m.id}.${m.duzenlendi_at || ""}.${m.sabit ? 1 : 0}`).join(",") + "|" + (v.sabit?.id || "");
+    const imza = v.mesajlar.map((m) => `${m.id}.${m.duzenlendi_at || ""}.${m.sabit ? 1 : 0}.${m.saklandi ? 1 : 0}`).join(",") + "|" + (v.sabit?.id || "");
     sohbetVeri = v;
     if (imza === sohbetImza) return;
     sohbetImza = imza;
@@ -4124,7 +4140,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     else sb.hidden = true;
     const okunmamis = v.mesajlar.filter((m) => !m.ben && m.id > sohbetOkunan && m.id <= sohbetAcilisSon);
     let gun = "", onceki = null, cizgi = false;
-    l.innerHTML = `<p class="wa-bilgi kilit">🔒 Bu sohbeti yalnız TG üyeleri, YK Başkanı ve YK üyeleri görür.</p>` + (v.mesajlar.length ? v.mesajlar.map((m) => {
+    l.innerHTML = `<p class="wa-bilgi kilit">🔒 Bu sohbeti yalnız TG üyeleri, YK Başkanı ve YK üyeleri görür.<br>⏳ Mesajlar 48 saat sonra kendiliğinden silinir; TG Başkanı ya da YK Başkanının sakladığı mesajlar kalır.</p>` + (v.mesajlar.length ? v.mesajlar.map((m) => {
       const g = sohbetGun(m.created_at), ayrac = g !== gun ? `<div class="sohbet-gun"><span>${kac(g)}</span></div>` : "";
       let ok = "";
       if (!cizgi && okunmamis.length && m.id === okunmamis[0].id) { cizgi = true; ok = `<div class="wa-okunmamis" id="sohbet-okunmamis"><span>${okunmamis.length} okunmamış mesaj</span></div>`; }
@@ -4132,9 +4148,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       gun = g; onceki = m.ben ? "ben" : m.ad;
       return ayrac + ok + sohbetBalon(m, ilk);
     }).join("") : `<p class="wa-bilgi">Henüz mesaj yok. İlk mesajı siz yazın.</p>`);
-    const c = $("#sohbet-okunmamis");
-    if (asagi && c && eskiSon === undefined) requestAnimationFrame(() => { l.scrollTop = c.offsetTop - 8; });
-    else if (asagi || dipte || (eskiSon !== undefined && eskiSon !== yeniSon && dipte)) requestAnimationFrame(() => { l.scrollTop = l.scrollHeight; });
+    // Açılınca doğrudan en son mesajlar görünür (2026-12-01, kullanıcı isteği)
+    if (asagi || dipte) requestAnimationFrame(() => { l.scrollTop = l.scrollHeight; });
   }
   // ---- Yanıtlama ve düzenleme: yazı kutusunun üstünde bant ----
   function sohbetBant(m, baslik) {
@@ -4170,7 +4185,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function sohbetDugme() {
     const d = $("#sohbet-form .sohbet-satir .sohbet-gonder"); if (!d || d.disabled) return;
     const bos = !$("#sohbet-form textarea").value.trim() && !sohbetDosya && !sohbetDuzenle;
-    d.textContent = bos ? "🎤" : "➤";
+    d.innerHTML = bos ? SIMGE.mikrofon : SIMGE.gonder;
     d.setAttribute("aria-label", bos ? "Sesli mesaj kaydet" : "Gönder");
     d.classList.toggle("mikrofon", bos);
   }
@@ -4226,6 +4241,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       + s("yanitla", "↩️", "Yanıtla")
       + (m.metin ? s("kopyala", "📋", "Kopyala") : "")
       + (m.ben && m.tur !== "ses" ? s("duzenle", "✏️", "Düzenle") : "")
+      + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (48 saatte silinir)") : s("sakla", "💾", "Sakla (48 saat sonra silinmesin)")) : "")
       + (sohbetVeri.sabitleyebilir ? (m.sabit ? s("sabit-kaldir", "📌", "Sabitlemeyi kaldır") : s("sabitle", "📌", "Sohbetin üstüne sabitle")) : "")
       + (m.ben || oturum?.rol === "baskan" ? s("okuyanlar", "👁️", "Kimler okudu") : "")
       + (m.silebilir ? s("sil", "🗑️", "Sil", "tehlike") : ""), b);
@@ -4237,6 +4253,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         if (k === "duzenle") return sohbetDuzenleBasla(id);
         if (k === "kopyala") { await navigator.clipboard.writeText(m.metin); return mesaj("Mesaj kopyalandı."); }
         if (k === "sabitle" || k === "sabit-kaldir") { await api("tgsohbet_sabitle", { id, sabit: k === "sabitle" }); mesaj(k === "sabitle" ? "Mesaj sohbetin üstüne sabitlendi." : "Sabitleme kaldırıldı."); return sohbetYenile(false); }
+        if (k === "sakla" || k === "sakla-kaldir") { await api("tgsohbet_sakla", { id, sakla: k === "sakla" }); mesaj(k === "sakla" ? "Mesaj saklandı; 48 saat sonra silinmeyecek." : "Saklama kaldırıldı; mesaj 48 saati doldurunca silinir."); sohbetImza = ""; return sohbetYenile(false); }
         if (k === "okuyanlar") return sohbetOkuyanlar(id);
         if (k === "sil") {
           if (!confirm("Bu mesaj silinsin mi? Herkesin ekranından kalkar.")) return;
@@ -4325,6 +4342,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const so = e.target.closest("[data-ses-oynat]"); if (so) return sesOynat(so.closest(".wa-ses"));
     if (e.target.closest("[data-ses-iptal]")) { if (sesKayit) sesKayit.kayit.stop(); return; }
     if (e.target.closest("[data-ses-gonder]")) { if (sesKayit) { sesKayit.gonder = true; sesKayit.kayit.stop(); } return; }
+    if (e.target.closest("[data-ek-panel]")) { const p = $("#sohbet-ek-panel"); p.hidden = !p.hidden; return; }
+    if (!e.target.closest("#sohbet-ek-panel")) { const p = $("#sohbet-ek-panel"); if (p) p.hidden = true; }
     if (e.target.closest("[data-sohbet-ek-kaldir]")) return sohbetEkTemizle();
     if (e.target.closest("[data-sohbet-yanit-kapat]")) return sohbetBantKapat();
     const git = e.target.closest("[data-sohbet-git]");
@@ -4338,6 +4357,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#tgsohbet").addEventListener("change", (e) => {
     if (!e.target.matches("#sohbet-form input[type=file]")) return;
     const f = e.target.files?.[0], k = $("#sohbet-ek");
+    $("#sohbet-ek-panel").hidden = true;
     if (!f) return;
     const tur = dosyaTuru(f);
     if (!["gorsel", "pdf", "excel"].includes(tur)) { sohbetEkTemizle(); return alert("Buraya yalnızca fotoğraf, PDF ya da Excel gönderebilirsiniz."); }
@@ -4835,7 +4855,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
             ${p.parsel ? `<span class="tg-parsel">📍 ${kac(p.parsel)} Parsel Temsilcisi</span>` : ""}
             ${p.telefon ? `<span class="parsel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}
           </div>
-          ${v.duzenler ? `<button type="button" class="kucuk-dugme personel-duzenle" data-ykiletisim-duzenle="${p.id}">✏️</button>` : ""}
+          ${v.duzenler && !p._salt ? `<button type="button" class="kucuk-dugme personel-duzenle" data-ykiletisim-duzenle="${p.id}">✏️</button>` : ""}
         </div>
         ${tel ? `<div class="parsel-dugmeler">
           <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
@@ -4844,9 +4864,16 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </div>` : ""}
       </div>`;
     };
+    // TG Üyeleri ekranında önce Yönetim Kurulu (YK Başkanı, YK üyeleri), sonra TG üyeleri (2026-12-01, kullanıcı isteği).
+    // YK kartları burada yalnız gösterilir; düzeltmesi Yönetim Kurulu kartlarından yapılır.
+    const tgYk = ykGrup === "tg" ? v.kisiler.filter((p) => p.grup === "yk") : [];
+    const liste = (dizi) => dizi.map((p) => (p.grup === "yk" && ykGrup === "tg") ? kart({ ...p, _salt: true }) : kart(p)).join("");
+    const icerik = tgYk.length
+      ? `<h3 class="tg-bolum">🏛️ Yönetim Kurulu</h3>${liste(tgYk)}<h3 class="tg-bolum">👥 Temsilciler Grubu</h3>${liste(v.kisiler.filter((p) => p.grup !== "yk"))}`
+      : v.kisiler.map(kart).join("");
     $("#ykiletisim").innerHTML = `
       ${YK_GRUP[ykGrup].ust ? `<p class="modul-alt">${YK_GRUP[ykGrup].ust}</p>` : ""}
-      ${v.kisiler.length ? v.kisiler.map(kart).join("") : `<p class="bos">${v.duzenler ? `Henüz kimse eklenmedi. Aşağıdaki tuşla ${YK_GRUP[ykGrup].uye} ekleyin.` : "Bilgiler yakında eklenecek."}</p>`}
+      ${v.kisiler.length ? icerik : `<p class="bos">${v.duzenler ? `Henüz kimse eklenmedi. Aşağıdaki tuşla ${YK_GRUP[ykGrup].uye} ekleyin.` : "Bilgiler yakında eklenecek."}</p>`}
       ${v.duzenler ? (ykIletisimDuzen === "yeni" ? ykIletisimForm(null) : `<button type="button" class="ana-dugme" data-ykiletisim-yeni>➕ ${YK_GRUP[ykGrup].uye} ekle</button>`) : ""}`;
     if (ykIletisimDuzen !== null) $("#ykiletisim [data-ykiletisim-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
