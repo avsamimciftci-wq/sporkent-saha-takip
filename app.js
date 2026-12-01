@@ -3038,7 +3038,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     }
     const masrafKart = b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·");
     // Resimli duyuru çerçevesiz (2026-12-01, kullanıcı isteği); Aylık Masraflar Listesi'nde başlık kırmızı alanda yazdığı için alttaki yazı tekrarlanmaz
-    return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${masrafKart ? " masraf" : ""}${p.tur === "gorsel" && p.url ? " gorselli" : ""}">
+    return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${masrafKart ? " masraf" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " gorselli" : ""}">
       ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
         <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
