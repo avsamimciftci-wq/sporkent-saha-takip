@@ -1891,3 +1891,11 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .restoran-sekme.sekme-menu { background: #fdebd3; color: #7a3d00; }
 .restoran-sekme.sekme-duyuru { background: #dfe8f7; color: #1d3f6e; }
 .restoran-sekme.secili { border-color: currentColor; box-shadow: 0 0 0 3px rgba(0,0,0,.06); }
+
+/* Temsilcinin 12 saattir onaylamadığı başvuru (2026-12-01) */
+.temsilci-gecikti { display: block; background: #fde2e2; color: #8a1c1c; font-weight: 700; border-radius: 8px; padding: 4px 8px; margin-bottom: 4px; }
+
+/* Parsel temsilcisi: 12 saat kuralı (2026-12-01) */
+.temsilci-kural { background: #fff4d6; color: #6b4a00; border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
+.sure-uyari { display: block; background: #e6f0fb; color: #1d3f6e; border-radius: 8px; padding: 4px 8px; margin: 4px 0; font-weight: 600; }
+.sure-uyari.doldu { background: #fde2e2; color: #8a1c1c; }

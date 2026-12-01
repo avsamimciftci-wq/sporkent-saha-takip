@@ -1657,8 +1657,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
       <div data-bolum="onay" hidden>
       <h2>Onay bekleyenler (${bekleyen.length})</h2>
-      <p class="ipucu">Parsel temsilcisi olan parsellerin başvuruları buraya gelmez; onları temsilci onaylar, size “katıldı” bildirimi gelir.</p>
-      ${bekleyen.length ? bekleyen.map((u) => uyeSatiri(u, (u.dogrulama === "sms" ? d("sms_git", u.cihaz, "📩 SMS kodunu gönder") : d("uye_onayla", u.cihaz, "✔ Onayla")) + d("uye_sil", u.cihaz, "Reddet", "tehlike"), ayniNo(u))).join("")
+      <p class="ipucu">Parsel temsilcisi olan parsellerin başvurularını önce temsilci onaylar, size “katıldı” bildirimi gelir. Temsilci 12 saat içinde onaylamazsa başvuru buraya düşer; onaylamak ya da reddetmek size kalır.</p>
+      ${bekleyen.length ? bekleyen.map((u) => uyeSatiri(u, (u.dogrulama === "sms" ? d("sms_git", u.cihaz, "📩 SMS kodunu gönder") : d("uye_onayla", u.cihaz, "✔ Onayla")) + d("uye_sil", u.cihaz, "Reddet", "tehlike"), (u.temsilci_gecikti ? `<small class="temsilci-gecikti">⏰ Parsel temsilcisi 12 saattir onaylamadı; karar sizde.</small>` : "") + ayniNo(u))).join("")
         : `<p class="ipucu">Onay bekleyen kimse yok. 👍</p>`}
       </div>
 
@@ -3497,11 +3497,20 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   }
   function yakinCiz() {
     const liste = bekleyenYakinlar;
-    $("#yakin-liste").innerHTML = liste.length ? liste.map((y) => {
+    // 12 saat kuralı (2026-12-01): temsilci karar vermezse başvuru YK Başkanına da düşer
+    const sure = (y) => {
+      const kalan = Date.parse(y.created_at) + 12 * 3600e3 - Date.now();
+      if (!(kalan > 0)) return `<span class="sure-uyari doldu">⏰ 12 saat doldu: başvuru YK Başkanının ekranına da düştü. Onaylama ve reddetme yetkisi artık onda da var.</span>`;
+      const sa = Math.floor(kalan / 3600e3), dk = Math.floor((kalan % 3600e3) / 60000);
+      return `<span class="sure-uyari">⏳ Karar için kalan süre: <b>${sa ? `${sa} saat ` : ""}${dk} dakika</b></span>`;
+    };
+    const kural = `<p class="temsilci-kural">⏳ Gelen başvuruları <b>12 saat içinde</b> onaylayın ya da reddedin. 12 saat içinde karar vermezseniz başvuru <b>Yönetim Kurulu Başkanının</b> ekranına düşer; onaylama ve reddetme yetkisi onda da olur.</p>`;
+    $("#yakin-liste").innerHTML = kural + (liste.length ? liste.map((y) => {
       const yk = y.yakin !== false;
       return `
       <div class="yakin-kart">
         <b>${kac(y.ad)}</b>
+        ${sure(y)}
         <span>${yk ? `${kac(y.ortak_no)} No'lu ortağın${y.ortak_adi ? ` (<span style="font-weight:700">${kac(y.ortak_adi)}</span>)` : ""} yakını` : `🏠 ${kac(y.ortak_no)} No'lu Ortak (kendisi)`} · ${tarihSaat(y.created_at)}</span>
         <span class="${y.ad_uyuyor ? "eslesme-uyuyor" : "eslesme-uymuyor"} yakin-eslesme">${y.ad_uyuyor ? (yk ? "✔ Yazdığı ortak adı kooperatif kaydıyla aynı" : "✔ Adı kooperatif kaydıyla aynı") : (yk ? "✖ Yazdığı ortak adı kooperatif kaydından farklı" : "✖ Adı kooperatif kaydından farklı")}</span>
         <span class="${y.tel_uyuyor ? "eslesme-uyuyor" : "eslesme-uymuyor"} yakin-eslesme">${y.tel_uyuyor ? "✔ Telefonu kooperatif kaydında var" : yk ? "✖ Telefonu ortağın kooperatif kaydında yok" : "✖ Telefonu kooperatif kaydında yok"}</span>
@@ -3510,7 +3519,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <button type="button" class="ikincil tehlike" data-yakin-reddet="${kac(y.cihaz)}">✖ Reddet</button>
           <button type="button" class="ana-dugme" data-yakin-onayla="${kac(y.cihaz)}">✔ Onayla</button>
         </div>
-      </div>`; }).join("") : `<p class="bos">Onay bekleyen başvuru yok. 👍</p>`;
+      </div>`; }).join("") : `<p class="bos">Onay bekleyen başvuru yok. 👍</p>`);
   }
   $("#yakin-liste").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-yakin-onayla],[data-yakin-reddet]"); if (!b) return;
@@ -4669,7 +4678,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       ${v.bekleyenler.length ? v.bekleyenler.map((t) => `<div class="kart sms-talep ${t.gonderildi ? "gonderildi" : ""}" data-sms-talep="${t.id}">
           <div class="sms-talep-ust"><b>${kac(t.ortak_no)} No'lu Ortak</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
           <div>${kac(t.ad)} · 📞 ${kac(t.telefon)}</div>
-          ${t.eslesti === false ? `<p class="sms-uyari">⚠️ Davet koduyla geldi ama bu telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
+          ${t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
           <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}${t.suresi_doldu ? " · ⌛ süresi doldu" : ""}${t.kilitli ? " · ⛔ çok yanlış deneme" : ""}</small>
           <div class="sms-hazir" data-sms-hazir></div>
           <div class="dugmeler">

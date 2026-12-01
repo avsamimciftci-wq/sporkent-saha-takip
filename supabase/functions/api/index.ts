@@ -132,14 +132,21 @@ async function temsilciGorunumu(liste: any[]) {
 }
 // Katılım başvurusu: ortağın kendisi ("12 No'lu Ortak") ya da yakını ("12 No'lu Ortağın Yakını").
 // Parselinde temsilci varsa onay / ret YALNIZCA o temsilcinindir; temsilci yoksa YK Başkanının.
-const katilimBasvurusu = (x: any) => x?.rol === "uye" && !!x?.ortak_no && /No'lu (Ortak$|Ortağın Yakını)/.test(x?.unvan ?? "");
+// Parsel temsilcisine yalnızca ortak YAKINLARININ başvurusu gider (2026-12-01, kullanıcı isteği);
+// ortakların kendi başvurusu muhasebeye düşer, muhasebe kayıtlı telefona SMS ile kod gönderir
+const katilimBasvurusu = (x: any) => x?.rol === "uye" && !!x?.ortak_no && /No'lu Ortağın Yakını/.test(x?.unvan ?? "");
 async function temsilciAraliklari() {
   const { data } = await db.from("parsel_temsilcileri").select("no_bas, no_bit");
   return (data ?? []) as { no_bas: number; no_bit: number }[];
 }
 const aralikta = (ar: { no_bas: number; no_bit: number }[], no: number) => ar.some((t) => no >= t.no_bas && no <= t.no_bit);
 // YK Başkanının onayına düşmeyen (parsel temsilcisinin onaylayacağı) bekleyen başvuru mu
-const temsilciOnaylar = (x: any, ar: { no_bas: number; no_bit: number }[]) => x?.durum === "bekliyor" && !x?.dogrulama && katilimBasvurusu(x) && aralikta(ar, x.ortak_no);
+// Parselinde temsilci olan bekleyen başvuru (süreye bakmadan)
+const temsilciBekliyor = (x: any, ar: { no_bas: number; no_bit: number }[]) => x?.durum === "bekliyor" && !x?.dogrulama && katilimBasvurusu(x) && aralikta(ar, x.ortak_no);
+// 12 saat içinde temsilci onaylamazsa başvuru YK Başkanına da düşer (2026-12-01, kullanıcı isteği)
+const TEMSILCI_SURESI = 12 * 3600e3;
+const temsilciGecikti = (x: any) => !!x?.created_at && Date.now() - Date.parse(x.created_at) >= TEMSILCI_SURESI;
+const temsilciOnaylar = (x: any, ar: { no_bas: number; no_bit: number }[]) => temsilciBekliyor(x, ar) && !temsilciGecikti(x);
 
 // Temsilcinin parsellerindeki onay bekleyen katılım başvuruları (ortaklar ve yakınları)
 async function yakinBasvurulari(temsil: any[]) {
@@ -1094,9 +1101,9 @@ async function ortakKayit(g: any) {
   // YK Başkanının daha önce çıkardığı ortak numarası ve dolu grup otomatik giremez.
   const { uyuyor } = await listeyleKarsilastir(listede, yazilanAd, telefon);
   // Ortak yakını, bilgileri eşleşse de eşleşmese de hemen girmez: başvurusu parsel temsilcisine (temsilci yoksa YK Başkanına) gider
-  let otomatik = !yakinlik && (uyuyor || !!davetId);
-  // Bilgileri tutan ya da davet koduyla gelen ortak hemen girmez: muhasebe kayıtlı telefonuna SMS ile giriş kodu gönderir
-  const smsIle = !yakinlik && (uyuyor || !!davetId) && !(ayni && var_.durum === "onayli");
+  // Ortak (telefonu eşleşse de eşleşmese de) muhasebeye düşer: muhasebe kooperatifte kayıtlı telefonuna SMS ile giriş kodu gönderir
+  let otomatik = !yakinlik;
+  const smsIle = !yakinlik && !(ayni && var_.durum === "onayli");
   if (otomatik && var_?.durum === "cikarildi") otomatik = false;
   if (otomatik) {
     const { count: cikan } = await db.from("uyeler").select("cihaz", { count: "exact", head: true }).eq("ortak_no", no).eq("durum", "cikarildi");
@@ -1139,7 +1146,7 @@ async function ortakKayit(g: any) {
       const govde = yakinlik
         ? `${ad}, ${no} No'lu ortağın (${yazilanAd}) yakını olarak katılmak istiyor (${telefon}). ${uyuyor ? "🔵 Telefonu ortağın kooperatif kayıtlarında var." : "🔴 Telefonu ortağın kooperatif kayıtlarında yok."}`
         : `${ad} (${no} No'lu Ortak, ${telefon}) katılmak istiyor. ${uyuyor ? "🔵 Bilgileri örtüşüyor." : "🔴 Telefonu kooperatif kayıtlarıyla örtüşmüyor!"}`;
-      if (t) await temsilciyeBildir(t, yakinlik ? "👨‍👩‍👧 Onayınızı bekleyen ortak yakını" : "🏠 Onayınızı bekleyen ortak", govde, { sayfa: "yakinlar" });
+      if (t && yakinlik) await temsilciyeBildir(t, yakinlik ? "👨‍👩‍👧 Onayınızı bekleyen ortak yakını" : "🏠 Onayınızı bekleyen ortak", `${govde} ⏳ 12 saat içinde karar vermezseniz başvuru YK Başkanına düşer.`, { sayfa: "yakinlar" });
       else await bildir(["baskan"], yakinlik ? "Onay bekleyen ortak yakını" : "Onay bekleyen ortak", govde, { sayfa: "uyeler" });
     }
   }
@@ -1270,7 +1277,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       });
       let bekleyen: number | undefined;
       if (rol === "baskan") {
-        const { data: bk } = await db.from("uyeler").select("rol, unvan, ortak_no, durum").eq("durum", "bekliyor");
+        const { data: bk } = await db.from("uyeler").select("rol, unvan, ortak_no, durum, dogrulama, created_at").eq("durum", "bekliyor");
         const ar = await temsilciAraliklari();
         bekleyen = (bk ?? []).filter((x: any) => !temsilciOnaylar(x, ar)).length;
       }
@@ -2627,6 +2634,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         ...x,
         eslesme: x.ortak_no ? await listeyleKarsilastir(rh.get(x.ortak_no), x.ortak_adi || x.ad, x.telefon) : undefined,
         bildirim: aboneler.has(x.cihaz), ben: x.cihaz === u.cihaz,
+        // Temsilci 12 saatte onaylamadığı için YK Başkanına düşen başvuru
+        temsilci_gecikti: temsilciBekliyor(x, uyeAr) || undefined,
       })));
       return { uyeler: liste };
     }
@@ -2761,7 +2770,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const durum = eylem === "uye_cikar" ? "cikarildi" : "onayli";
       if (durum === "cikarildi") await yoneticiyeDokunma(hedef);
       if (eylem === "uye_onayla") {
-        const { data: on } = await db.from("uyeler").select("rol, unvan, ortak_no, durum, dogrulama").eq("cihaz", hedef).maybeSingle();
+        const { data: on } = await db.from("uyeler").select("rol, unvan, ortak_no, durum, dogrulama, created_at").eq("cihaz", hedef).maybeSingle();
         if ((on as any)?.dogrulama === "sms") throw new Hata("Bu ortak SMS koduyla katılır. Yönetim Kurulu ekranındaki “SMS Giriş Kodları”ndan kodu üretip SMS ile gönderin.", 400);
         if (temsilciOnaylar(on, await temsilciAraliklari())) throw new Hata("Bu başvuruyu ortağın parsel temsilcisi onaylar.", 403);
       }
@@ -3023,6 +3032,24 @@ async function toplantiKitlesi(haric?: string) {
 }
 // İki hatırlatma (2026-11-30, kullanıcı isteği): 1,5 saat önce ve 20 dakika önce. Zamanlayıcı 5 dakikada bir bakar.
 // Toplantı 30 dakikadan az kala girildiyse yalnız 20 dakika öncekini gönderir.
+// Temsilcinin 12 saattir onaylamadığı başvurular YK Başkanına bir kez bildirilir (5 dakikalık zamanlayıcıyla)
+async function basvuruGecikme() {
+  const sinir = new Date(Date.now() - TEMSILCI_SURESI).toISOString();
+  const { data } = await db.from("uyeler").select("cihaz, ad, rol, unvan, ortak_no, durum, dogrulama, created_at")
+    .eq("durum", "bekliyor").is("baskana_dustu_at", null).lte("created_at", sinir);
+  if (!data?.length) return { dusen: 0 };
+  const ar = await temsilciAraliklari();
+  const dusen = data.filter((x: any) => temsilciBekliyor(x, ar));
+  for (const x of dusen as any[]) {
+    const { data: isaret } = await db.from("uyeler").update({ baskana_dustu_at: new Date().toISOString() })
+      .eq("cihaz", x.cihaz).is("baskana_dustu_at", null).select("cihaz");
+    if (!isaret?.length) continue;
+    await bildir(["baskan"], "⏰ Onayınıza düşen başvuru",
+      `${x.ad} (${x.unvan}) başvurusunu parsel temsilcisi 12 saattir onaylamadı. Onaylayabilir ya da reddedebilirsiniz.`, { sayfa: "uyeler" });
+  }
+  return { dusen: dusen.length };
+}
+
 async function toplantiHatirlat() {
   const simdi = new Date(), sonra = (dk: number) => new Date(simdi.getTime() + dk * 60000).toISOString();
   const { data: yakin } = await db.from("tg_toplantilar").select("id, zaman, baslik, meet").is("hatirlatma_at", null)
@@ -3060,7 +3087,8 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "toplanti_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
-      return yanit(await toplantiHatirlat());
+      const [t, b] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) }))]);
+      return yanit({ ...t, basvuru: b });
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
