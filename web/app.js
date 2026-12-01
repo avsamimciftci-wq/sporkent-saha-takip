@@ -4141,6 +4141,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Düzenleme ve sabitleme de yeniden çizdirir
     const imza = v.mesajlar.map((m) => `${m.id}.${m.duzenlendi_at || ""}.${m.sabit ? 1 : 0}.${m.saklandi ? 1 : 0}`).join(",") + "|" + (v.sabit?.id || "");
     sohbetVeri = v;
+    if (asagi) sohbetDibeYapis();
     if (imza === sohbetImza) return;
     sohbetImza = imza;
     if (sohbetOkunan === null) { sohbetOkunan = v.okunan ?? 0; sohbetAcilisSon = yeniSon ?? 0; }
@@ -4159,7 +4160,23 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       return ayrac + ok + sohbetBalon(m, ilk);
     }).join("") : `<p class="wa-bilgi">Henüz mesaj yok. İlk mesajı siz yazın.</p>`);
     // Açılınca doğrudan en son mesajlar görünür (2026-12-01, kullanıcı isteği)
-    if (asagi || dipte) requestAnimationFrame(() => { l.scrollTop = l.scrollHeight; });
+    if (asagi) sohbetDibeYapis(); else if (dipte) requestAnimationFrame(() => { l.scrollTop = l.scrollHeight; });
+  }
+  // En alta in ve fotoğraflar / sesler sonradan yüklenip boy uzadıkça birkaç saniye en altta kal
+  // (önceden fotoğraflar yüklenince liste uzuyor, sohbet ortadan açılıyordu). Kullanıcı kaydırınca bırakır.
+  let sohbetYapisBitis = 0;
+  function sohbetDibeYapis() {
+    const l = $("#sohbet-liste"); if (!l) return;
+    sohbetYapisBitis = Date.now() + 5000;
+    const in_ = () => { l.scrollTop = l.scrollHeight; };
+    in_(); requestAnimationFrame(in_); setTimeout(in_, 300);
+    if (l.dataset.yapis) return;
+    l.dataset.yapis = "1";
+    const yeniden = () => { if (Date.now() < sohbetYapisBitis) in_(); };
+    l.addEventListener("load", yeniden, true);
+    l.addEventListener("loadedmetadata", yeniden, true);
+    if (window.ResizeObserver) new ResizeObserver(yeniden).observe(l);
+    for (const o of ["touchstart", "wheel", "mousedown"]) l.addEventListener(o, () => { sohbetYapisBitis = 0; }, { passive: true });
   }
   // ---- Yanıtlama ve düzenleme: yazı kutusunun üstünde bant ----
   function sohbetBant(m, baslik) {
@@ -4283,8 +4300,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </div><button type="button" class="wa-menu-satir vazgec" data-menu-kapat>Kapat</button>`;
     } catch (err) { p.remove(); mesaj(err.message); }
   }
+  let sohbetEkUrl = null;
   function sohbetEkTemizle() {
-    sohbetDosya = null; const k = $("#sohbet-ek"); if (k) k.hidden = true;
+    sohbetDosya = null; const k = $("#sohbet-ek"); if (k) { k.hidden = true; k.innerHTML = ""; }
+    if (sohbetEkUrl) { URL.revokeObjectURL(sohbetEkUrl); sohbetEkUrl = null; }
     for (const i of document.querySelectorAll("#sohbet-form input[type=file]")) i.value = "";
     sohbetDugme();
   }
@@ -4355,6 +4374,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (e.target.closest("[data-ek-panel]")) { const p = $("#sohbet-ek-panel"); p.hidden = !p.hidden; return; }
     if (!e.target.closest("#sohbet-ek-panel")) { const p = $("#sohbet-ek-panel"); if (p) p.hidden = true; }
     if (e.target.closest("[data-sohbet-ek-kaldir]")) return sohbetEkTemizle();
+    if (e.target.closest("[data-ek-onizle]") && sohbetEkUrl) return resimGoster(sohbetEkUrl);
     if (e.target.closest("[data-sohbet-yanit-kapat]")) return sohbetBantKapat();
     const git = e.target.closest("[data-sohbet-git]");
     if (git) {
@@ -4373,7 +4393,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (!["gorsel", "pdf", "excel"].includes(tur)) { sohbetEkTemizle(); return alert("Buraya yalnızca fotoğraf, PDF ya da Excel gönderebilirsiniz."); }
     if (sohbetDuzenle) sohbetBantKapat();
     sohbetDosya = f;
-    k.innerHTML = `<span>${tur === "gorsel" ? "📷" : tur === "excel" ? "📊" : "📄"} ${kac(f.name)}</span><button type="button" class="kucuk-dugme" data-sohbet-ek-kaldir>✖ Kaldır</button>`;
+    // Gönderilecek dosyanın önizlemesi (2026-12-01, kullanıcı isteği): fotoğraf küçük resim olarak görünür, dokununca büyür
+    if (sohbetEkUrl) URL.revokeObjectURL(sohbetEkUrl);
+    sohbetEkUrl = URL.createObjectURL(f);
+    const sil = `<button type="button" class="wa-ek-kaldir" data-sohbet-ek-kaldir aria-label="Kaldır">✕</button>`;
+    k.innerHTML = tur === "gorsel"
+      ? `<button type="button" class="wa-ek-resim" data-ek-onizle aria-label="Fotoğrafı büyüt"><img src="${sohbetEkUrl}" alt=""></button>
+         <div class="wa-ek-bilgi"><b>📷 Fotoğraf</b><small>İsterseniz altına açıklama yazın, sonra gönder tuşuna basın.</small></div>${sil}`
+      : `<span class="wa-dosya-ikon ${tur}">${tur === "excel" ? "XLS" : "PDF"}</span>
+         <div class="wa-ek-bilgi"><b>${kac(f.name.replace(/\.[^.]+$/, ""))}</b><small>${tur === "excel" ? "Excel tablosu" : "PDF belgesi"} · ${Math.max(1, Math.round(f.size / 1024))} KB</small></div>${sil}`;
     k.hidden = false;
     sohbetDugme();
   });
