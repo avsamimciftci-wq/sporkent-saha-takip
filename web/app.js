@@ -247,7 +247,7 @@
   }
   // YK Başkanı: ana sayfadaki tuşlar ortağın gördüğü gibi açılır; veri girişi ve ayarlar yalnızca "Ayarlar ve Veri Girişi"nden
   let veriGirisi = false;
-  const VERI_EKRANLARI = ["duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti"];
+  const VERI_EKRANLARI = ["duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti", "mistakip"];
   const baskanGorunum = () => oturum?.rol === "baskan" && !veriGirisi;
   function gorunum(v) {
     if (!v || !baskanGorunum()) return v;
@@ -256,7 +256,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["tg", "toplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin"];
+  const GERI_EKRANLARI = ["tg", "toplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -269,8 +269,9 @@
   document.addEventListener("click", (e) => {
     if (!e.target.closest("[data-genel-geri]")) return;
     const s = history.state;
-    if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon || s?.tg) return history.back();
+    if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon || s?.tg || s?.mis) return history.back();
     const ad = document.querySelector(".ekran:not([hidden])")?.id.replace("ekran-", "");
+    if (ad === "mistakip" && misSekme && !veriGirisi) return misTakipAc(null, null);
     if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("ayarlar");
     anaAc();
   });
@@ -1387,7 +1388,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
-        else if (e.data.sayfa === "muhasebe-takip") misTakipAc();
+        else if (e.data.sayfa === "muhasebe-takip" || e.data.sayfa === "muhasebe-odeme") misTakipAc(null, e.data.sayfa === "muhasebe-odeme" ? "odeme" : null);
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
@@ -1452,7 +1453,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#calisma-yonetmeligi") return belgelerAc("yonetmelik");
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
-    if (location.hash === "#muhasebe-takip") return misTakipAc();
+    if (location.hash === "#muhasebe-takip") return misTakipAc(null, null);
+    if (location.hash === "#muhasebe-odeme") return misTakipAc(null, "odeme");
+    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin");
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
@@ -1490,10 +1493,12 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const sonGorulme = (t) => t ? "Son görülme: " + tarihSaat(t) : "";
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
-    ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["tguyeleri", "👥", "TG Üyeleri kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"]];
+    ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["tguyeleri", "👥", "TG Üyeleri kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
+    ["misodeme", "💳", "Ödeme ve Beyan Takvimi"], ["misrutin", "📋", "Muhasebe Aylık Rutin İşler"]];
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
-    belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol") };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler" };
+    belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
+    misodeme: () => { misVeri = null; misTakipAc(null, "odeme"); }, misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); } };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misodeme: "muhasebe-odeme", misrutin: "muhasebe-rutin" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -4499,25 +4504,76 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
 
   // ---------- Muhasebe İş Takibi (2026-12-01, kullanıcı isteği) ----------
-  // Muhasebe aylık rutin işleri ve düzenli ödeme / beyanları "yapıldı" diye işaretler; YK Başkanı ve YK üyeleri izler.
-  // Ödemelerin son gününden 1 gün önce sabah 09.00'da muhasebeye ve YK'ya hatırlatma bildirimi gider (sunucuda).
-  let misAy = null, misVeri = null;
+  // İçinde iki tuş: 💳 Ödeme ve Beyan Takvimi, 📋 Aylık Rutin İşler. Muhasebe "yapıldı" diye işaretler; YK Başkanı ve YK üyeleri izler.
+  // Ödemelerin son gününden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
+  // YK Başkanı Ayarlar ve Veri Girişi'nden açınca kalemleri ekler, değiştirir, siler.
+  let misAy = null, misVeri = null, misSekme = null, misDuzen = null; // misSekme: null (menü) | "odeme" | "rutin"; misDuzen: null | "yeni" | kod
+  const MIS_ADRES = { null: "#muhasebe-takip", odeme: "#muhasebe-odeme", rutin: "#muhasebe-rutin" };
   const misAyAdi = (ay) => { const [y, m] = ay.split("-").map(Number); return `${AYLAR[m - 1]} ${y}`; };
   const misAyKaydir = (ay, n) => { const [y, m] = ay.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
   const misGun = (t) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
-  async function misTakipAc(ay) {
+  async function misTakipAc(ay, sekme) {
     if (!MUHASEBE_GOREN.includes(oturum?.rol)) return anaAc();
     if (ay) misAy = ay;
-    if (location.hash !== "#muhasebe-takip") history.replaceState(history.state, "", "#muhasebe-takip");
+    if (sekme !== undefined && sekme !== misSekme) { misSekme = sekme; misDuzen = null; }
+    const adres = MIS_ADRES[misSekme];
+    if (location.hash !== adres) history.replaceState(history.state, "", adres);
     goster("mistakip");
     if (!misVeri) $("#mistakip").innerHTML = `<p class="bos">Yükleniyor…</p>`;
     try { misVeri = await api("mis_takip", misAy ? { ay: misAy } : {}); misAy = misVeri.ay; misCiz(); }
     catch (e) { $("#mistakip").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
+  const misDuzenler = () => veriGirisi && misVeri?.duzenler;
+  function misAylarYaz(aylar) { return !aylar?.length ? "Her ay" : aylar.map((a) => AYLAR[a - 1]).join(", "); }
+  function misForm(tur, k) {
+    const odeme = tur === "odeme";
+    return `<form class="kart mis-form" data-mis-form="${k?.kod ?? "yeni"}">
+      <h3>${k ? "✏️ Değiştir" : odeme ? "➕ Yeni ödeme / beyan" : "➕ Yeni rutin iş"}</h3>
+      <label>${odeme ? "Ödemenin / beyanın adı" : "Yapılacak iş"}<textarea name="ad" rows="2" maxlength="300" required>${kac(k?.ad ?? k?.metin ?? "")}</textarea></label>
+      ${odeme ? `<div class="mis-gun-sec">
+          <label>Son gün (ayın kaçı)<input name="gun" type="number" min="1" max="31" inputmode="numeric" value="${k?.ayin_sonu ? "" : kac(k?.gun ?? "")}" ${k?.ayin_sonu ? "disabled" : ""}></label>
+          <label class="mis-onay"><input type="checkbox" name="ayin_sonu" ${k?.ayin_sonu ? "checked" : ""}> Ayın son günü</label>
+        </div>
+        <fieldset class="mis-aylar"><legend>Hangi aylarda? <small>Hiçbiri seçilmezse her ay</small></legend>
+          ${AYLAR.map((a, i) => `<label><input type="checkbox" name="ay" value="${i + 1}" ${k?.aylar?.includes(i + 1) ? "checked" : ""}> ${a}</label>`).join("")}
+        </fieldset>
+        <p class="ipucu">Hatırlatma bildirimi son günden 1 gün önce sabah 09.00'da gider.</p>` : ""}
+      <label>Sıra (küçük sayı üstte)<input name="sira" type="number" min="0" max="999" inputmode="numeric" value="${kac(k?.sira ?? ((odeme ? misVeri.tum_odemeler : misVeri.rutin).length + 1))}"></label>
+      <div class="dugmeler">
+        ${k ? `<button type="button" class="kucuk-dugme tehlike" data-mis-sil="${k.kod}">🗑 Sil</button>` : ""}
+        <button type="button" class="ikincil" data-mis-vazgec>Vazgeç</button>
+        <button type="submit" class="ana-dugme">💾 Kaydet</button>
+      </div>
+    </form>`;
+  }
   function misCiz() {
-    const v = misVeri, buAy = v.bugun.slice(0, 7);
+    const v = misVeri, buAy = v.bugun.slice(0, 7), k = $("#mistakip");
     const yapilan = (l) => l.filter((x) => x.yapildi_at).length;
-    const durum = (x, odeme) => {
+    // Menü: iki tuş
+    if (!misSekme) {
+      k.innerHTML = `<div class="mis-menu">
+        <button type="button" class="yonetim-kutu kutu-misodeme" data-mis-sekme="odeme"><span>💳</span>Ödeme ve Beyan Takvimi<small>${misAyAdi(v.ay)}: ${yapilan(v.odemeler)} / ${v.odemeler.length} yapıldı</small></button>
+        <button type="button" class="yonetim-kutu kutu-misrutin" data-mis-sekme="rutin"><span>📋</span>Aylık Rutin İşler<small>${misAyAdi(v.ay)}: ${yapilan(v.rutin)} / ${v.rutin.length} yapıldı</small></button>
+      </div>`;
+      return;
+    }
+    const odeme = misSekme === "odeme";
+    const baslik = `<h2 class="mis-sayfa-baslik">${odeme ? "💳 Ödeme ve Beyan Takvimi" : "📋 Aylık Rutin İşler"}</h2>`;
+    // Ayarlar ve Veri Girişi: YK Başkanı kalemleri düzenler
+    if (misDuzenler()) {
+      const liste = odeme ? v.tum_odemeler : v.rutin;
+      k.innerHTML = baslik + `<p class="ipucu">Buradan ekler, değiştirir ya da silersiniz. Muhasebe her ay bu listeyi "yapıldı" diye işaretler.</p>
+        ${liste.map((x, i) => misDuzen === x.kod ? misForm(misSekme, x) : `<div class="mis-satir">
+          <div class="mis-yazi"><b>${odeme ? "" : `<span class="mis-no">${i + 1}.</span> `}${kac(x.ad ?? x.metin)}</b>
+            ${odeme ? `<small>Son gün: <b>${x.ayin_sonu ? "ayın son günü" : `ayın ${x.gun}. günü`}</b> · ${kac(misAylarYaz(x.aylar))}</small>` : ""}</div>
+          <button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}">✏️</button>
+        </div>`).join("") || `<p class="bos">Henüz kalem yok.</p>`}
+        ${misDuzen === "yeni" ? misForm(misSekme, null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ ${odeme ? "Yeni ödeme / beyan ekle" : "Yeni rutin iş ekle"}</button>`}`;
+      if (misDuzen) k.querySelector("[data-mis-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    const liste = odeme ? v.odemeler : v.rutin;
+    const durum = (x) => {
       if (x.yapildi_at) return `<span class="mis-durum tamam">✅ Yapıldı · ${kac(x.yapan || "")} · ${tarihSaat(x.yapildi_at)}</span>`;
       if (odeme && x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
       if (odeme && x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
@@ -4526,37 +4582,59 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     };
     const tus = (x) => v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}" data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
       : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
-    $("#mistakip").innerHTML = `
+    k.innerHTML = baslik + `
       <div class="mis-ay">
         <button type="button" class="ikincil" data-mis-ay="-1" aria-label="Önceki ay">‹</button>
         <b>${misAyAdi(v.ay)}</b>
         <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay > buAy ? "disabled" : ""}>›</button>
       </div>
-      <p class="mis-ozet">💳 Ödeme ve beyan: <b>${yapilan(v.odemeler)} / ${v.odemeler.length}</b> · 📋 Rutin iş: <b>${yapilan(v.rutin)} / ${v.rutin.length}</b></p>
+      <p class="mis-ozet">${odeme ? "💳 Ödeme ve beyan" : "📋 Rutin iş"}: <b>${yapilan(liste)} / ${liste.length}</b> yapıldı</p>
       ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
-      <h3 class="mis-baslik">💳 Ödeme ve beyan takvimi</h3>
-      <p class="ipucu">Son günden 1 gün önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider.</p>
-      ${v.odemeler.map((o) => `<div class="mis-satir${o.yapildi_at ? " yapildi" : ""}">
-        ${tus(o)}
-        <div class="mis-yazi"><b>${kac(o.ad)}</b>
-          <small>Son gün: <b>${misGun(o.son_gun)}</b> · ${kac(o.periyot)}</small>
-          ${durum(o, true)}</div>
-      </div>`).join("")}
-      <h3 class="mis-baslik">📋 Aylık rutin işler</h3>
-      ${v.rutin.map((r, i) => `<div class="mis-satir${r.yapildi_at ? " yapildi" : ""}">
-        ${tus(r)}
-        <div class="mis-yazi"><b><span class="mis-no">${i + 1}.</span> ${kac(r.metin)}</b>${durum(r, false)}</div>
-      </div>`).join("")}`;
+      ${odeme ? `<p class="ipucu">Son günden 1 gün önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider.</p>` : ""}
+      ${liste.length ? liste.map((x, i) => `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
+        ${tus(x)}
+        <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${misGun(x.son_gun)}</b> · ${kac(x.periyot)}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
+          ${durum(x)}</div>
+      </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}`;
   }
   $("#mistakip").addEventListener("click", async (e) => {
+    const s = e.target.closest("[data-mis-sekme]");
+    if (s) { history.pushState({ ...(history.state || {}), mis: 1 }, "", MIS_ADRES[s.dataset.misSekme]); misSekme = s.dataset.misSekme; misDuzen = null; return misCiz(); }
     const a = e.target.closest("[data-mis-ay]");
     if (a) { misVeri = null; return misTakipAc(misAyKaydir(misAy, Number(a.dataset.misAy))); }
+    if (e.target.closest("[data-mis-yeni]")) { misDuzen = "yeni"; return misCiz(); }
+    const dz = e.target.closest("[data-mis-duzenle]"); if (dz) { misDuzen = dz.dataset.misDuzenle; return misCiz(); }
+    if (e.target.closest("[data-mis-vazgec]")) { misDuzen = null; return misCiz(); }
+    const sl = e.target.closest("[data-mis-sil]");
+    if (sl) {
+      if (!confirm("Bu kalem listeden silinsin mi? Geçmiş aylardaki işaretleri de silinir.")) return;
+      sl.disabled = true;
+      try { await api("mis_kalem_sil", { kod: sl.dataset.misSil }); misDuzen = null; mesaj("Silindi."); await misTakipAc(); }
+      catch (err) { mesaj(err.message); sl.disabled = false; }
+      return;
+    }
     const b = e.target.closest("[data-mis]"); if (!b || b.disabled) return;
     const yapildi = b.dataset.yapildi === "1";
     if (!yapildi && !confirm("Bu iş 'yapılmadı' olarak geri alınsın mı?")) return;
     b.disabled = true;
     try { await api("mis_isaretle", { ay: misAy, kod: b.dataset.mis, yapildi }); await misTakipAc(); }
     catch (err) { mesaj(err.message); b.disabled = false; }
+  });
+  $("#mistakip").addEventListener("change", (e) => {
+    if (e.target.name !== "ayin_sonu") return;
+    const g = e.target.form.gun; g.disabled = e.target.checked; if (e.target.checked) g.value = "";
+  });
+  $("#mistakip").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    d.disabled = true; d.textContent = "Kaydediliyor…";
+    try {
+      const kod = f.dataset.misForm === "yeni" ? null : f.dataset.misForm;
+      const g = { kod, tur: misSekme, ad: f.ad.value, sira: Number(f.sira.value) || 0 };
+      if (misSekme === "odeme") Object.assign(g, { gun: Number(f.gun.value) || null, ayin_sonu: f.ayin_sonu.checked, aylar: [...f.querySelectorAll("[name=ay]:checked")].map((x) => Number(x.value)) });
+      await api("mis_kalem_kaydet", g);
+      misDuzen = null; mesaj("Kaydedildi."); await misTakipAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
   });
 
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
@@ -5603,7 +5681,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   for (const [id, alt] of [["#m-sporkent-ac", "sporkent"], ["#m-restoran-ac", "restoran"], ["#m-masraf-ac", "masraf"]])
     $(id).addEventListener("click", () => { muhasebeAlt = alt; if (alt === "masraf") yeniSil("masraf"); history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
-  $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-takip"); misTakipAc(); });
+  $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-takip"); misTakipAc(null, null); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
@@ -5734,7 +5812,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#calisma-yonetmeligi") return belgelerAc("yonetmelik");
     if (location.hash === "#smskod") return smsKodlariAc();
     if (location.hash === "#masraf") return masrafListeAc();
-    if (location.hash === "#muhasebe-takip") return misTakipAc();
+    if (location.hash === "#muhasebe-takip") return misTakipAc(null, null);
+    if (location.hash === "#muhasebe-odeme") return misTakipAc(null, "odeme");
+    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin");
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();

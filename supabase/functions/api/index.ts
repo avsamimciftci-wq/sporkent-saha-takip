@@ -2358,21 +2358,61 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "mis_takip": {
       if (!MUHASEBE_GOREN.includes(rol)) throw new Hata("Muhasebe İş Takibini muhasebe, YK Başkanı ve YK üyeleri görür.", 403);
       const ay = ayGecerli(g.ay) ? String(g.ay) : sonGun(new Date(), 0).slice(0, 7);
+      const kalemler = await misKalemleri();
       const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at, yapan").eq("ay", ay);
       const d = new Map((data ?? []).map((x: any) => [x.kalem, x]));
       const ek = (kod: string) => ({ yapildi_at: d.get(kod)?.yapildi_at ?? null, yapan: d.get(kod)?.yapildi_at ? d.get(kod)?.yapan ?? null : null });
-      return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol),
-        odemeler: misOdemeleri(ay).map((o) => ({ ...o, ...ek(o.kod) })), rutin: MIS_RUTIN.map((r) => ({ ...r, ...ek(r.kod) })) };
+      return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan",
+        odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod) })),
+        rutin: kalemler.filter((k) => k.tur === "rutin").map((r) => ({ kod: r.kod, metin: r.ad, sira: r.sira, ...ek(r.kod) })),
+        // Ayarlar ve Veri Girişi için bütün ödeme kalemleri (o ay olmayanlar da)
+        tum_odemeler: rol === "baskan" ? kalemler.filter((k) => k.tur === "odeme").map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], sira: o.sira, periyot: misPeriyot(o.aylar) })) : undefined };
     }
 
     case "mis_isaretle": {
       if (!MIS_ISARETLEYEN.includes(rol)) throw new Hata("İşleri muhasebe işaretler.", 403);
       if (!ayGecerli(g.ay)) throw new Hata("Ay geçersiz.");
-      const kod = String(g.kod ?? "");
-      if (!MIS_RUTIN.some((r) => r.kod === kod) && !MIS_ODEME.some((o) => o.kod === kod)) throw new Hata("Kalem bulunamadı.");
+      const kod = temiz(g.kod, 40);
+      const { data: k } = await db.from("muhasebe_kalemleri").select("kod").eq("kod", kod).maybeSingle();
+      if (!k) throw new Hata("Kalem bulunamadı.");
       const simdi = new Date().toISOString();
       const { error } = await db.from("muhasebe_is_takip").upsert({ ay: String(g.ay), kalem: kod, yapildi_at: g.yapildi ? simdi : null, yapan: g.yapildi ? u.ad : null, updated_at: simdi });
       if (error) throw error;
+      return { tamam: true };
+    }
+
+    case "mis_kalem_kaydet": {
+      // YK Başkanı: Ödeme ve Beyan Takvimi ile Aylık Rutin İşler kalemlerini ekler / değiştirir
+      yonetici();
+      const tur = g.tur === "odeme" ? "odeme" : "rutin";
+      const ad = temiz(g.ad, 300);
+      if (!ad) throw new Hata(tur === "odeme" ? "Ödemenin adını yazın." : "İşi yazın.");
+      const sira = Number.isInteger(Number(g.sira)) ? Math.max(0, Math.min(999, Number(g.sira))) : 0;
+      const kayit: Record<string, unknown> = { tur, ad, sira };
+      if (tur === "odeme") {
+        kayit.ayin_sonu = g.ayin_sonu === true;
+        const gun = Number(g.gun);
+        if (!kayit.ayin_sonu && !(Number.isInteger(gun) && gun >= 1 && gun <= 31)) throw new Hata("Son günü 1 ile 31 arasında yazın ya da \"Ayın son günü\"nü seçin.");
+        kayit.gun = kayit.ayin_sonu ? null : gun;
+        const aylar = Array.isArray(g.aylar) ? [...new Set<number>(g.aylar.map(Number).filter((a: number) => Number.isInteger(a) && a >= 1 && a <= 12))].sort((a: number, b: number) => a - b) : [];
+        kayit.aylar = aylar.length && aylar.length < 12 ? aylar : null;
+      }
+      const kod = g.kod ? temiz(g.kod, 40) : null;
+      if (kod) {
+        const { data: eski } = await db.from("muhasebe_kalemleri").select("tur").eq("kod", kod).maybeSingle();
+        if (!eski) throw new Hata("Kalem bulunamadı.");
+        const { error } = await db.from("muhasebe_kalemleri").update(kayit).eq("kod", kod); if (error) throw error;
+      } else {
+        const { error } = await db.from("muhasebe_kalemleri").insert({ ...kayit, kod: "k" + crypto.randomUUID().slice(0, 8) }); if (error) throw error;
+      }
+      return { tamam: true };
+    }
+
+    case "mis_kalem_sil": {
+      yonetici();
+      const kod = temiz(g.kod, 40);
+      const { error } = await db.from("muhasebe_kalemleri").delete().eq("kod", kod); if (error) throw error;
+      await db.from("muhasebe_is_takip").delete().eq("kalem", kod);
       return { tamam: true };
     }
 
@@ -3124,56 +3164,30 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
 }
 // ---------- Muhasebe İş Takibi (2026-12-01, kullanıcı isteği) ----------
 // Muhasebe işaretler (YK Başkanı da işaretleyebilir); YK Başkanı ve YK üyeleri izler.
+// Kalemler muhasebe_kalemleri tablosunda: YK Başkanı Ayarlar ve Veri Girişi'nden ekler, değiştirir, siler.
 const MIS_ISARETLEYEN: Rol[] = ["muhasebe", "baskan"];
-const MIS_RUTIN = [
-  "Ortakların devreden bakiyesine %4 faiz işlemi uygulanması",
-  "Ay başında ve sonunda ortaklara bakiye bilgisi gönderilmesi",
-  "Çalışanların maaş hesaplaması ve bordro düzenlenmesi",
-  "Her ay başında kooperatif gelir-giderlerinin Excel olarak yönetime iletilmesi",
-  "Ortaklara ait bir değişiklik hususunda gerekli evrakların hazırlanması",
-  "Ortakların eksik evraklarının kontrolü ve takibinin sağlanması",
-  "Ortaklardan gelen aramaların ve soruların cevaplanması",
-  "Ortaklardan gelen itiraz yazılarının yönetime iletilip dönüşün hazırlanması",
-  "Bakiyesi belirlenen üst limite ulaşan ortağın icraya verilmesi",
-  "Gelir-gider faturalarının Luca programına işlenmesi",
-  "Yapılan harcama fişlerinin Luca programına işlenmesi",
-  "Banka gelir-giderlerinin Luca programına işlenmesi",
-  "Ödenmeyen faturalara karşılık cari takibi ve yönetime bilgi verilmesi",
-  "Yönetimin istediği paylaşımların bilgilendirme grubuna gönderilmesi",
-  "SGK ve vergi tahakkuk belgelerinin ödeme takibinin sağlanması",
-  "İcrası olan çalışanların takibi, icranın ödenmesi ve maaştan kesilmesi",
-  "Bankalara gerekli otomatik ödeme talimatının verilmesi",
-  "İşe giriş ve işten çıkışlarda evrak hazırlanması, mali müşavire iletilmesi",
-  "İSG uzmanına ve doktora yeni işe girişlerde bilgi verilmesi",
-  "Personel ücretli ya da ücretsiz izne gideceğinde belge imzalatılması",
-].map((metin, i) => ({ kod: `r${i + 1}`, metin }));
-// Düzenli ödeme ve beyanlar (kaynak: Sporkent_Odeme_Hatirlatma_Listesi.xlsx); gun "son" = ayın son günü
-const MIS_ODEME: { kod: string; ad: string; gun: number | "son"; aylar?: number[]; periyot: string }[] = [
-  { kod: "muhtasar", ad: "Muhtasar ve Prim Hizmet Beyannamesi (stopaj + SGK bildirimi)", gun: 26, periyot: "Aylık" },
-  { kod: "damga", ad: "Damga vergisi beyannamesi", gun: 26, periyot: "Aylık" },
-  { kod: "sgk", ad: "SGK prim ödemesi", gun: "son", periyot: "Aylık" },
-  { kod: "kdv1", ad: "KDV beyanı ve ödemesi (KDV-1)", gun: 28, periyot: "Aylık" },
-  { kod: "kdv2", ad: "KDV-2 (sorumlu sıfatıyla KDV)", gun: 25, periyot: "Aylık" },
-  { kod: "gecici", ad: "Geçici vergi", gun: 17, aylar: [5, 8, 11], periyot: "3 aylık (Mayıs, Ağustos, Kasım)" },
-  { kod: "kurumlar", ad: "Yıllık kurumlar vergisi beyanı ve ödemesi", gun: "son", aylar: [4], periyot: "Yıllık (Nisan)" },
-  { kod: "emlak1", ad: "Emlak vergisi 1. taksit", gun: 31, aylar: [5], periyot: "Yıllık (Mayıs)" },
-  { kod: "emlak2", ad: "Emlak vergisi 2. taksit", gun: 30, aylar: [11], periyot: "Yıllık (Kasım)" },
-];
+const MIS_AY_ADI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const ayGecerli = (ay: unknown) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ay ?? ""));
-function misOdemeleri(ay: string) {
+const misPeriyot = (aylar: number[] | null) => !aylar?.length ? "Her ay" : aylar.length === 1 ? `Yılda bir (${MIS_AY_ADI[aylar[0] - 1]})` : aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ");
+async function misKalemleri(tur?: "rutin" | "odeme") {
+  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, sira").order("sira").order("created_at");
+  if (tur) q = q.eq("tur", tur);
+  const { data, error } = await q; if (error) throw error;
+  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; sira: number }[];
+}
+function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemleri>>) {
   const [y, m] = ay.split("-").map(Number);
   const ayinSonu = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return MIS_ODEME.filter((o) => !o.aylar || o.aylar.includes(m)).map((o) => {
-    const gun = o.gun === "son" ? ayinSonu : Math.min(o.gun, ayinSonu);
+  return kalemler.filter((o) => o.tur === "odeme" && (!o.aylar?.length || o.aylar.includes(m))).map((o) => {
+    const gun = o.ayin_sonu || !o.gun ? ayinSonu : Math.min(o.gun, ayinSonu);
     const son_gun = `${ay}-${String(gun).padStart(2, "0")}`;
-    return { kod: o.kod, ad: o.ad, periyot: o.periyot, son_gun, hatirlatma: sonGun(son_gun + "T00:00:00Z", -1) };
+    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar), son_gun, hatirlatma: sonGun(son_gun + "T00:00:00Z", -1) };
   }).sort((a, b) => a.son_gun.localeCompare(b.son_gun));
 }
 // Her sabah 09.00: yarın son günü olan ve yapıldı işaretlenmemiş ödemeler için muhasebeye ve YK'ya hatırlatma
 async function misOdemeHatirlat() {
   const bugun = sonGun(new Date(), 0), ay = bugun.slice(0, 7);
-  const yarinkiler = misOdemeleri(ay).filter((o) => o.hatirlatma === bugun);
-  // Ayın son günü son gün olan ödemenin hatırlatması aynı ay içinde; ayın 1'i son gün olan yok
+  const yarinkiler = misOdemeleri(ay, await misKalemleri("odeme")).filter((o) => o.hatirlatma === bugun);
   if (!yarinkiler.length) return { odeme_hatirlatma: 0 };
   const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at, hatirlatildi_at").eq("ay", ay).in("kalem", yarinkiler.map((o) => o.kod));
   const durum = new Map((data ?? []).map((x: any) => [x.kalem, x]));
@@ -3181,9 +3195,9 @@ async function misOdemeHatirlat() {
   if (!gidecek.length) return { odeme_hatirlatma: 0 };
   const tarih = new Date(gidecek[0].son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
   await bildir(["muhasebe", "baskan", "yonetim"], `⏰ Yarın son gün: ${gidecek.length === 1 ? gidecek[0].ad : gidecek.length + " ödeme / beyan"}`,
-    `${tarih} son gün:\n${gidecek.map((o) => "• " + o.ad).join("\n")}\nYapılınca Muhasebe İş Takibi'nde işaretleyin.`, { sayfa: "muhasebe-takip" });
+    `${tarih} son gün:\n${gidecek.map((o) => "• " + o.ad).join("\n")}\nYapılınca Ödeme ve Beyan Takvimi'nde işaretleyin.`, { sayfa: "muhasebe-odeme" });
   const simdi = new Date().toISOString();
-  await db.from("muhasebe_is_takip").upsert(gidecek.map((o) => ({ ay, kalem: o.kod, hatirlatildi_at: simdi, yapildi_at: durum.get(o.kod)?.yapildi_at ?? null, updated_at: simdi })));
+  await db.from("muhasebe_is_takip").upsert(gidecek.map((o) => ({ ay, kalem: o.kod, hatirlatildi_at: simdi, yapildi_at: durum.get(o.kod)?.yapildi_at ?? null, yapan: durum.get(o.kod)?.yapan ?? null, updated_at: simdi })));
   return { odeme_hatirlatma: gidecek.length };
 }
 
