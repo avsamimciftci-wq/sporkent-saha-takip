@@ -92,7 +92,8 @@
     restoran: { e: ["restoran"], k: ["#ana-kutular [data-ac=restoran]"] },
     muavin: { e: ["muavin"], k: ["#ana-kutular [data-ac=muavin]"] },
     muavinler: { e: ["muavinler"], k: [YK, "#muhasebe-ac", "#muavinler-ac"] },
-    masraf: { e: ["masraf"], k: ["#ana-kutular [data-ac=masraf]", TGK, "[data-tg-ac=masraf]", "#m-masraf-ac"] },
+    // Masraf listesi YK'da hem Yönetim Kurulu hem Temsilciler Grubu tuşunun içinde: ikisi de yanar
+    masraf: { e: ["masraf"], k: ["#ana-kutular [data-ac=masraf]", YK, TGK, "[data-tg-ac=masraf]", "#m-masraf-ac"] },
     "tg-toplanti": { e: ["toplanti"], k: ["#ana-kutular [data-ac=toplanti]", TGK, "[data-tg-ac=toplanti]"] },
     "genel-kurul": { e: [], k: ["#ana-kutular [data-ac=genelkurul]", TGK, "[data-tg-ac=genelkurul]"] },
     butce: { e: [], k: ["#ana-kutular [data-ac=butce]", TGK, "[data-tg-ac=butce]"] },
@@ -3195,7 +3196,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const kutu = $("#" + b);
     kutu.addEventListener("click", async (e) => {
       const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
-      if (e.target.closest("[data-masraf-ac]")) { muhasebeAlt = "masraf"; return paylasimAc(b); }
+      if (e.target.closest("[data-masraf-ac]")) { muhasebeAlt = "masraf"; yeniSil("masraf"); return paylasimAc(b); }
       if (e.target.closest("[data-muavinler-ac]")) { history.pushState({ muh: 1 }, "", "#muavinler"); return muavinlerAc(); }
       const rs = e.target.closest("[data-restoran-sekme]");
       if (rs) { restoranSekme = rs.dataset.restoranSekme; return paylasimSon[b] ? paylasimCiz(b, paylasimSon[b]) : paylasimAc(b); }
@@ -5009,7 +5010,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
   $("#muhasebe-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   for (const [id, alt] of [["#m-sporkent-ac", "sporkent"], ["#m-restoran-ac", "restoran"], ["#m-masraf-ac", "masraf"]])
-    $(id).addEventListener("click", () => { muhasebeAlt = alt; history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
+    $(id).addEventListener("click", () => { muhasebeAlt = alt; if (alt === "masraf") yeniSil("masraf"); history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
