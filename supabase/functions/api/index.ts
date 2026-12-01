@@ -1839,7 +1839,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // TG Sohbeti (2026-12-01, kullanıcı isteği): TG üyeleri, YK Başkanı ve YK üyelerinin ortak grup sohbeti
     case "tgsohbet_liste": {
       if (!toplantiGorur(u)) throw new Hata("TG Sohbetini TG üyeleri, YK Başkanı ve YK üyeleri görür.", 403);
-      const { data, error } = await db.from("tg_sohbet").select("id, cihaz, ad, unvan, tur, metin, yol, dosya_adi, created_at, yanit_id, sure, duzenlendi_at, sabit_at").order("id", { ascending: false }).limit(300);
+      const { data, error } = await db.from("tg_sohbet").select("id, cihaz, ad, unvan, tur, metin, yol, dosya_adi, created_at, yanit_id, sure, duzenlendi_at, sabit_at, saklandi_at").order("id", { ascending: false }).limit(300);
       if (error) throw error;
       const liste = (data ?? []).reverse();
       // Yanıtlanan mesajın kısa özeti (listede yoksa ayrıca okunur)
@@ -1857,7 +1857,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: sb } = await db.from("tg_sohbet").select("id, ad, tur, metin, dosya_adi").not("sabit_at", "is", null).order("sabit_at", { ascending: false }).limit(1).maybeSingle();
       return { okunan, sabitleyebilir: toplantiYonetir(u), sabit: sb ? { id: sb.id, ad: sb.ad, ozet: sohbetOzet(sb) } : null,
         mesajlar: liste.map((x: any) => ({ id: x.id, ad: x.ad, unvan: x.unvan, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi, created_at: x.created_at, sure: x.sure ?? undefined,
-          duzenlendi_at: x.duzenlendi_at ?? undefined, sabit: x.sabit_at ? true : undefined,
+          duzenlendi_at: x.duzenlendi_at ?? undefined, sabit: x.sabit_at ? true : undefined, saklandi: x.saklandi_at ? true : undefined,
           url: x.yol ? harita.get(x.yol) ?? null : null, ben: x.cihaz === u.cihaz, silebilir: x.cihaz === u.cihaz || rol === "baskan", yanit: x.yanit_id ? yanit(x.yanit_id) : undefined })) };
     }
 
@@ -1904,6 +1904,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // Aynı anda tek sabit mesaj olur
       await db.from("tg_sohbet").update({ sabit_at: null }).not("sabit_at", "is", null);
       if (g.sabit) await db.from("tg_sohbet").update({ sabit_at: new Date().toISOString() }).eq("id", Number(g.id));
+      return { tamam: true };
+    }
+
+    case "tgsohbet_sakla": {
+      // 48 saat kuralı (2026-12-01): TG Başkanı ya da YK Başkanının sakladığı mesaj silinmez
+      if (!toplantiYonetir(u)) throw new Hata("Mesajı YK Başkanı ve TG Başkanı saklar.", 403);
+      await db.from("tg_sohbet").update(g.sakla ? { saklandi_at: new Date().toISOString(), saklayan: u.ad } : { saklandi_at: null, saklayan: null }).eq("id", Number(g.id));
       return { tamam: true };
     }
 
@@ -1977,7 +1984,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const grup = g.grup === "tg" ? "tg" : "yk";
       // Denetim Kurulu görmez (2026-11-30, kullanıcı isteği): YK Başkanı, YK üyeleri ve TG üyeleri
       if (grup === "tg" && !toplantiGorur(u)) throw new Hata("TG Üyeleri'ni YK Başkanı, YK üyeleri ve TG üyeleri görür.", 403);
-      const { data, error } = await db.from("yk_iletisim").select("id, ad, gorev, telefon, resim, sira").eq("grup", grup).order("sira").order("id");
+      // TG Üyeleri listesinde YK Başkanı ve YK üyeleri de görünür (2026-12-01, kullanıcı isteği): önce Yönetim Kurulu, sonra TG
+      const { data, error } = await db.from("yk_iletisim").select("id, ad, gorev, telefon, resim, sira, grup").in("grup", grup === "tg" ? ["yk", "tg"] : ["yk"]).order("sira").order("id");
       if (error) throw error;
       const yollar = (data ?? []).map((x: any) => x.resim).filter(Boolean);
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
@@ -1989,8 +1997,12 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { data: pt } = await db.from("parsel_temsilcileri").select("ad, baslik");
         const parsel = new Map((pt ?? []).map((x: any) => [adNorm(x.ad), String(x.baslik ?? "").replace(/\s*Parsel Temsilcisi\s*$/i, "").trim()]));
         const baskanMi = (x: any) => /başkan/i.test(x.gorev ?? "") ? 0 : 1;
-        kisiler = kisiler.map((x: any) => ({ ...x, parsel: parsel.get(adNorm(x.ad)) || null }))
+        const yk = kisiler.filter((x: any) => x.grup === "yk");
+        const ykAd = new Set(yk.map((x: any) => adNorm(x.ad)));
+        // Hem YK'da hem TG'de kartı olan kişi bir kez, YK kartıyla görünür
+        const tg = kisiler.filter((x: any) => x.grup === "tg" && !ykAd.has(adNorm(x.ad)))
           .sort((a: any, b: any) => baskanMi(a) - baskanMi(b) || String(a.ad).localeCompare(String(b.ad), "tr"));
+        kisiler = [...yk, ...tg].map((x: any) => ({ ...x, parsel: parsel.get(adNorm(x.ad)) || null }));
       }
       return { duzenler: rol === "baskan", kisiler };
     }
@@ -3156,6 +3168,18 @@ async function basvuruGecikme() {
   return { dusen: dusen.length };
 }
 
+// TG Sohbeti: 48 saati geçen, saklanmamış ve sabitlenmemiş mesajlar dosyalarıyla silinir (5 dakikalık zamanlayıcıyla)
+const SOHBET_SURESI = 48 * 3600e3;
+async function sohbetTemizle() {
+  const sinir = new Date(Date.now() - SOHBET_SURESI).toISOString();
+  const { data } = await db.from("tg_sohbet").select("id, yol").lt("created_at", sinir).is("saklandi_at", null).is("sabit_at", null).limit(500);
+  if (!data?.length) return { silinen: 0 };
+  const yollar = data.map((x: any) => x.yol).filter(Boolean);
+  if (yollar.length) await db.storage.from(BUCKET).remove(yollar).catch(() => {});
+  await db.from("tg_sohbet").delete().in("id", data.map((x: any) => x.id));
+  return { silinen: data.length };
+}
+
 async function toplantiHatirlat() {
   const simdi = new Date(), sonra = (dk: number) => new Date(simdi.getTime() + dk * 60000).toISOString();
   const { data: yakin } = await db.from("tg_toplantilar").select("id, zaman, baslik, meet").is("hatirlatma_at", null)
@@ -3193,8 +3217,8 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "toplanti_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
-      const [t, b] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) }))]);
-      return yanit({ ...t, basvuru: b });
+      const [t, b, so] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) }))]);
+      return yanit({ ...t, basvuru: b, sohbet: so });
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);

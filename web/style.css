@@ -2027,3 +2027,26 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
   background: #00a884; color: #fff; font: inherit; font-size: 18px; font-weight: 800; padding: 8px 14px; cursor: pointer; }
 .resim-kaydet[hidden] { display: none; }
 .resim-kaydet:disabled { opacity: .7; }
+
+/* TG Sohbeti: WhatsApp'a daha yakın yazı kutusu ve ekleme paneli (2026-12-01) */
+.wa-ikon { filter: none; opacity: 1; color: #54656f; background: none; border: 0; padding: 0; width: 44px; }
+.wa-ikon svg { width: 26px; height: 26px; }
+.sohbet-gonder svg { width: 26px; height: 26px; }
+.sohbet-gonder.mikrofon svg { width: 26px; height: 26px; }
+.wa-kayit-iptal { color: #54656f; display: grid; place-items: center; }
+.wa-ek-panel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #fff; border-radius: 18px; padding: 16px 10px 12px; margin-bottom: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.15); animation: ekPanel .15s ease-out; }
+.wa-ek-panel[hidden] { display: none; }
+@keyframes ekPanel { from { transform: translateY(12px); opacity: 0; } }
+.wa-ek-tus { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 16px; color: #3b4a54; cursor: pointer; }
+.wa-ek-tus span { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #e2e6e9; background: #fff; }
+.wa-ek-tus svg { width: 30px; height: 30px; }
+.wa-ek-tus.galeri span { color: #1877f2; }
+.wa-ek-tus.kamera span { color: #ff2e74; }
+.wa-ek-tus.belge span { color: #7f66ff; }
+.wa-ek-tus:active span { background: #f0f2f5; }
+.wa-kutu .wa-ikon { display: flex; align-items: center; justify-content: center; height: 52px; align-self: flex-end; line-height: 0; font-size: 0; }
+.wa-kutu .wa-ikon svg { display: block; }
+.wa-kutu .wa-ikon, .wa-ek-tus { margin: 0; }
+
+/* TG Üyeleri: Yönetim Kurulu ve Temsilciler Grubu bölüm başlıkları (2026-12-01) */
+.tg-bolum { margin: 14px 4px 6px; font-size: 19px; color: #6a2c91; }
