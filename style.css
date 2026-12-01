@@ -1899,3 +1899,34 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .temsilci-kural { background: #fff4d6; color: #6b4a00; border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
 .sure-uyari { display: block; background: #e6f0fb; color: #1d3f6e; border-radius: 8px; padding: 4px 8px; margin: 4px 0; font-weight: 600; }
 .sure-uyari.doldu { background: #fde2e2; color: #8a1c1c; }
+
+/* TG Sohbeti (2026-12-01) */
+.ana-kutu.ak-sohbet { background: #d7f0dd; color: #14532d; }
+.sohbet-ust { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 10px; }
+.sohbet-ust b { font-size: 22px; }
+.sohbet-ust small { color: #555; font-size: 15px; }
+.sohbet-liste { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.sohbet-gun { text-align: center; margin: 8px 0 2px; }
+.sohbet-gun span { display: inline-block; background: #e3e7ea; color: #333; border-radius: 99px; padding: 3px 12px; font-size: 14px; font-weight: 700; }
+.sohbet-mesaj { align-self: flex-start; max-width: 85%; background: #fff; border-radius: 4px 16px 16px 16px; padding: 8px 12px 6px; box-shadow: 0 1px 2px rgba(0,0,0,.15); font-size: 18px; line-height: 1.35; }
+.sohbet-mesaj.ben { align-self: flex-end; background: #d9fdd3; border-radius: 16px 4px 16px 16px; }
+.sohbet-mesaj p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sohbet-ad { display: block; color: #1d4f91; font-size: 16px; }
+.sohbet-ad small { color: #666; font-weight: 600; font-size: 13px; }
+.sohbet-saat { display: block; text-align: right; color: #667; font-size: 13px; margin-top: 2px; }
+.sohbet-sil { background: none; border: 0; color: #b00000; font: inherit; font-weight: 700; padding: 0; cursor: pointer; }
+.sohbet-resim { display: block; border: 0; padding: 0; margin: 4px 0; background: none; cursor: zoom-in; }
+.sohbet-resim img { display: block; max-width: 100%; max-height: 320px; border-radius: 10px; }
+.sohbet-mesaj .paylasim-pdf { margin: 4px 0; font-size: 16px; min-height: 52px; }
+.sohbet-form { position: sticky; bottom: 0; background: #f3f5f4; padding: 8px 0; z-index: 5; }
+body.menulu .sohbet-form { bottom: var(--menu-h, 96px); }
+.sohbet-satir { display: flex; align-items: flex-end; gap: 8px; }
+.sohbet-satir textarea { flex: 1; min-height: 52px; max-height: 150px; resize: none; font: inherit; font-size: 18px; padding: 12px 14px; border-radius: 24px; border: 2px solid #c9d3cf; background: #fff; }
+.sohbet-ekle, .sohbet-gonder { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; font-size: 26px; cursor: pointer; border: 0; }
+.sohbet-ekle { background: #e3e7ea; }
+.sohbet-gonder { background: #1f8a4c; color: #fff; }
+.sohbet-gonder:disabled { opacity: .6; }
+.sohbet-ek { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border-radius: 12px; padding: 6px 10px; margin-bottom: 6px; font-size: 16px; }
+.sohbet-ek span { overflow-wrap: anywhere; }
+#ekran-tgsohbet { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+body.menulu #ekran-tgsohbet { padding-bottom: calc(var(--menu-h, 96px) + 8px); }
