@@ -1901,7 +1901,9 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .sure-uyari.doldu { background: #fde2e2; color: #8a1c1c; }
 
 /* TG Sohbeti (2026-12-01) */
-.ana-kutu.ak-sohbet { background: #d7f0dd; color: #14532d; }
+.ana-kutu.ak-sohbet { background: #c8e3cf; color: #14532d; border: 1.5px solid #14532d33; }
+.ana-kutu.ak-sohbet small { background: #14532d14; color: #14532d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-sohbet { background: #24553a; color: #fff; border-color: transparent; } }
 /* TG Sohbeti: WhatsApp'a benzer görünüm (2026-12-01) */
 #ekran-tgsohbet:not([hidden]) { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 9; max-width: none; margin: 0; padding: 0;
   display: flex; flex-direction: column; background-color: #efeae2;
@@ -2069,3 +2071,21 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .pdf-sayfa canvas { display: block; width: 100%; height: 100%; }
 .pdf-yukleniyor { color: #fff; text-align: center; margin-top: 40px; font-size: 18px; }
 .pdf-hata { color: #fff; text-align: center; margin-top: 40px; font-size: 18px; }
+
+/* TG Üyeleri: ince, sade satırlar (2026-12-01, kullanıcı isteği) */
+.tg-satir { display: flex; align-items: center; gap: 12px; background: var(--kart); border: 1px solid #e6e0ea; border-radius: 14px; padding: 8px 10px; margin-bottom: 6px; }
+.tg-foto { flex: none; width: 72px; height: 72px; border-radius: 50%; overflow: hidden; background: #f3e8f7; display: grid; place-items: center; }
+.tg-foto span { font-size: 28px; font-weight: 700; color: #7b4b94; }
+.tg-foto button { display: block; width: 100%; height: 100%; padding: 0; margin: 0; border: 0; background: none; }
+.tg-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tg-kim { flex: 1; min-width: 0; line-height: 1.25; }
+.tg-kim b { display: block; font-size: 17px; font-weight: 700; color: var(--yazi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-kim small { display: block; font-size: 13px; color: #8a6d9a; }
+.tg-tel { display: block; font-size: 13px; color: var(--soluk); }
+.tg-tuslar { flex: none; display: flex; gap: 6px; }
+.tg-tus { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; text-decoration: none; font-size: 17px; line-height: 1; }
+.tg-tus.ara { background: #e8f0fb; color: #1565c0; }
+.tg-tus.wp { background: #e6f5ec; color: #1b8a4a; }
+.tg-tus.sms { background: #f1e9f7; color: #6a1b9a; }
+.tg-tus:active { transform: scale(.93); }
+.tg-duzenle { flex: none; margin: 0; padding: 4px 6px; min-height: 0; }
