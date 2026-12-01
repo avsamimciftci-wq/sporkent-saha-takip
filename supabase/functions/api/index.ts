@@ -2348,6 +2348,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: ayar } = await db.from("ayarlar").select("deger").eq("ad", "restoran_tel").maybeSingle();
       return {
         paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: videoSilinme(x),
+          kategori: x.kategori === "menu" ? "menu" : "duyuru",
           ekleyen: x.rol === "baskan" ? "Kooperatif Yönetimi" : "Restoran", url: x.yol ? harita.get(x.yol) ?? null : null })),
         tel: ayar?.deger ?? "",
         yonetir: rol === "baskan" || rol === "restoran",
@@ -2363,14 +2364,16 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur === "metin" && !metin) throw new Hata("Paylaşılacak metni yazın.");
       if (tur !== "metin" && !yol?.startsWith("restoran/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
       if (tur === "video") await videoBoyutKontrol(yol!);
-      const { data: p, error } = await db.from("restoran_paylasim").insert({ tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "restoran"), ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
+      // Restoran iki bölüm (2026-12-01, kullanıcı isteği): Menü ve Duyurular
+      const kategori = g.kategori === "menu" ? "menu" : "duyuru";
+      const { data: p, error } = await db.from("restoran_paylasim").insert({ tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "restoran"), ekleyen: u.ad, rol, cihaz: u.cihaz, kategori }).select("id").single();
       if (error) throw error;
       // Uygulamayı kullanan herkese (ortak yakınları dahil) sesli bildirim; görselde resim de görünür
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni duyuru", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel", video: "🎬 Yeni video" }[tur as "gorsel"];
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       // Paylaşan kişi de alır: paylaşımın gittiğini kendi telefonunda görür
-      const giden = await duyur("hepsi", `🍽️ Restoran: ${ad}`, (metin || "Restoran bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: "restoran", resim });
+      const giden = await duyur("hepsi", kategori === "menu" ? "🍽️ Restoran menüsü" : `🍽️ Restoran: ${ad}`, (metin || "Restoran bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: "restoran", resim });
       return { id: p.id, ...giden };
     }
 

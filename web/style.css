@@ -1878,3 +1878,16 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .personel-kimlik > .personel-sag { flex: none; min-width: 0; }
 .belge-kart .belge-tarih { display: block; color: var(--soluk, #667); font-size: 15px; margin: 0 2px 2px; }
 .belge-kart .belge-tarih + .pdf-onizleme { margin-top: 6px; }
+
+/* Restoran: üstte sipariş telefonu, yanında Menü ve Duyurular tuşları (2026-12-01) */
+.restoran-ust { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 8px; margin-bottom: 14px; align-items: stretch; }
+.restoran-ust .restoran-siparis { margin: 0; padding: 10px 8px; display: flex; flex-direction: column; justify-content: center; }
+.restoran-ust .restoran-siparis .tel { font-size: 19px; margin: 2px 0 8px; letter-spacing: 0; white-space: nowrap; }
+.restoran-ust .restoran-dugmeler { grid-template-columns: 1fr; gap: 6px; }
+.restoran-ust .restoran-dugmeler a { min-height: 40px; font-size: 15px; border-radius: 10px; }
+.restoran-sekme { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 16px; border: 2px solid transparent; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; padding: 8px 4px; }
+.restoran-sekme span { font-size: 34px; line-height: 1; }
+.restoran-sekme small { font-size: 13px; background: rgba(0,0,0,.08); border-radius: 99px; padding: 1px 9px; }
+.restoran-sekme.sekme-menu { background: #fdebd3; color: #7a3d00; }
+.restoran-sekme.sekme-duyuru { background: #dfe8f7; color: #1d3f6e; }
+.restoran-sekme.secili { border-color: currentColor; box-shadow: 0 0 0 3px rgba(0,0,0,.06); }

@@ -2991,13 +2991,16 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Muhasebe alt tuşları: Sporkent 87 ve Restoran (her birinin ayrı paylaşımları ve masraf listesi)
   let muhasebeAlt = "sporkent";
   const MUHASEBE_ALTLAR = [["sporkent", "🏢", "Sporkent 87 Ödeme Tablosu"], ["restoran", "🍽️", "Restoran Ödeme Tablosu"]];
-  const altParam = (b) => b === "muhasebe" ? { alt: muhasebeAlt } : {};
+  // Restoran: Menü / Duyurular (2026-12-01, kullanıcı isteği)
+  let restoranSekme = "menu";
+  const paylasimSon = {};
+  const altParam = (b) => b === "muhasebe" ? { alt: muhasebeAlt } : b === "restoran" ? { kategori: restoranSekme } : {};
   async function paylasimAc(b) {
     if (location.hash !== "#" + b) history.replaceState(null, "", "#" + b);
     goster(b);
     const kutu = $("#" + b);
     if (!kutu.innerHTML) kutu.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); if (v0.yonetir || (b === "muhasebe" && oturum?.rol === "baskan")) eskiPdfOnizle(b, v0); }
+    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimSon[b] = v; paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); if (v0.yonetir || (b === "muhasebe" && oturum?.rol === "baskan")) eskiPdfOnizle(b, v0); }
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   // Duyuru ve Restoran'da ekranda görülen paylaşımlar "gördü" sayılır (Kullanım Raporu'nda yalnızca YK Başkanı görür)
@@ -3044,19 +3047,24 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (b === "restoran") {
       const uluslar = v.tel ? telefonUluslararasi(v.tel) : "";
       const wpMetin = encodeURIComponent(`Merhaba, Sporkent sitesinden sipariş vermek istiyorum.\n${oturum?.unvan ? oturum.unvan + " · " : ""}${oturum?.ad || ""}\n\nSiparişim:\n`);
-      siparis = v.tel ? `<div class="restoran-siparis">
-        <small>Sipariş için</small>
-        <span class="tel">📞 ${kac(v.tel)}</span>
-        <div class="restoran-dugmeler">
-          <a class="ara" href="tel:+${kac(uluslar)}">📞 Ara</a>
-          <a class="wp" href="https://wa.me/${kac(uluslar)}?text=${wpMetin}" target="_blank" rel="noopener">💬 WhatsApp</a>
-        </div>
-      </div>` : `<p class="bos">Sipariş telefonu henüz girilmedi.</p>`;
+      // En üstte sipariş telefonu; hemen yanında Menü ve Duyurular tuşları
+      const say = (k) => v.paylasimlar.filter((p) => (p.kategori || "duyuru") === k).length;
+      siparis = `<div class="restoran-ust">
+        ${v.tel ? `<div class="restoran-siparis">
+          <small>📞 Sipariş için</small>
+          <span class="tel">${kac(v.tel)}</span>
+          <div class="restoran-dugmeler">
+            <a class="ara" href="tel:+${kac(uluslar)}">📞 Ara</a>
+            <a class="wp" href="https://wa.me/${kac(uluslar)}?text=${wpMetin}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          </div>
+        </div>` : `<div class="restoran-siparis bos-tel"><small>📞 Sipariş için</small><span class="ipucu">Telefon henüz girilmedi.</span></div>`}
+        ${[["menu", "🍽️", "Menü"], ["duyuru", "📢", "Duyurular"]].map(([k, e, ad]) => `<button type="button" class="restoran-sekme sekme-${k}${restoranSekme === k ? " secili" : ""}" data-restoran-sekme="${k}"><span>${e}</span>${ad}<small>${say(k)}</small></button>`).join("")}
+      </div>`;
     }
     const masraf = b === "muhasebe" && muhasebeAlt === "masraf";
     const form = v.yonetir ? `
       <form class="kart restoran-yonet ${masraf ? "masraf-form" : ""}" data-paylasim-form>
-        <b class="restoran-form-baslik">${masraf ? `📋 ${MASRAF_BASLIK} · ${kac(v.masraf?.liste_ayi || "")}` : `➕ ${b === "duyuru" ? "Yeni duyuru" : b === "muhasebe" ? `Yeni paylaşım · ${kac(v.alt || "")}` : "Yeni paylaşım"}`}</b>
+        <b class="restoran-form-baslik">${masraf ? `📋 ${MASRAF_BASLIK} · ${kac(v.masraf?.liste_ayi || "")}` : `➕ ${b === "duyuru" ? "Yeni duyuru" : b === "muhasebe" ? `Yeni paylaşım · ${kac(v.alt || "")}` : b === "restoran" ? (restoranSekme === "menu" ? "Menüye ekle" : "Yeni restoran duyurusu") : "Yeni paylaşım"}`}</b>
         ${masraf ? `<small class="ipucu">Listenin dosyasını ekleyin. Başlık kendiliğinden yazılır.</small>` : ""}
         <!-- Telefon tek "dosya" kutusunda galeriyi göstermiyor (Kamera / Dosyalar çıkıyor); bu yüzden üç ayrı tuş (2026-11-30, kullanıcı isteği) -->
         <small class="ipucu">${masraf ? "Listenin dosyasını ekleyin:" : `Eklemek isterseniz${VIDEO_BOLUM.includes(b) ? " fotoğraf, video ya da dosya" : " fotoğraf ya da dosya"} seçin (isteğe bağlı):`}</small>
@@ -3080,7 +3088,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button>
         </details>` : ""}
       </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
-    const liste = v.paylasimlar.length ? v.paylasimlar.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : ayar.bos}</p>`;
+    const gorunen = b === "restoran" ? v.paylasimlar.filter((p) => (p.kategori || "duyuru") === restoranSekme) : v.paylasimlar;
+    const liste = gorunen.length ? gorunen.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : b === "restoran" ? (restoranSekme === "menu" ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : ayar.bos}</p>`;
     // Muhasebe: üstte Sporkent 87 / Restoran alt tuşları, altında seçilenin masraf listesi durumu
     if (b === "muhasebe" && v.masraf) {
       const m = v.masraf;
@@ -3188,6 +3197,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
       if (e.target.closest("[data-masraf-ac]")) { muhasebeAlt = "masraf"; return paylasimAc(b); }
       if (e.target.closest("[data-muavinler-ac]")) { history.pushState({ muh: 1 }, "", "#muavinler"); return muavinlerAc(); }
+      const rs = e.target.closest("[data-restoran-sekme]");
+      if (rs) { restoranSekme = rs.dataset.restoranSekme; return paylasimSon[b] ? paylasimCiz(b, paylasimSon[b]) : paylasimAc(b); }
       const ma = e.target.closest("[data-muhasebe-alt]");
       if (ma) { muhasebeAlt = ma.dataset.muhasebeAlt; return paylasimAc(b); }
       if (e.target.closest("[data-restoran-tel-kaydet]")) {
