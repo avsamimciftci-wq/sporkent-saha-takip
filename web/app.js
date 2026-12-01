@@ -108,6 +108,13 @@
     faaliyet: { e: ["faaliyet"], k: [YK, "#faaliyet-ac"] },
     uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
     kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac"] },
+    // Eksik kalan bildirim türleri (2026-12-01): bunlarda da tuş yanıp söner
+    gorevler: { e: ["gorevler"], k: [YK, "#gorevler-ac", "#kontrol-ac"] },
+    "gorevler-haftalik": { e: ["gorevler"], k: [YK, "#haftalik-ac"] },
+    "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "[data-mis-sekme=odeme]"] },
+    "muhasebe-takip": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
+    parsel: { e: ["parsel"], k: ["#ana-kutular [data-ac=parsel]"] },
+    yakinlar: { e: ["yakinlar"], k: ["#ana-kutular [data-ac=yakinlar]"] },
   };
   function kutuYanipSon() {
     const yanan = new Set(rozetYanar);

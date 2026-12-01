@@ -1,5 +1,5 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v280";
+const SURUM = "sk-v281";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "icons/sk-mavi-192.png"];
 
@@ -40,18 +40,22 @@ self.addEventListener("push", (e) => {
   e.waitUntil((async () => {
     // TG Sohbeti: art arda gelen mesajlar tek bildirimde toplanır ("TG Sohbeti · 5 yeni mesaj", son mesajlar alt alta)
     if (v.sayfa === "tg-sohbet") {
-      const eski = (await self.registration.getNotifications({ tag: "tg-sohbet" }))[0];
-      const satirlar = [...(eski?.data?.satirlar || [])];
+      // TG Sohbeti (2026-12-01 düzeltme): her mesaj YENİ bir bildirim olarak gelir ki iPhone'da da her seferinde ses/titreşim olsun
+      // (aynı etiketle güncellenen bildirim iPhone'da sessiz kalıyordu). Önceki sohbet bildirimi kapatılır, satırları yenisine taşınır.
+      let eskiler = [];
+      try { eskiler = (await self.registration.getNotifications()).filter((n) => n.data?.sayfa === "tg-sohbet"); } catch {}
+      const satirlar = [...(eskiler.at(-1)?.data?.satirlar || [])];
       const kim = String(v.baslik || "").split("·").slice(1).join("·").trim();
       satirlar.push((kim ? kim + ": " : "") + (v.govde || ""));
       const sayi = satirlar.length;
       await self.registration.showNotification(sayi > 1 ? `💬 TG Sohbeti · ${sayi} yeni mesaj` : (v.baslik || "TG Sohbeti"), {
         body: sayi > 1 ? satirlar.slice(-4).join("\n") : (v.govde || ""),
         icon: "icons/sk-mavi-192.png", badge: "icons/sk-mavi-192.png",
-        tag: "tg-sohbet", renotify: true, requireInteraction: true, silent: false,
-        vibrate: [300, 120, 300],
+        tag: "tg-sohbet-" + Date.now(), renotify: true, requireInteraction: true, silent: false,
+        vibrate: [500, 150, 500, 150, 800],
         data: { sayfa: v.sayfa, satirlar: satirlar.slice(-20) },
       });
+      for (const n of eskiler) { try { n.close(); } catch {} }
       await yeniIsaretle(v.sayfa);
       await bekleyenVar(true);
       await sayiyiYaz();
@@ -84,8 +88,14 @@ self.addEventListener("push", (e) => {
 });
 
 // Simgedeki sayÄ± = bildirim Ã§ubuÄŸunda bekleyen Sporkent bildirimi (Android bunu kendisi sayar)
-async function yeniIsaretle(k) {
-  if (!k) return;
+// Art arda gelen bildirimler kaydı aynı anda yazıp birbirini silmesin diye sırayla yazılır (2026-12-01)
+let yeniSira = Promise.resolve();
+function yeniIsaretle(k) {
+  if (!k) return Promise.resolve();
+  yeniSira = yeniSira.then(() => yeniYaz(k), () => yeniYaz(k));
+  return yeniSira;
+}
+async function yeniYaz(k) {
   try {
     const c = await caches.open(DURUM), r = await c.match("yeniler");
     const o = r ? await r.json().catch(() => ({})) : {};
