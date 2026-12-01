@@ -4321,7 +4321,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     a.play().catch(() => { bitir(); mesaj("Sesli mesaj çalınamadı."); });
   }
   $("#tgsohbet").addEventListener("click", async (e) => {
-    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim, { kaydet: true });
     const so = e.target.closest("[data-ses-oynat]"); if (so) return sesOynat(so.closest(".wa-ses"));
     if (e.target.closest("[data-ses-iptal]")) { if (sesKayit) sesKayit.kayit.stop(); return; }
     if (e.target.closest("[data-ses-gonder]")) { if (sesKayit) { sesKayit.gonder = true; sesKayit.kayit.stop(); } return; }
@@ -5093,8 +5093,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
   // ---------- Tam ekran resim: iki parmakla büyütülür; telefonun geri tuşu da kapatır ----------
   let resimHarita = null;
-  async function resimGoster(url) {
+  // kaydet: TG Sohbeti'nde fotoğrafı telefona kaydetme tuşu (2026-12-01, kullanıcı isteği)
+  async function resimGoster(url, { kaydet = false } = {}) {
     const kutu = $("#resim-gorucu"); kutu.hidden = false; document.body.classList.add("gorucu-acik");
+    const kd = $("#resim-kaydet"); kd.hidden = !kaydet; kd.dataset.url = url; kd.disabled = false;
     history.pushState({ ...(history.state || {}), resim: 1 }, "", location.hash || "#");
     let L; try { L = await leaflet(); } catch (e) { mesaj(e.message); return resimKapat(); }
     const img = new Image(); img.src = url;
@@ -5125,6 +5127,26 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (!geriden && history.state?.resim) history.back();
   }
   $("#resim-kapat").addEventListener("click", () => resimKapat());
+  // Fotoğrafı telefona kaydet: iPhone'da paylaş menüsü ("Resmi Kaydet"), öbürlerinde İndirilenler'e iner (galeride görünür)
+  $("#resim-kaydet").addEventListener("click", async (e) => {
+    const d = e.currentTarget; if (d.disabled) return;
+    d.disabled = true; const eski = d.textContent; d.textContent = "⏳ Kaydediliyor…";
+    try {
+      const r = await fetch(d.dataset.url); if (!r.ok) throw new Error();
+      const blob = await r.blob();
+      const z = new Date(), iki = (n) => String(n).padStart(2, "0");
+      const ad = `Sporkent-${z.getFullYear()}${iki(z.getMonth() + 1)}${iki(z.getDate())}-${iki(z.getHours())}${iki(z.getMinutes())}${iki(z.getSeconds())}.jpg`;
+      const dosya = new File([blob], ad, { type: blob.type || "image/jpeg" });
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [dosya] })) {
+        try { await navigator.share({ files: [dosya] }); } catch (err) { if (err?.name !== "AbortError") throw err; }
+      } else {
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = ad;
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        mesaj("Fotoğraf telefonunuza kaydedildi (İndirilenler / Galeri).");
+      }
+    } catch { mesaj("Fotoğraf kaydedilemedi, tekrar deneyin."); }
+    d.disabled = false; d.textContent = eski;
+  });
   window.addEventListener("popstate", () => resimKapat(true));
 
 
