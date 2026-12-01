@@ -1087,7 +1087,7 @@
 
   // ---------- Bildirim ayar rehberi (2026-12-01) ----------
   // İzin açık olsa da iPhone bildirimi birkaç saniyede kaldırır, sesi kapalı olabilir. Bunlar telefonun kendi ayarında:
-  // herkese bir kez gösterilir, sonra ana ekrandaki "Bildirim ayarlarım" tuşundan açılır. Deneme bildirimiyle sınanır.
+  // herkese bir kez gösterilir, ana ekrandaki tuşu kaldırıldı (2026-12-01, kullanıcı isteği). Deneme bildirimiyle sınanır.
   function rehberCiz() {
     const ios = `
       <p class="rehber-giris">Telefonunuzda <b>bir kez</b> şu ayarı yapın; bildirimler <b>sesli</b> gelsin ve siz bakana kadar <b>ekranda kalsın</b>.</p>
@@ -1134,7 +1134,6 @@
     if ($("#ekran-ana").hidden || !$("#yenilik").hidden || mesgul()) return;
     rehberGoster();
   }
-  $("#rehber-ac").addEventListener("click", rehberGoster);
   $("#rehber-tamam").addEventListener("click", () => { sakla.koy("sk_rehber", 1); $("#bildirim-rehber").hidden = true; });
   $("#rehber-sonra").addEventListener("click", () => { sakla.koy("sk_rehber_sonra", Date.now() + 864e5); $("#bildirim-rehber").hidden = true; });
   $("#rehber-deneme").addEventListener("click", async () => {
