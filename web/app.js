@@ -4001,7 +4001,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("tg");
     $("#tg-ekran").innerHTML = `
       <div class="ana-kutular tg-kutular">
-        <button type="button" class="ana-kutu ak-tguyeleri" data-tg-ac="tguyeleri"><span>👥</span>TG Üyeleri</button>
+        <button type="button" class="ana-kutu ak-tguyeleri" data-tg-ac="tguyeleri"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span>TG Üyeleri</button>
         <button type="button" class="ana-kutu ak-masraf" data-tg-ac="masraf"><span>📋</span>Aylık Masraflar Listesi</button>
         <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="genelkurul"><span>📜</span>Genel Kurul Kararları</button>
         <button type="button" class="ana-kutu ak-butce" data-tg-ac="butce"><span>💰</span>Bütçe</button>
@@ -4848,6 +4848,20 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const kart = (p) => {
       if (ykIletisimDuzen === p.id) return ykIletisimForm(p);
       const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
+      // TG Üyeleri: ince, sade satır (2026-12-01, kullanıcı isteği): küçük fotoğraf, ad, görev, sağda yuvarlak Ara / WhatsApp (SMS yok)
+      if (ykGrup === "tg") return `<div class="tg-satir">
+        <div class="tg-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : `<span>${kac(String(p.ad || "?").trim().charAt(0).toLocaleUpperCase("tr"))}</span>`}</div>
+        <div class="tg-kim">
+          <b>${kac(p.ad)}</b>
+          <small>${kac(p.gorev || "")}${p.parsel ? ` · 📍 ${kac(p.parsel)} Parsel Temsilcisi` : ""}</small>
+          ${p.telefon ? `<span class="tg-tel">${kac(personelTel(p.telefon))}</span>` : ""}
+        </div>
+        ${tel ? `<div class="tg-tuslar">
+          <a class="tg-tus ara" href="tel:+${kac(tel)}" aria-label="Ara"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.6 3.5h2.6l1.3 4-1.9 1.3a11 11 0 0 0 6.6 6.6l1.3-1.9 4 1.3v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="currentColor"/></svg></a>
+          <a class="tg-tus wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8.5c.3-.6.6-.6 1-.6l.6 1.5-.6.8c.5 1 1.3 1.8 2.3 2.3l.8-.6 1.5.6c0 .4 0 .7-.6 1-.8.5-2.2.2-3.6-1.1S8.5 9.3 9 8.5z" fill="currentColor"/></svg></a>
+        </div>` : ""}
+        ${v.duzenler && !p._salt ? `<button type="button" class="kucuk-dugme tg-duzenle" data-ykiletisim-duzenle="${p.id}" aria-label="Düzenle">✏️</button>` : ""}
+      </div>`;
       return `<div class="parsel-kart yk-kart">
         <div class="parsel-kimlik">
           <div class="parsel-resim">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "<span>👤</span>"}</div>
