@@ -1,5 +1,5 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v271";
+const SURUM = "sk-v272";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "icons/sk-mavi-192.png"];
 
@@ -38,6 +38,27 @@ self.addEventListener("push", (e) => {
   let v = {};
   try { v = e.data.json(); } catch { v = { baslik: "Sporkent", govde: e.data ? e.data.text() : "" }; }
   e.waitUntil((async () => {
+    // TG Sohbeti: art arda gelen mesajlar tek bildirimde toplanır ("TG Sohbeti · 5 yeni mesaj", son mesajlar alt alta)
+    if (v.sayfa === "tg-sohbet") {
+      const eski = (await self.registration.getNotifications({ tag: "tg-sohbet" }))[0];
+      const satirlar = [...(eski?.data?.satirlar || [])];
+      const kim = String(v.baslik || "").split("·").slice(1).join("·").trim();
+      satirlar.push((kim ? kim + ": " : "") + (v.govde || ""));
+      const sayi = satirlar.length;
+      await self.registration.showNotification(sayi > 1 ? `💬 TG Sohbeti · ${sayi} yeni mesaj` : (v.baslik || "TG Sohbeti"), {
+        body: sayi > 1 ? satirlar.slice(-4).join("\n") : (v.govde || ""),
+        icon: "icons/sk-mavi-192.png", badge: "icons/sk-mavi-192.png",
+        tag: "tg-sohbet", renotify: true, requireInteraction: true, silent: false,
+        vibrate: [300, 120, 300],
+        data: { sayfa: v.sayfa, satirlar: satirlar.slice(-20) },
+      });
+      await yeniIsaretle(v.sayfa);
+      await bekleyenVar(true);
+      await sayiyiYaz();
+      const pencereler = await clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const p of pencereler) p.postMessage({ tip: "bildirim", sayfa: v.sayfa });
+      return;
+    }
     // Sesli, titreÅŸimli ve dokunulana kadar ekranda kalan bildirim
     await self.registration.showNotification(v.baslik || "Sporkent", {
       body: v.govde || "",
