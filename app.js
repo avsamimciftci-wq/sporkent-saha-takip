@@ -2141,6 +2141,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const isaret = new Map(v.isaretler.filter((x) => x.tur === "kontrol").map((x) => [x.kalem, x]));
     const toplam = v.gecmis.kontrolToplam, yapilan = isaret.size;
     const guncel = v.gun === v.bugun, duzenler = v.isaretleyebilir && guncel;
+    // Kalem düzenleme (ad, sıra, sil, ekle) yalnız Ayarlar ve Veri Girişi'nden açılınca (2026-12-01, kullanıcı isteği)
+    const kalemDuzenler = yonetici() && veriGirisi && guncel;
     const fotoDugme = (id, yazi) => `<label class="kontrol-foto-dugme"><input type="file" accept="image/*" data-kontrol-foto="${id}" hidden><span>${yazi}</span></label>`;
     let no = 0;
     $("#gorevler").innerHTML = `
@@ -2150,10 +2152,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       ${!guncel ? `<p class="bilgi">Geçmiş gün: yalnızca görüntüleme. <button type="button" class="kucuk-dugme" data-gun="">Bugüne dön</button></p>` : ""}
       <p class="ipucu">${duzenler ? "Yapılan işin altındaki <b>✓ Yapıldı</b>'ya dokunun. İsterseniz <b>📷 Fotoğrafla</b> ile fotoğraf da ekleyin."
         : "Listeyi müdür ve şef işaretler; siz kimin, ne zaman yaptığını ve fotoğrafları görürsünüz."}</p>
-      ${yonetici() && guncel ? `<p class="kontrol-duzen-not">✏️ Kalemleri siz düzenlersiniz: adını değiştirmek, sırasını değiştirmek ya da silmek için kalemin üstündeki tuşları kullanın; yeni kalemi en alttan ekleyin.</p>` : ""}
+      ${kalemDuzenler ? `<p class="kontrol-duzen-not">✏️ Kalemleri siz düzenlersiniz: adını değiştirmek, sırasını değiştirmek ya da silmek için kalemin üstündeki tuşları kullanın; yeni kalemi en alttan ekleyin.</p>` : ""}
       ${p.bolumler.flatMap((b) => b.kalemler).map((k, ki, tumu) => {
         const i = isaret.get(k.id); no++;
-        const kalemDuzen = yonetici() && guncel ? `<div class="kontrol-kalem-duzen">
+        const kalemDuzen = kalemDuzenler ? `<div class="kontrol-kalem-duzen">
             <button type="button" class="kucuk-dugme" data-kalem-islem="degistir" data-kalem-id="${k.id}" data-kalem-ad="${kac(k.baslik)}">✏️ Adını değiştir</button>
             <button type="button" class="kucuk-dugme" data-kalem-islem="yukari" data-kalem-id="${k.id}" ${ki === 0 ? "disabled" : ""} aria-label="Yukarı taşı">⬆</button>
             <button type="button" class="kucuk-dugme" data-kalem-islem="asagi" data-kalem-id="${k.id}" ${ki === tumu.length - 1 ? "disabled" : ""} aria-label="Aşağı taşı">⬇</button>
@@ -2167,7 +2169,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
             : `<div class="kontrol-dugmeler"><button type="button" class="ana-dugme" data-kontrol-yap="${k.id}">✓ Yapıldı</button>${fotoDugme(k.id, "📷 Fotoğrafla")}</div>`}
         </div>`;
       }).join("")}
-      ${yonetici() && guncel ? `<button type="button" class="ana-dugme kontrol-kalem-ekle" data-kalem-islem="ekle">➕ Kontrol kalemi ekle</button>` : ""}
+      ${kalemDuzenler ? `<button type="button" class="ana-dugme kontrol-kalem-ekle" data-kalem-islem="ekle">➕ Kontrol kalemi ekle</button>` : ""}
       ${v.gecmisGorur ? `<h2>Geçmiş günler</h2>
       <div class="gorev-gecmis">
         ${v.gecmis.kontrolGunler.map((x) => `<button type="button" data-gun="${x.donem}" class="${x.donem === v.gun ? "secili" : ""} ${x.yapilan === toplam ? "tam" : x.yapilan ? "" : "bos-gun"}">
@@ -4511,7 +4513,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#belgeler").innerHTML = `
       ${belgeTek ? "" : `<div class="belge-sekmeler">${BELGE_BOLUM.map(([k, i, a]) => `<button type="button" class="belge-sekme sekme-${k} ${k === belgeBolum ? "secili" : ""}" data-belge-bolum="${k}"><span>${i}</span>${a}<small>${v.belgeler.filter((b) => b.bolum === k).length}</small></button>`).join("")}</div>`}
       ${liste.length ? liste.map((b) => `<div class="kart belge-kart">
-          <div class="belge-ust"><span class="belge-simge">📄</span><div><b>${kac(b.baslik)}</b><small>Eklendi: ${tarihSaat(b.created_at)}</small></div></div>
+          ${b.url && b.onizleme ? `<small class="belge-tarih">Eklendi: ${tarihSaat(b.created_at)}</small>` // başlık zaten ilk sayfa resminin altında yazıyor (2026-11-30)
+            : `<div class="belge-ust"><span class="belge-simge">📄</span><div><b>${kac(b.baslik)}</b><small>Eklendi: ${tarihSaat(b.created_at)}</small></div></div>`}
           ${b.url && b.onizleme ? `<a class="pdf-onizleme" href="${kac(b.url)}" target="_blank" rel="noopener">
             <img src="${kac(b.onizleme)}" alt="" loading="lazy"><span class="pdf-ad">📄 ${kac(b.baslik)}<small>Tamamını açmak için dokunun</small></span></a>` : ""}
           <div class="belge-dugmeler">
