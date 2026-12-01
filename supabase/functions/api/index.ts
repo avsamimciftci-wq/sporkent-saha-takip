@@ -2308,6 +2308,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur !== "metin" && !yol?.startsWith("muhasebe/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
       const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: alt.bolum, tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "muhasebe"), ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
       if (error) throw error;
+      // Sporkent 87 ve Restoran Ödeme Tablosu: yenisi gelince öncekiler (dosyalarıyla) silinir, yalnız son tablo görünür (2026-12-01, kullanıcı isteği)
+      if (!masraf) {
+        const { data: eski } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol").eq("bolum", alt.bolum).neq("id", p.id);
+        const dosyalar = (eski ?? []).flatMap(dosyaYollari);
+        if (dosyalar.length) await db.storage.from(BUCKET).remove(dosyalar).catch(() => {});
+        if (eski?.length) await db.from("restoran_paylasim").delete().in("id", eski.map((x: any) => x.id));
+      }
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni not", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel" }[tur as "gorsel"];
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
