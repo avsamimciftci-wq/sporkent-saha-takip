@@ -2053,6 +2053,8 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .paylasim.gorselli .paylasim-ust { padding: 0 4px; }
 .paylasim.gorselli img { border-radius: 12px; }
 .paylasim.gorselli .paylasim-metin { margin-left: 4px; margin-right: 4px; }
+.paylasim.gorselli .paylasim-video { border-radius: 12px; }
+.paylasim.gorselli .video-sure { margin: 4px 4px 0; }
 
 /* Uygulama içi PDF görüntüleyici: Kapat tuşu sol üstte sabit */
 .pdf-gorucu { position: fixed; inset: 0; z-index: 70; background: #3c3f44; display: flex; flex-direction: column; }
