@@ -2089,3 +2089,25 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .tg-tus.sms { background: #f1e9f7; color: #6a1b9a; }
 .tg-tus:active { transform: scale(.93); }
 .tg-duzenle { flex: none; margin: 0; padding: 4px 6px; min-height: 0; }
+
+/* Muhasebe İş Takibi (2026-12-01) */
+.yonetim-kutu.kutu-mistakip { background: #dcebf7; color: #0d3c61; border: 1.5px solid #0d3c6133; }
+.mis-ay { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.mis-ay b { font-size: 21px; }
+.mis-ay button { width: 52px; margin: 0; font-size: 24px; padding: 6px 0; }
+.mis-ozet { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; padding: 10px 12px; font-size: 16px; margin: 0 0 8px; }
+.mis-baslik { margin: 16px 2px 4px; font-size: 19px; }
+.mis-satir { display: flex; align-items: flex-start; gap: 12px; background: var(--kart); border: 1px solid #e3e6ea; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
+.mis-satir.yapildi { background: #f2faf4; border-color: #cfe9d6; }
+.mis-tik { flex: none; width: 34px; height: 34px; margin: 2px 0 0; padding: 0; border: 2px solid #8fa3b3; border-radius: 9px; background: #fff; color: #fff; font-size: 22px; font-weight: 900; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.mis-tik.dolu { background: #1b8a4a; border-color: #1b8a4a; }
+.mis-tik.salt { cursor: default; }
+.mis-yazi { flex: 1; min-width: 0; }
+.mis-yazi > b { display: block; font-size: 16px; line-height: 1.3; }
+.mis-yazi small { display: block; font-size: 14px; color: var(--soluk); margin-top: 2px; }
+.mis-no { color: var(--soluk); font-weight: 700; }
+.mis-durum { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; padding: 1px 8px; border-radius: 99px; }
+.mis-durum.tamam { background: #e3f4e8; color: #1b6b34; }
+.mis-durum.bekliyor { background: #eef1f4; color: #55606b; }
+.mis-durum.bugun { background: #fff1d6; color: #8a5300; }
+.mis-durum.gecikti { background: #fde4e4; color: #a12020; }
