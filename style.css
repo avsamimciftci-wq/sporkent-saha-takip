@@ -2021,3 +2021,9 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .ana-kutu .sohbet-simge em { position: absolute; right: -.35em; top: -.3em; font-style: normal; font-size: .55em; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
 #ekran-ana .ana-kutu.ak-sohbet > .sohbet-simge { font-size: calc(clamp(20px, 4.6dvh, 46px) * var(--olcek, 1)); }
 .ana-kutu .sohbet-simge .kalabalik { font-size: 1em; }
+
+/* Resim görücüde Kaydet tuşu (TG Sohbeti, 2026-12-01) */
+.resim-kaydet { position: absolute; z-index: 1000; top: calc(10px + env(safe-area-inset-top)); left: 12px; border: 2px solid #fff; border-radius: 12px;
+  background: #00a884; color: #fff; font: inherit; font-size: 18px; font-weight: 800; padding: 8px 14px; cursor: pointer; }
+.resim-kaydet[hidden] { display: none; }
+.resim-kaydet:disabled { opacity: .7; }
