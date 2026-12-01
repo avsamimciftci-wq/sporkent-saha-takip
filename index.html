@@ -54,6 +54,20 @@
     </div>
   </div>
 
+  <!-- Bildirim ayar rehberi (2026-12-01): bildirim kaybolmasın, sesli gelsin diye telefonun kendi ayarları -->
+  <div id="bildirim-rehber" class="perde" role="dialog" aria-modal="true" aria-labelledby="rehber-baslik" hidden>
+    <div class="kart rehber-kutu">
+      <h1 id="rehber-baslik">🔔 Bildirimlerinizi kaçırmayın</h1>
+      <div id="rehber-ic" class="rehber-ic"></div>
+      <button id="rehber-deneme" class="ana-dugme rehber-deneme" type="button">📳 Deneme bildirimi gönder</button>
+      <p id="rehber-durum" class="rehber-durum" role="status" hidden></p>
+      <div class="rehber-alt">
+        <button id="rehber-sonra" class="ikincil" type="button">Sonra</button>
+        <button id="rehber-tamam" class="ana-dugme" type="button">✔ Ayarladım</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Ortak Saha Takip'e kayıt girince: önce parsel temsilcisinin onayına gider -->
   <div id="kayit-uyari" class="perde" hidden>
     <div class="kart soru kayit-uyari-kutu">
@@ -98,6 +112,7 @@
       <button type="button" data-ac="ayarlar" class="ana-kutu ak-ayarlar" hidden><span>⚙️</span>Ayarlar ve Veri Girişi</button>
       <button type="button" data-ac="rapor" class="ana-kutu ak-rapor" hidden><span>📊</span>Kullanım Raporu</button>
     </div>
+    <button type="button" id="rehber-ac" class="ana-rehber">🔔 Bildirim ayarlarım <small>sesli ve ekranda kalan bildirim için</small></button>
   </main>
 
   <!-- Giriş -->
