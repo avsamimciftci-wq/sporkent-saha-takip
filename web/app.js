@@ -439,7 +439,7 @@
   let yenilikHazir = false; // açılıştaki ilk yönlendirme bitti mi
   const duyurulan = new Set(); // bu açılışta sesle haber verilenler
   // Yazı yazılırken, devriye sürerken ya da bildirim kilidi varken pencere araya girmez
-  const mesgul = () => !$("#bildirim-kilit").hidden || izSuruyor() || !$("#ekran-yeni").hidden || !$("#cikis-sor").hidden || !$("#kayit-uyari").hidden || ($("#kapat-form") && !$("#ekran-detay").hidden && ($("#kapat-form").sonuc?.value || !$("#sonra-onizleme").hidden))
+  const mesgul = () => !$("#bildirim-kilit").hidden || !$("#bildirim-rehber").hidden || izSuruyor() || !$("#ekran-yeni").hidden || !$("#cikis-sor").hidden || !$("#kayit-uyari").hidden || ($("#kapat-form") && !$("#ekran-detay").hidden && ($("#kapat-form").sonuc?.value || !$("#sonra-onizleme").hidden))
     || [...document.querySelectorAll(".ekran:not([hidden]) textarea, .ekran:not([hidden]) input:not([type=checkbox]):not([type=radio]):not([type=file])")].some((x) => x === document.activeElement || (x.offsetParent && x.matches("textarea") && x.value));
   // zorla: açılış, arka plandan dönüş ve ana sayfaya dönüş; yoksa yalnızca az önce gelen yenilikte açılır
   function yenilikKontrol(zorla) {
@@ -466,7 +466,7 @@
     }).join("");
   }
   $("#yenilik").addEventListener("click", (e) => {
-    if (e.target.closest("#yenilik-tamam")) { const gl = gorulmemis(), l = new Set(gl.map((y) => y.a)); $("#yenilik").hidden = true;
+    if (e.target.closest("#yenilik-tamam")) { const gl = gorulmemis(), l = new Set(gl.map((y) => y.a)); $("#yenilik").hidden = true; setTimeout(rehberKontrol, 600);
       yapildiGorduGonder(gl.filter((y) => y.tip === "yapildi" && y.kayit).map((y) => y.kayit.id)); return yenilikIsaretle((y) => l.has(y.a)); }
     const b = e.target.closest("[data-yenilik]"); if (!b) return;
     const y = gorulmemis().find((x) => x.a === b.dataset.yenilik); if (!y) return yenilikCiz();
@@ -1084,6 +1084,80 @@
     } catch (e) { if (!sessiz) mesaj("Bildirim açılamadı: " + e.message); }
   }
 
+
+  // ---------- Bildirim ayar rehberi (2026-12-01) ----------
+  // İzin açık olsa da iPhone bildirimi birkaç saniyede kaldırır, sesi kapalı olabilir. Bunlar telefonun kendi ayarında:
+  // herkese bir kez gösterilir, sonra ana ekrandaki "Bildirim ayarlarım" tuşundan açılır. Deneme bildirimiyle sınanır.
+  function rehberCiz() {
+    const ios = `
+      <p class="rehber-giris">Telefonunuzda <b>bir kez</b> şu ayarı yapın; bildirimler <b>sesli</b> gelsin ve siz bakana kadar <b>ekranda kalsın</b>.</p>
+      <ol class="rehber-adim">
+        <li>Telefonun <b>⚙️ Ayarlar</b>'ını açın, <b>Bildirimler</b>'e dokunun.</li>
+        <li>Aşağıdaki listeden <b>SPORKENT ASİSTAN</b>'ı bulup dokunun.</li>
+        <li><b>Bildirimlere İzin Ver</b> <span class="rehber-acik">açık</span> olsun.</li>
+        <li><b>Kilit Ekranı</b>, <b>Bildirim Merkezi</b> ve <b>Afişler</b>'in üçü de <b>işaretli</b> olsun.</li>
+        <li><b>Afiş Stili</b>'ne dokunun, <b>Kalıcı</b>'yı seçin. <small>(Bildirim siz dokunana kadar ekranda durur.)</small></li>
+        <li><b>Sesler</b> <span class="rehber-acik">açık</span> olsun.</li>
+        <li><b>Önizlemeleri Göster</b>: <b>Her Zaman</b> olsun.</li>
+      </ol>
+      <details class="rehber-ek"><summary>Hâlâ ses gelmiyorsa</summary><ul>
+        <li>Telefonun yanındaki <b>sessiz düğmesi</b> kapalı olsun (turuncu görünmesin).</li>
+        <li>Ekranın sağ üstünden aşağı çekin; <b>🌙 Odak / Rahatsız Etme</b> açıksa kapatın.</li>
+        <li><b>Ayarlar › Bildirimler › Zamanlanmış Özet</b> açıksa listede Sporkent olmasın.</li>
+      </ul></details>`;
+    const android = `
+      <p class="rehber-giris">Telefonunuzda <b>bir kez</b> şu ayarı yapın; bildirimler <b>sesli</b> ve <b>ekranın üstünde</b> görünsün.</p>
+      <ol class="rehber-adim">
+        <li>Ana ekrandaki <b>Sporkent</b> simgesine <b>uzun basın</b>, <b>ⓘ Uygulama bilgisi</b>'ne dokunun.</li>
+        <li><b>Bildirimler</b>'e dokunun; <b>Bildirimlere izin ver</b> <span class="rehber-acik">açık</span> olsun.</li>
+        <li>Bildirim türü olarak <b>Uyarı / Sesli</b>'yi seçin (<b>Sessiz</b> değil).</li>
+        <li><b>Açılır pencere olarak göster</b> ve <b>Kilit ekranında göster</b> <span class="rehber-acik">açık</span> olsun.</li>
+        <li>Uygulama bilgisine geri dönün, <b>Pil</b>'e dokunun, <b>Kısıtlanmamış</b>'ı seçin. <small>(Telefon uyurken de bildirim gelir.)</small></li>
+      </ol>
+      <details class="rehber-ek"><summary>Hâlâ ses gelmiyorsa</summary><ul>
+        <li>Telefon <b>sessiz / titreşim</b> modunda olmasın.</li>
+        <li>Ekranın üstünden aşağı çekin; <b>Rahatsız etmeyin</b> açıksa kapatın.</li>
+        <li>Chrome'da <b>⋮ › Ayarlar › Site ayarları › Bildirimler</b>: “Daha sessiz mesajlaşma” kapalı olsun.</li>
+      </ul></details>`;
+    const pc = `<p class="rehber-giris">Bilgisayarda bildirimler tarayıcının ve Windows'un bildirim ayarlarından açılır. <b>Odaklanma yardımı / Rahatsız etmeyin</b> kapalı olsun.</p>`;
+    $("#rehber-ic").innerHTML = (iosCihaz ? ios : androidCihaz ? android : pc)
+      + `<p class="rehber-sinama">Ayarı yaptıktan sonra aşağıdaki tuşla <b>deneyin</b>: telefonu kilitleyin, 10 saniye içinde sesli bildirim gelmeli.</p>`;
+    $("#rehber-durum").hidden = true;
+    $("#rehber-deneme").disabled = false;
+    $("#rehber-deneme").textContent = "📳 Deneme bildirimi gönder";
+  }
+  function rehberGoster() { rehberCiz(); $("#bildirim-rehber").hidden = false; $(".rehber-kutu").scrollTop = 0; }
+  // Açılışta bir kez (Sonra denirse ertesi gün yeniden); başka pencere açıkken araya girmez
+  function rehberKontrol() {
+    if (sakla.al("sk_rehber") || Date.now() < (sakla.al("sk_rehber_sonra") || 0)) return;
+    if (masaustu || !bildirimDestek() || !onayli() || kurulumGerekli() || document.hidden) return;
+    if ($("#ekran-ana").hidden || !$("#yenilik").hidden || mesgul()) return;
+    rehberGoster();
+  }
+  $("#rehber-ac").addEventListener("click", rehberGoster);
+  $("#rehber-tamam").addEventListener("click", () => { sakla.koy("sk_rehber", 1); $("#bildirim-rehber").hidden = true; });
+  $("#rehber-sonra").addEventListener("click", () => { sakla.koy("sk_rehber_sonra", Date.now() + 864e5); $("#bildirim-rehber").hidden = true; });
+  $("#rehber-deneme").addEventListener("click", async () => {
+    const d = $("#rehber-deneme"), m = $("#rehber-durum");
+    d.disabled = true; d.textContent = "⏳ Gönderiliyor…";
+    m.hidden = false; m.className = "rehber-durum";
+    m.innerHTML = "<b>Şimdi telefonu kilitleyin</b> (yan tuşa basın). 10 saniye içinde deneme bildirimi gelecek.";
+    try {
+      if (!(await bildirimAcik())) throw new Error("kapali");
+      await bildirimAc(true); // sunucudaki kayıt eksikse yenilensin
+      const { gonderildi } = await api("deneme_bildirim");
+      if (!gonderildi) throw new Error("kayit");
+      m.className = "rehber-durum iyi";
+      m.innerHTML = "✔ Deneme bildirimi gönderildi. <b>Ses geldi ve bildirim ekranda kaldıysa</b> ayarlarınız doğru. Gelmediyse yukarıdaki adımları kontrol edin.";
+    } catch (e) {
+      m.className = "rehber-durum kotu";
+      m.innerHTML = e.message === "kapali" || e.message === "kayit"
+        ? "✖ Bu telefonda bildirimler kapalı görünüyor. Yukarıdaki adımlarla açın, sonra uygulamayı kapatıp yeniden açın."
+        : "✖ Deneme gönderilemedi: " + kac(e.message);
+    }
+    d.disabled = false; d.textContent = "📳 Yeniden dene";
+  });
+
   // ---------- Giriş / onay bekleme / çıkış ----------
   function cikisYap() {
     oturum = null; sakla.sil("sk_oturum"); sakla.sil("sk_abone"); sakla.sil("sk_gorulen"); sunucuYenilik = []; duyurulan.clear(); $("#yenilik").hidden = true; sakla.sil("sk_parsel"); parsel = null;
@@ -1436,6 +1510,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     const acik = { "#duyuru": ["duyuru"], "#restoran": ["restoran"], "#aidat": ["aidat"], "#program": ["program"], "#uyeler": ["uye", "uyebekler"], "#yakinlar": ["yakin"] }[location.hash];
     if (acik) yenilikIsaretle((y) => acik.includes(y.tip));
     yenilikKontrol(true);
+    setTimeout(rehberKontrol, 1500);
   }
   function acilisSayfasi() {
     if (!location.hash || location.hash === "#ana") return anaAc();
@@ -2933,6 +3008,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     goster("parsel"); parselCiz();
   }
   const telefonYaz = (t) => {
+    if (/^\+/.test(String(t || "")) && !/^\+90/.test(String(t))) return String(t); // yurtdışı numara olduğu gibi
     const d = String(t || "").replace(/\D/g, "").replace(/^90(?=5\d{9}$)/, "");
     return /^5\d{9}$/.test(d) ? `0${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6, 8)} ${d.slice(8)}` : String(t || "");
   };
@@ -4835,7 +4911,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe", "uye"];
   let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni" | id
   let personelSiraAcik = null, personelSiraYetki = false; // sırası değiştirilecek personelin id'si (kartına dokunulunca)
-  const personelTel = (t) => telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
+  const personelTel = (t) => /^\+/.test(String(t || "")) ? String(t) : telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
   async function personelAc() {
     if (!PERSONEL_GOREN.includes(oturum?.rol)) return anaAc();
     if (location.hash !== "#personel") history.replaceState(null, "", "#personel");

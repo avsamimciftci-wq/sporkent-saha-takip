@@ -198,10 +198,10 @@ const ROL_ADI: Record<Rol, string> = {
   baskan: "YK Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "TG Üyesi", restoran: "Restoran Yetkilisi",
 };
 // Restoran yetkilisinin yapabileceği işlemler (başka hiçbir bölüme erişemez)
-const RESTORAN_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim",
+const RESTORAN_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim",
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Animatör: Duyurular (paylaşımı Yönetim Kurulu Başkanının onayıyla yayına girer), Restoran, Yönetim Kurulu kartları, Servis
-const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "kullanim",
+const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "kullanim",
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
@@ -472,6 +472,23 @@ const telDuzelt = (ham: string) => {
   if (/^(\+|00)/.test(ham) && d.replace(/^00/, "").length >= 9 && d.length <= 15) return "+" + d.replace(/^00/, "");
   return "";
 };
+
+// YK / TG / personel kartlarındaki telefon (2026-12-01: yurtdışı numara da kabul edilir, "+491636288868" olarak saklanır).
+// Türkiye numarası "05321234567"; başında + ya da 00 olan, ya da 11-15 haneli ve 0 ile başlamayan numara yurtdışı sayılır.
+function kartTelefonu(ham: unknown) {
+  const yazi = String(ham ?? "").trim();
+  let d = yazi.replace(/\D/g, "");
+  if (!d) return "";
+  const yurtdisi = yazi.startsWith("+") || d.startsWith("00");
+  if (yurtdisi) d = d.replace(/^00/, "");
+  if (d.startsWith("90") && d.length === 12) return "0" + d.slice(2);
+  if (!yurtdisi) {
+    if (d.length === 10 && !d.startsWith("0")) return "0" + d;
+    if (/^0\d{10}$/.test(d)) return d;
+  }
+  if (!d.startsWith("0") && d.length >= 8 && d.length <= 15 && (yurtdisi || d.length >= 11)) return "+" + d;
+  throw new Hata("Telefon numarasını doğru yazın (örn. 0532 123 45 67; yurtdışı için +49 163 6288868).");
+}
 
 type Hedef = Rol[] | "hepsi" | { cihaz: string } | { cihazlar: string[] };
 
@@ -2014,10 +2031,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       yonetici();
       const ad = temiz(g.ad, 80), gorev = temiz(g.gorev, 80);
       if (!ad) throw new Hata("Adı soyadı yazın.");
-      let telefon = String(g.telefon ?? "").replace(/\D/g, "");
-      if (telefon.startsWith("90") && telefon.length === 12) telefon = telefon.slice(2);
-      if (telefon.length === 10) telefon = "0" + telefon;
-      if (telefon && !/^0\d{10}$/.test(telefon)) throw new Hata("Telefon numarasını doğru yazın (örn. 0532 123 45 67).");
+      const telefon = kartTelefonu(g.telefon);
       const sira = Number.isInteger(Number(g.sira)) ? Math.max(0, Math.min(99, Number(g.sira))) : 0;
       const id = g.id ? Number(g.id) : null;
       const { data: eski } = id ? await db.from("yk_iletisim").select("resim").eq("id", id).maybeSingle() : { data: null };
@@ -2057,10 +2071,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personeli yalnızca YK Başkanı, muhasebe, müdür ve şef düzenler.", 403);
       const ad = temiz(g.ad, 80), gorev = temiz(g.gorev, 80);
       if (!ad) throw new Hata("Personelin adını yazın.");
-      let telefon = String(g.telefon ?? "").replace(/\D/g, "");
-      if (telefon.startsWith("90") && telefon.length === 12) telefon = telefon.slice(2);
-      if (telefon.length === 10) telefon = "0" + telefon;
-      if (telefon && !/^0\d{10}$/.test(telefon)) throw new Hata("Telefon numarasını doğru yazın (örn. 0532 123 45 67).");
+      const telefon = kartTelefonu(g.telefon);
       const id = g.id ? Number(g.id) : null;
       const { data: eski } = id ? await db.from("personel").select("resim").eq("id", id).maybeSingle() : { data: null };
       if (id && !eski) throw new Hata("Personel bulunamadı.");
@@ -2786,6 +2797,16 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "abone_var": {
       const { count } = await db.from("abonelikler").select("endpoint", { count: "exact", head: true }).eq("cihaz", u.cihaz);
       return { abone: (count ?? 0) > 0 };
+    }
+
+    case "deneme_bildirim": {
+      // Bildirim ayar rehberi (2026-12-01): kişi kendi telefonuna deneme bildirimi yollar. 8 sn beklenir ki
+      // telefonu kilitleyip kilit ekranında sesin ve bildirimin göründüğünü denetleyebilsin.
+      const { count } = await db.from("abonelikler").select("endpoint", { count: "exact", head: true }).eq("cihaz", u.cihaz);
+      if (!count) return { gonderildi: false };
+      await new Promise((r) => setTimeout(r, 8000));
+      const s = await bildir({ cihaz: u.cihaz }, "🔔 Deneme bildirimi", "Bu bildirimi gördüyseniz ve sesini duyduysanız ayarlarınız doğru. ✔");
+      return { gonderildi: s.basarili > 0 };
     }
 
     case "izin_bildir": {
