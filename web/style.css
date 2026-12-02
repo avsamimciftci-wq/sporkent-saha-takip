@@ -2189,3 +2189,6 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .yz-dis-tus { background: #222a33; border-color: #3a4552; } }
 
 .yz-durum.uyari { background: #fff4e0; color: #7a4b00; }
+
+.mis-tum { margin-top: 14px; }
+.mis-tum > summary { cursor: pointer; font-weight: 700; padding: 10px 4px; font-size: 16px; }
