@@ -2192,3 +2192,5 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 
 .mis-tum { margin-top: 14px; }
 .mis-tum > summary { cursor: pointer; font-weight: 700; padding: 10px 4px; font-size: 16px; }
+
+.onizleme-kaldir { display: block; margin: 8px auto 0; }

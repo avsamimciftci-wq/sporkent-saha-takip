@@ -1189,7 +1189,7 @@
         const o = f.querySelector("[data-paylasim-onizleme]"), y = f.querySelector("[data-paylasim-secilen]");
         if (f._yzAdres) URL.revokeObjectURL(f._yzAdres);
         f._yzAdres = URL.createObjectURL(blob);
-        o.innerHTML = `<small>Paylaşılacak görsel (yapay zeka):</small><img src="${f._yzAdres}" alt="Yapay zekanın hazırladığı görsel">`; o.hidden = false;
+        o.innerHTML = `<small>Paylaşılacak görsel (yapay zeka):</small><img src="${f._yzAdres}" alt="Yapay zekanın hazırladığı görsel"><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`; o.hidden = false;
         y.textContent = "Seçilen: yapay zeka görseli"; y.classList.remove("hata"); y.hidden = false;
         durum("✔ Görsel hazır. Beğenmezseniz <b>🎨 Görsel yap</b>'a yeniden dokunun, başka bir görsel gelir. Kendi fotoğrafınızı seçerseniz o kullanılır.", "iyi");
       }
@@ -3315,13 +3315,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <label>${masraf ? "Açıklama (isteğe bağlı)" : b === "duyuru" ? "Duyuru metni" : "Metin"}
           <textarea name="metin" rows="${masraf ? 2 : 4}" maxlength="3000" placeholder="${masraf ? ayar.ornekAciklama : ayar.ornekMetin}"></textarea>
         </label>
-        ${b === "duyuru" ? `<div class="yz-tuslar"><button type="button" class="yz-tus" data-yz="duzelt">✨ Metni düzelt</button><button type="button" class="yz-tus" data-yz="gorsel">🎨 Görsel yap</button></div>
-        <div class="yz-dis"><small>Telefonunuzdaki yapay zekayla:</small><div>
-          <a class="yz-dis-tus" data-yz-dis="claude" href="https://claude.ai/new" target="_blank" rel="noopener">🤖 Claude'da yaz</a>
-          <a class="yz-dis-tus" data-yz-dis="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">💎 Gemini'de yaz</a>
-          <a class="yz-dis-tus" data-yz-dis="gorsel" href="https://gemini.google.com/app" target="_blank" rel="noopener">🖼️ Gemini'de görsel</a></div></div>
-        <button type="button" class="yz-geri" data-yz="geri" hidden>↩ Eski metne dön</button>
-        <p class="yz-durum" data-yz-durum hidden></p>` : ""}
         <div data-link-onizleme class="paylasim-onizleme" hidden></div>
         <button class="ana-dugme" type="submit">📣 ${b === "duyuru" ? (v.onayli_paylasir ? "Onaya gönder" : "Duyur ve herkese bildir") : b === "muhasebe" ? "Paylaş ve yönetime bildir" : "Paylaş ve herkese bildir"}</button>
         ${b === "duyuru" && v.onayli_paylasir ? `<small class="ipucu">Duyurunuz önce Yönetim Kurulu Başkanının onayına gider; onaylanınca herkese yayınlanır ve bildirim gider.</small>` : ""}
@@ -3451,6 +3444,17 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         catch (err) { mesaj(err.message); }
         return;
       }
+      // Seçilen ya da yapay zekanın yaptığı görseli / dosyayı paylaşmadan kaldır (2026-12-02, kullanıcı isteği)
+      const kl = e.target.closest("[data-dosya-kaldir]");
+      if (kl) {
+        const f = kl.closest("form");
+        for (const i of f.querySelectorAll("[data-paylasim-dosya]")) i.value = "";
+        f._yzDosya = null;
+        const o = f.querySelector("[data-paylasim-onizleme]"), y = f.querySelector("[data-paylasim-secilen]");
+        if (o) { o.innerHTML = ""; o.hidden = true; } if (y) y.hidden = true;
+        const d = f.querySelector("[data-yz-durum]"); if (d) d.hidden = true;
+        return;
+      }
       const yzd = e.target.closest("[data-yz-dis]"); if (yzd) return yzDisaAc(e, yzd);
       const yz = e.target.closest("[data-yz]"); if (yz) return yzTikla(kutu, yz);
       const s = e.target.closest("[data-paylasim-sil]"); if (!s) return;
@@ -3479,9 +3483,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       }
       y.textContent = `Seçilen: ${f.name} (${(f.size / 1048576).toFixed(1)} MB)`; y.hidden = false;
       if (o) {
-        if (tur === "gorsel") { onizlemeAdres = URL.createObjectURL(f); o.innerHTML = `<small>Paylaşılacak görsel:</small><img src="${onizlemeAdres}" alt="Seçilen görsel">`; }
-        else if (tur === "video") { onizlemeAdres = URL.createObjectURL(f); o.innerHTML = `<small>Paylaşılacak video (${(f.size / 1048576).toFixed(1)} MB; 48 saat sonra silinir):</small><video src="${onizlemeAdres}" controls playsinline muted preload="metadata"></video>`; }
-        else o.innerHTML = `<div class="paylasim-pdf">📎 ${kac(f.name)}</div>`;
+        if (tur === "gorsel") { onizlemeAdres = URL.createObjectURL(f); o.innerHTML = `<small>Paylaşılacak görsel:</small><img src="${onizlemeAdres}" alt="Seçilen görsel"><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`; }
+        else if (tur === "video") { onizlemeAdres = URL.createObjectURL(f); o.innerHTML = `<small>Paylaşılacak video (${(f.size / 1048576).toFixed(1)} MB; 48 saat sonra silinir):</small><video src="${onizlemeAdres}" controls playsinline muted preload="metadata"></video><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`; }
+        else o.innerHTML = `<div class="paylasim-pdf">📎 ${kac(f.name)}</div><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`;
         o.hidden = false;
       }
     });
