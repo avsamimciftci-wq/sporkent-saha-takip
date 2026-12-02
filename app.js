@@ -4824,8 +4824,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     }
     const odeme = misSekme === "odeme";
     const baslik = `<h2 class="mis-sayfa-baslik">${odeme ? "💳 Ödeme ve Beyan Takvimi" : "📋 Aylık Rutin İşler"}</h2>`;
-    // Ayarlar ve Veri Girişi: YK Başkanı kalemleri düzenler
-    if (misDuzenler()) {
+    // Ayarlar ve Veri Girişi: YK Başkanı rutin işleri düzenler (ödeme takvimi aşağıda, normal görünümün üzerine ✏️ ile)
+    const duzen = misDuzenler();
+    if (duzen && !odeme) {
       const liste = odeme ? v.tum_odemeler : v.rutin;
       k.innerHTML = baslik + `<p class="ipucu">Buradan ekler, değiştirir ya da silersiniz. Muhasebe her ay bu listeyi "yapıldı" diye işaretler.</p>
         ${liste.map((x, i) => misDuzen === x.kod ? misForm(misSekme, x) : `<div class="mis-satir">
@@ -4856,11 +4857,21 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <p class="mis-ozet">${odeme ? "💳 Ödeme ve beyan" : "📋 Rutin iş"}: <b>${yapilan(liste)} / ${liste.length}</b> yapıldı</p>
       ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
       ${odeme ? `<p class="ipucu">Son günden önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider (çoğu kalemde 1 gün, araç sigortası ve muayenesinde 7 gün önce). İleriki ayları <b>›</b> ile görebilirsiniz.</p>` : ""}
-      ${liste.length ? liste.map((x, i) => `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
+      ${duzen ? `<p class="ipucu">✏️ ile kalemi değiştirir ya da silersiniz. Başka ayların kalemlerini <b>‹ ›</b> ile ya da en alttaki <b>Bütün kalemler</b> listesinden açarsınız.</p>` : ""}
+      ${liste.length ? liste.map((x, i) => misDuzen === x.kod ? misForm("odeme", v.tum_odemeler.find((t) => t.kod === x.kod)) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
         ${tus(x)}
         <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${misGun(x.son_gun)}</b> · ${kac(x.periyot)}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
           ${durum(x)}</div>
-      </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}`;
+        ${duzen ? `<button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>` : ""}
+      </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}
+      ${duzen ? `${misDuzen === "yeni" ? misForm("odeme", null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ Yeni ödeme / beyan ekle</button>`}
+        <details class="mis-tum"${v.tum_odemeler.some((t) => t.kod === misDuzen) && !liste.some((x) => x.kod === misDuzen) ? " open" : ""}><summary>📋 Bütün kalemler (${v.tum_odemeler.length})</summary>
+          ${v.tum_odemeler.map((x) => misDuzen === x.kod && !liste.some((y) => y.kod === x.kod) ? misForm("odeme", x) : `<div class="mis-satir">
+            <div class="mis-yazi"><b>${kac(x.ad)}</b><small>Son gün: <b>${x.ayin_sonu ? "ayın son günü" : `ayın ${x.gun}. günü`}</b> · ${kac(x.periyot || misAylarYaz(x.aylar))}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small></div>
+            <button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>
+          </div>`).join("")}
+        </details>` : ""}`;
+    if (duzen && misDuzen) k.querySelector("[data-mis-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   $("#mistakip").addEventListener("click", async (e) => {
     const s = e.target.closest("[data-mis-sekme]");
