@@ -4776,6 +4776,19 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const MIS_ADRES = { null: "#muhasebe-takip", odeme: "#muhasebe-odeme", rutin: "#muhasebe-rutin" };
   const misAyAdi = (ay) => { const [y, m] = ay.split("-").map(Number); return `${AYLAR[m - 1]} ${y}`; };
   const misAyKaydir = (ay, n) => { const [y, m] = ay.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  // Kalemin bugünden sonraki ilk son günü ("YYYY-AA-GG"); yalnız bir yıla ait ve o yıl geçmişse null
+  function misSiradaki(x, bugun) {
+    let [y, m] = bugun.split("-").map(Number);
+    for (let n = 0; n < 60; n++, m++) {
+      if (m > 12) { m = 1; y++; }
+      if (x.yil && y > x.yil) return null;
+      if ((x.yil && y !== x.yil) || (x.aylar?.length && !x.aylar.includes(m))) continue;
+      const son = new Date(Date.UTC(y, m, 0)).getUTCDate(), g = x.ayin_sonu || !x.gun ? son : Math.min(x.gun, son);
+      const t = `${y}-${String(m).padStart(2, "0")}-${String(g).padStart(2, "0")}`;
+      if (t >= bugun) return t;
+    }
+    return null;
+  }
   const misGun = (t) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
   async function misTakipAc(ay, sekme) {
     if (!MUHASEBE_GOREN.includes(oturum?.rol)) return anaAc();
@@ -4868,14 +4881,23 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
           ${durum(x)}</div>
         ${duzen ? `<button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>` : ""}
       </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}
-      ${duzen ? `${misDuzen === "yeni" ? misForm("odeme", null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ Yeni ödeme / beyan ekle</button>`}
-        <details class="mis-tum"${v.tum_odemeler.some((t) => t.kod === misDuzen) && !liste.some((x) => x.kod === misDuzen) ? " open" : ""}><summary>📋 Bütün kalemler (${v.tum_odemeler.length})</summary>
-          ${v.tum_odemeler.map((x) => misDuzen === x.kod && !liste.some((y) => y.kod === x.kod) ? misForm("odeme", x) : `<div class="mis-satir">
-            <div class="mis-yazi"><b>${kac(x.ad)}</b><small>Son gün: <b>${x.ayin_sonu ? "ayın son günü" : `ayın ${x.gun}. günü`}</b> · ${kac(x.periyot || misAylarYaz(x.aylar))}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small></div>
-            <button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>
-          </div>`).join("")}
-        </details>` : ""}`;
+      ${duzen ? (misDuzen === "yeni" ? misForm("odeme", null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ Yeni ödeme / beyan ekle</button>`) : ""}
+      ${odeme && v.tum_odemeler ? misTumListe(v, liste, duzen) : ""}`;
     if (duzen && misDuzen) k.querySelector("[data-mis-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  // Takvimin altında bütün ödeme ve beyanlar, sıradaki son güne göre (2026-12-02, kullanıcı isteği)
+  function misTumListe(v, liste, duzen) {
+    const buAy = new Map(v.odemeler.map((o) => [o.kod, o]));
+    const sirali = v.tum_odemeler.map((x) => ({ ...x, siradaki: misSiradaki(x, v.bugun) }))
+      .sort((a, b) => (a.siradaki || "9999").localeCompare(b.siradaki || "9999") || a.sira - b.sira);
+    return `<h3 class="mis-tum-baslik">📅 Bütün ödeme ve beyanlar (${sirali.length})</h3>
+      <p class="ipucu">Her kalemin sıradaki son günü. “Yapıldı” işareti yukarıdaki ay listesinden konur.</p>
+      ${sirali.map((x) => misDuzen === x.kod && !liste.some((y) => y.kod === x.kod) ? misForm("odeme", x) : `<div class="mis-satir${buAy.get(x.kod)?.yapildi_at && x.siradaki?.slice(0, 7) === v.bugun.slice(0, 7) ? " yapildi" : ""}">
+        <div class="mis-yazi"><b>${kac(x.ad)}</b>
+          <small>${x.siradaki ? `Sıradaki son gün: <b>${new Date(x.siradaki + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" })}</b>` : `<b>Tarihi geçti</b> (yeni tarih girilmeli)`} · ${kac(x.periyot || misAylarYaz(x.aylar))}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>
+          ${buAy.get(x.kod)?.yapildi_at && x.siradaki?.slice(0, 7) === v.bugun.slice(0, 7) ? `<span class="mis-durum tamam">✅ Bu ay yapıldı</span>` : ""}</div>
+        ${duzen ? `<button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>` : ""}
+      </div>`).join("")}`;
   }
   $("#mistakip").addEventListener("click", async (e) => {
     const s = e.target.closest("[data-mis-sekme]");
