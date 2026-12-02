@@ -121,6 +121,8 @@
     for (const [s, v] of Object.entries(YENI)) if (yeniler[s]) for (const q of v.k) for (const el of document.querySelectorAll(q)) yanan.add(el);
     for (const el of document.querySelectorAll(".yeni-bildirim")) if (!yanan.has(el)) el.classList.remove("yeni-bildirim");
     for (const el of yanan) el.classList.add("yeni-bildirim");
+    const dk = document.querySelector("#ana-kutular [data-ac=duyuru]");
+    try { if (dk) { const t = !!okunmamis?.taziye && (okunmamis.duyuru || 0) > 0; dk.classList.toggle("taziye-bildirim", t); if (t) dk.classList.remove("yeni-bildirim"); } } catch {}
   }
   async function yenilerOku() {
     try { const r = await (await caches.open("sk-durum")).match("yeniler"); yeniler = r ? await r.json() : {}; } catch { yeniler = {}; }
@@ -289,6 +291,7 @@
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
+    if (ad !== "duyuru") taziyeBuAcilis = false; // Duyurular'dan çıkınca bir sonraki açılışta müzik yine çalar
     for (const e of document.querySelectorAll(".ekran")) e.hidden = e.id !== "ekran-" + ad;
     kullanimSay(ad);
     const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
@@ -3241,7 +3244,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const paylasimGorulenler = new Set();
   function paylasimGorulduGonder(b, v) {
     if (!["duyuru", "restoran"].includes(b)) return;
-    okunmamis[b] = 0;
+    okunmamis[b] = 0; if (b === "duyuru") okunmamis.taziye = 0;
     const yeni = v.paylasimlar.map((p) => p.id).filter((i) => !paylasimGorulenler.has(i));
     if (!yeni.length) return;
     yeni.forEach((i) => paylasimGorulenler.add(i));
@@ -3599,7 +3602,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     } catch (err) { mesaj(err.message); t.disabled = false; t.textContent = "🖤 Duyurularda paylaş ve herkese bildir"; }
   });
   // Taziye müziği: duyuru kartında çal / durdur; Duyurular ilk açılınca bir kez kendiliğinden çalmayı dener
-  var taziyeSes = null; // goster() açılışta da çağırır: var ile erişilebilir olsun
+  var taziyeSes = null, taziyeBuAcilis = false; // goster() açılışta da çağırır: var ile erişilebilir olsun
   function taziyeSesAl() {
     if (!taziyeSes) { taziyeSes = new Audio("taziye.m4a"); for (const o of ["play", "pause", "ended"]) taziyeSes.addEventListener(o, taziyeTuslar); }
     return taziyeSes;
@@ -3619,11 +3622,11 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   function taziyeDurdur() { if (taziyeSes && !taziyeSes.paused) taziyeSes.pause(); }
   function taziyeOtomatik(v) {
     taziyeTuslar();
+    // Duyurular her açıldığında taziye varsa müzik 4 saniye çalar (2026-12-02, kullanıcı isteği); aynı açılışta yenilenince tekrar başlamaz
     const t = (v.paylasimlar || []).find((p) => p.stil === "taziye" && !p.onay_bekliyor);
-    if (!t || Date.now() - Date.parse(t.created_at) > 7 * 864e5) return;
-    const calinan = sakla.al("sk_taziye_calindi", []);
-    if (calinan.includes(t.id)) return;
-    taziyeCal().then((ok) => { if (ok) sakla.koy("sk_taziye_calindi", [...calinan, t.id].slice(-20)); });
+    if (!t || taziyeBuAcilis) return;
+    taziyeBuAcilis = true;
+    taziyeCal().then((ok) => { if (ok) sakla.koy("sk_taziye_calindi", [...sakla.al("sk_taziye_calindi", []), t.id].slice(-20)); });
   }
   $("#duyuru").addEventListener("click", (e) => {
     if (e.target.closest(".paylasim.taziye [data-resim]")) taziyeCal();
@@ -3740,6 +3743,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Ana sayfadaki Duyurular düğmesinde okunmamış duyuru sayısı (dakikada en çok bir kez sorulur)
   // Duyurular ve Restoran tuşunda henüz açıp görülmemiş paylaşım sayısı (sunucu bu telefona göre sayar)
   // Hesap Özeti: yeni yükleme açılıp görülene kadar 1. Rakamı olan tuş açılana kadar kırmızı yanıp söner.
+  const taziyeDenenen = new Set(); // aynı taziye müziği art arda birkaç kez başlamasın
   function duyuruRozeti() {
     for (const b of ["duyuru", "restoran", "muavin"]) {
       const kutu = $(`#ana-kutular [data-ac=${b}]`), k = kutu?.querySelector("small"); if (!k) continue;
@@ -3748,6 +3752,12 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       if (n) rozetYanar.add(kutu); else rozetYanar.delete(kutu);
     }
     kutuYanipSon();
+    // Görülmemiş taziye duyurusu: Duyurular tuşu siyah yanıp söner, taziye müziği bir kez 4 saniye çalar (2026-12-02, kullanıcı isteği)
+    const t = okunmamis.taziye || 0;
+    if (t && !taziyeDenenen.has(t) && !sakla.al("sk_taziye_calindi", []).includes(t)) {
+      taziyeDenenen.add(t);
+      taziyeCal().then((ok) => { if (ok) sakla.koy("sk_taziye_calindi", [...sakla.al("sk_taziye_calindi", []), t].slice(-20)); else taziyeDenenen.delete(t); });
+    }
   }
   // Duyurular açılınca hepsi okunmuş sayılır
   const duyuruGorulduIsaretle = (v) => { yenilikIsaretle((y) => y.tip === "duyuru"); if (v.paylasimlar[0]) sakla.koy("sk_duyuru_gorulen", v.paylasimlar[0].created_at); };
@@ -4048,7 +4058,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri"); kutuYanipSon();
     // İkili ızgarada tek kalan son tuş tam genişlik olsun (YK Saha Takip zaten tam genişlik)
-    const ikili = [...document.querySelectorAll("#ekran-yonetimisleri .yonetim-kutu")].filter((k) => !k.hidden && !k.classList.contains("kutu-yksaha"));
+    const ikili = [...document.querySelectorAll("#ekran-yonetimisleri .yonetim-kutu")].filter((k) => !k.hidden && !k.classList.contains("kutu-yksaha") && !k.classList.contains("kutu-taziye"));
     ikili.forEach((k, i) => k.classList.toggle("tek-son", i === ikili.length - 1 && ikili.length % 2 === 1));
   }
   // İletişim açılınca siteyle bağlantı önceden kurulsun: dokununca daha çabuk açılır

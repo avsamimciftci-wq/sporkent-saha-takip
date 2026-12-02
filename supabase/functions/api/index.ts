@@ -385,14 +385,14 @@ async function okunmamisSay(u: any) {
     gorulmeBaslangic = ilk?.ilk_at ?? new Date().toISOString();
   }
   const bas = [gorulmeBaslangic, u.created_at].filter(Boolean).sort().pop() as string;
-  const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, cihaz").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
+  const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, cihaz, stil").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
     .gte("created_at", bas).order("created_at", { ascending: false }).limit(200);
   const ids = (pp ?? []).map((p: any) => p.id);
   const { data: gr } = ids.length ? await db.from("paylasim_gorulme").select("paylasim_id").eq("cihaz", u.cihaz).in("paylasim_id", ids) : { data: [] };
   const goren = new Set((gr ?? []).map((x: any) => x.paylasim_id));
-  const say: Record<string, number> = { duyuru: 0, restoran: 0 };
-  for (const p of pp ?? []) if (p.cihaz !== u.cihaz && !goren.has(p.id)) say[p.bolum]++;
-  return say;
+  const say: Record<string, number> = { duyuru: 0, restoran: 0, taziye: 0 };
+  for (const p of pp ?? []) if (p.cihaz !== u.cihaz && !goren.has(p.id)) { say[p.bolum]++; if (p.stil === "taziye") say.taziye = Math.max(say.taziye, p.id); }
+  return say; // taziye: görülmemiş en yeni taziye duyurusunun numarası (yoksa 0)
 }
 
 async function fotoUrlleri(kayitlar: any[]) {
