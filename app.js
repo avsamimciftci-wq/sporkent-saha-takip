@@ -289,7 +289,6 @@
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
-    if (ad !== "duyuru" && typeof taziyeDurdur === "function") taziyeDurdur();
     for (const e of document.querySelectorAll(".ekran")) e.hidden = e.id !== "ekran-" + ad;
     kullanimSay(ad);
     const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
@@ -3276,7 +3275,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
         ${(p.silebilir ?? yonetir) ? `<button type="button" class="kucuk-dugme tehlike" data-paylasim-sil="${p.id}">🗑 Sil</button>` : ""}</div>
       ${ic}
-      ${taziye ? `<button type="button" class="taziye-ses" data-taziye-ses>🎵 Taziye müziğini çal</button>` : ""}
       ${p.metin && !taziye && !(masrafKart && p.tur === "pdf" && p.onizleme) ? (() => { const ilk = String(p.metin).match(URL_RE)?.[0]; return `${ilk ? linkKarti(urlTemiz(ilk)) : ""}<p class="paylasim-metin">${linkliMetin(p.metin)}</p>`; })() : ""}
     </article>`;
   }
@@ -3426,116 +3424,154 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   let taziyeFoto = null, taziyeBlob = null, taziyeAdres = null;
   const trBuyuk = (s) => String(s || "").toLocaleUpperCase("tr-TR");
   const trBaslik = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).map((k) => k.charAt(0).toLocaleUpperCase("tr-TR") + k.slice(1).toLocaleLowerCase("tr-TR")).join(" ");
+  // "süleyman yaşar" → "Süleyman YAŞAR": soyadı her zaman büyük harf (2026-12-02, kullanıcı isteği)
+  const trAdSoyad = (s) => { const k = trBaslik(s).split(" ").filter(Boolean); if (k.length > 1) k[k.length - 1] = trBuyuk(k.at(-1)); return k.join(" "); };
   const TAZIYE_YAKINLIK = ["annesi", "babası", "eşi", "kızı", "oğlu", "kardeşi", "ablası", "ağabeyi", "kayınvalidesi", "kayınpederi", "anneannesi", "babaannesi", "dedesi"];
   function taziyeAc() {
     if (oturum?.rol !== "baskan") return anaAc();
     if (location.hash !== "#taziye") history.replaceState(history.state, "", "#taziye");
     goster("taziye");
-    if ($("#taziye form")) return;
-    const gun = `BUGÜN (${trBuyuk(new Date().toLocaleDateString("tr-TR", { weekday: "long" }))})`;
+    if ($("#taziye form")) return taziyeListe();
     $("#taziye").innerHTML = `
       <button class="geri geri-tam" type="button" data-geri-yk>← Geri</button>
       <form class="kart taziye-form" data-taziye-form>
         <b class="restoran-form-baslik">🖤 Taziye Mesajı</b>
-        <p class="ipucu">Bilgileri yazın, fotoğrafı seçin ve <b>Görseli oluştur</b>'a basın. Görsel kooperatifin taziye formatında hazırlanır; Duyurular'da siyah kartla paylaşılır, açan ortaklarda taziye müziği çalar.</p>
+        <p class="ipucu">Bilgileri yazın, varsa fotoğrafı seçin ve <b>Görseli oluştur</b>'a basın. Görsel kooperatifin taziye formatında hazırlanır; Duyurular'da siyah kartla paylaşılır, açan ortaklarda taziye müziği çalar.</p>
         <fieldset class="taziye-grup"><legend>Vefat eden</legend>
-          <label>Adı soyadı<input name="ad" maxlength="60" placeholder="Asuman Günday" autocomplete="off"></label>
+          <label>Adı soyadı<input name="ad" maxlength="60" autocomplete="off" data-ad-soyad></label>
           <div class="taziye-cinsiyet"><label><input type="radio" name="cins" value="k" checked> Kadın</label><label><input type="radio" name="cins" value="e"> Erkek</label></div>
-          <label class="foto-dugme kaynak-tus taziye-foto-tus"><input data-taziye-foto type="file" accept="image/*" hidden><span>🖼️<b>Fotoğrafını seç</b></span></label>
+          <label class="foto-dugme kaynak-tus taziye-foto-tus"><input data-taziye-foto type="file" accept="image/*" hidden><span>🖼️<b>Fotoğrafını seç (isteğe bağlı)</b></span></label>
           <p class="ipucu" data-taziye-foto-ad hidden></p>
+          <button type="button" class="kucuk-dugme tehlike" data-taziye-foto-kaldir hidden>✖ Fotoğrafı kaldır</button>
         </fieldset>
         <fieldset class="taziye-grup"><legend>Ortakla yakınlığı</legend>
-          <label>Ortağın nesi?<input name="yakinlik" list="taziye-yakinlik" maxlength="30" value="annesi" autocomplete="off"></label>
+          <label>Ortağın nesi?<input name="yakinlik" list="taziye-yakinlik" maxlength="30" autocomplete="off"></label>
           <datalist id="taziye-yakinlik"><option value="Ortağın kendisi">${TAZIYE_YAKINLIK.map((y) => `<option value="${y}">`).join("")}</datalist>
           <small class="ipucu">Vefat eden ortağın kendisiyse “Ortağın kendisi” seçin.</small>
-          <label>Ortak numarası<input name="no" inputmode="numeric" maxlength="5" placeholder="74" autocomplete="off"></label>
+          <label>Ortak numarası<input name="no" inputmode="numeric" maxlength="5" autocomplete="off"></label>
           <div data-taziye-ortak>
-            <label>Ortağın adı soyadı<input name="ortak" maxlength="60" placeholder="Mine Cem" autocomplete="off"></label>
+            <label>Ortağın adı soyadı<input name="ortak" maxlength="60" autocomplete="off" data-ad-soyad></label>
             <div class="taziye-cinsiyet"><label><input type="radio" name="ocins" value="k" checked> Hanımefendi</label><label><input type="radio" name="ocins" value="e"> Beyefendi</label></div>
           </div>
         </fieldset>
         <fieldset class="taziye-grup"><legend>Cenaze töreni</legend>
-          <label>Gün<input name="gun" maxlength="40" value="${kac(gun)}"></label>
-          <label>Yer ve saat<textarea name="yer" rows="3" maxlength="220" placeholder="İstanbul, Şakirin Camii'nde ikindi namazını müteakip kılınacak cenaze namazının ardından Çamlıca Mezarlığı'na defnedilecektir."></textarea></label>
+          <label>Gün<input name="gun" maxlength="40" autocomplete="off" autocapitalize="characters"></label>
+          <label>Yer ve saat<textarea name="yer" rows="3" maxlength="220"></textarea></label>
         </fieldset>
         <button class="ana-dugme" type="submit">🖼️ Görseli oluştur</button>
         <div data-taziye-sonuc hidden>
           <img class="taziye-onizleme" alt="Taziye görseli">
           <button type="button" class="ana-dugme taziye-paylas" data-taziye-paylas>🖤 Duyurularda paylaş ve herkese bildir</button>
           <a class="ikincil taziye-indir" data-taziye-indir download="taziye.jpg">⬇️ Telefona kaydet (WhatsApp için)</a>
-          <small class="ipucu">Bildirim “🖤 Vefat ve Taziye” başlığıyla gider. Duyuruyu açan ortakların telefonunda taziye müziği çalar (telefon izin vermezse kartta “🎵 Taziye müziğini çal” tuşu vardır).</small>
+          <small class="ipucu">Bildirim “🖤 Vefat ve Taziye” başlığıyla gider. Duyuruyu açan ortakların telefonunda taziye müziği 4 saniye çalar.</small>
         </div>
-      </form>`;
+      </form>
+      <div data-taziye-liste></div>`;
+    taziyeListe();
+  }
+  // Paylaşılmış taziye mesajları: YK Başkanı istediğinde siler; duyurulardan ve sunucudan kalkar (2026-12-02, kullanıcı isteği)
+  async function taziyeListe() {
+    const k = $("#taziye [data-taziye-liste]"); if (!k) return;
+    try {
+      const v = await api("duyuru_liste"), t = (v.paylasimlar || []).filter((p) => p.stil === "taziye");
+      k.innerHTML = t.length ? `<h3 class="taziye-liste-baslik">🖤 Paylaşılan taziye mesajları (${t.length})</h3>
+        ${t.map((p) => `<div class="kart taziye-satir">
+          ${p.url ? `<img src="${kac(p.url)}" alt="" loading="lazy">` : ""}
+          <div><small>${tarihSaat(p.created_at)}</small>
+          <button type="button" class="kucuk-dugme tehlike" data-taziye-sil="${p.id}">🗑 Sil</button></div></div>`).join("")}` : "";
+    } catch { k.innerHTML = ""; }
   }
   function taziyeBilgi(f) {
     const kadin = f.cins.value === "k", kendisi = /kendisi/i.test(f.yakinlik.value);
     return {
-      ad: trBaslik(f.ad.value), kadin, kendisi, no: f.no.value.replace(/\D/g, ""),
-      yakinlik: f.yakinlik.value.trim().toLocaleLowerCase("tr-TR"), ortak: trBaslik(f.ortak.value), okadin: f.ocins.value === "k",
+      ad: trAdSoyad(f.ad.value), kadin, kendisi, no: f.no.value.replace(/\D/g, ""),
+      yakinlik: f.yakinlik.value.trim().toLocaleLowerCase("tr-TR"), ortak: trAdSoyad(f.ortak.value), okadin: f.ocins.value === "k",
       gun: trBuyuk(f.gun.value.trim()), yer: f.yer.value.trim().replace(/\s+/g, " "),
     };
   }
   function taziyeMetin(b) {
     const hitap = (k) => (k ? "hanımefendinin" : "beyefendinin");
     const kim = b.kendisi ? `Kooperatifimizin ${b.no} numaralı ortağı ${b.ad} ${hitap(b.kadin)}` : `Kooperatifimizin ${b.no} numaralı ortağı ${b.ortak} ${hitap(b.okadin)} sevgili ${b.yakinlik} ${b.ad} ${hitap(b.kadin)}`;
-    return `${kim} vefatını derin bir üzüntüyle öğrendik.\n\nCenaze töreni: ${b.gun.toLocaleLowerCase("tr-TR").replace(/(^|[\s(])(\p{L})/gu, (m, o, h) => o + h.toLocaleUpperCase("tr-TR"))}. ${b.yer}\n\nHakkın rahmetine kavuşan ${b.kadin ? "merhumeye" : "merhuma"} yüce Allah'tan rahmet, kederli ailesi ve sevenlerine başsağlığı diliyoruz.\n\nSporkent İşletme Kooperatifi Yönetim Kurulu`;
+    return `${kim} vefatını derin bir üzüntüyle öğrendik.\n\nCenaze: ${b.gun.toLocaleLowerCase("tr-TR").replace(/(^|[\s(])(\p{L})/gu, (m, o, h) => o + h.toLocaleUpperCase("tr-TR"))}. ${b.yer}\n\nHak'ın rahmetine kavuşan ${b.kadin ? "merhumeye" : "merhuma"} yüce Allah'tan rahmet, kederli ailesi ve sevenlerine başsağlığı diliyoruz.\n\nSporkent İşletme Kooperatifi Yönetim Kurulu`;
   }
   const resimYukle = (src) => new Promise((ok, hata) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => hata(new Error("Resim açılamadı.")); i.src = src; });
   // 1080×1350, örnek taziye görselinin düzeni: siyah zemin, üstte logo + VEFAT ve TAZİYE + siyah kurdele, kemerli fotoğraf, cenaze kutusu
   async function taziyeCiz(b, foto) {
-    const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const d = foto ? 0 : -330, W = 1080, H = 1350 + d, c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d"), yazi = '"Segoe UI", "Open Sans", -apple-system, Roboto, Arial, sans-serif';
     x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-    x.strokeStyle = "#5a5a5a"; x.lineWidth = 2; x.strokeRect(23, 23, W - 46, H - 46);
-    try { const bas = await resimYukle("taziye-baslik.jpg"); const o = 1.2; x.drawImage(bas, 80, 26, bas.naturalWidth * o, bas.naturalHeight * o); } catch {}
+    try { const bas = await resimYukle("taziye-baslik.png"); const o = 1.2; x.drawImage(bas, 80, 26, bas.naturalWidth * o, bas.naturalHeight * o); } catch {}
     const kemer = (kx, ky, w, h, r = 14) => { x.beginPath(); x.moveTo(kx, ky + w / 2); x.arc(kx + w / 2, ky + w / 2, w / 2, Math.PI, 0); x.lineTo(kx + w, ky + h - r); x.quadraticCurveTo(kx + w, ky + h, kx + w - r, ky + h); x.lineTo(kx + r, ky + h); x.quadraticCurveTo(kx, ky + h, kx, ky + h - r); x.closePath(); };
-    kemer(360, 238, 360, 370, 18); x.strokeStyle = "#9a9a9a"; x.lineWidth = 2; x.stroke();
-    x.save(); kemer(372, 250, 336, 347); x.clip();
-    if (foto) { const o = Math.max(336 / foto.naturalWidth, 347 / foto.naturalHeight), iw = foto.naturalWidth * o, ih = foto.naturalHeight * o; x.drawImage(foto, 372 + (336 - iw) / 2, 250 + (347 - ih) * 0.3, iw, ih); }
-    else { x.fillStyle = "#2a2a2a"; x.fillRect(372, 250, 336, 347); }
-    x.restore(); kemer(372, 250, 336, 347); x.strokeStyle = "#fff"; x.lineWidth = 5; x.stroke();
+    if (foto) {
+      kemer(360, 238, 360, 370, 18); x.strokeStyle = "#9a9a9a"; x.lineWidth = 2; x.stroke();
+      x.save(); kemer(372, 250, 336, 347); x.clip();
+      const o = Math.max(336 / foto.naturalWidth, 347 / foto.naturalHeight), iw = foto.naturalWidth * o, ih = foto.naturalHeight * o; x.drawImage(foto, 372 + (336 - iw) / 2, 250 + (347 - ih) * 0.3, iw, ih);
+      x.restore(); kemer(372, 250, 336, 347); x.strokeStyle = "#fff"; x.lineWidth = 5; x.stroke();
+    }
     x.textAlign = "center"; x.textBaseline = "alphabetic"; x.fillStyle = "#fff";
     const font = (boy, kalin = 700) => { x.font = `${kalin} ${boy}px ${yazi}`; };
     const sigdir = (t, boy, kalin, enFazla) => { let b2 = boy; do { font(b2, kalin); b2 -= 2; } while (x.measureText(t).width > enFazla && b2 > 20); };
     const aralikli = (t, y, aralik) => { const harf = [...t], gen = harf.reduce((a, h) => a + x.measureText(h).width, 0) + aralik * (harf.length - 1); let px = W / 2 - gen / 2; x.textAlign = "left"; for (const h of harf) { x.fillText(h, px, y); px += x.measureText(h).width + aralik; } x.textAlign = "center"; };
     const sar = (t, enFazla) => { const s = []; let a = ""; for (const k of t.split(" ")) { const d = a ? a + " " + k : k; if (x.measureText(d).width > enFazla && a) { s.push(a); a = k; } else a = d; } if (a) s.push(a); return s; };
     // Ad SOYAD (soyadı büyük harf)
-    const p = (b.ad || "Ad Soyad").split(" "), baslik = p.length > 1 ? p.slice(0, -1).join(" ") + " " + trBuyuk(p.at(-1)) : p[0];
-    sigdir(baslik, 66, 800, 960); x.fillText(baslik, W / 2, 682);
-    x.fillStyle = "#8a8a8a"; x.fillRect(W / 2 - 80, 700, 160, 3); x.fillStyle = "#fff";
-    let y = 750;
+    const baslik = b.ad || "Ad SOYAD";
+    sigdir(baslik, 66, 800, 960); x.fillText(baslik, W / 2, 682 + d);
+    x.fillStyle = "#8a8a8a"; x.fillRect(W / 2 - 80, 700 + d, 160, 3); x.fillStyle = "#fff";
+    let y = 750 + d;
     font(31, 600); x.fillText(`Kooperatifimizin ${b.no || "…"} numaralı ortağı`, W / 2, y); y += 42;
     if (!b.kendisi) { const s = `${b.ortak || "…"} ${b.okadin ? "hanımefendinin" : "beyefendinin"} sevgili ${b.yakinlik || "…"}`; sigdir(s, 31, 600, 960); x.fillText(s, W / 2, y); y += 56; } else y += 14;
     const cumle = `${b.ad || "…"} ${b.kadin ? "hanımefendinin" : "beyefendinin"} vefatını derin bir üzüntüyle öğrendik.`; sigdir(cumle, 28, 400, 960); x.fillText(cumle, W / 2, y);
     // Cenaze kutusu
     font(27, 400); const yer = sar(b.yer || "Cenaze yeri ve saati", 860).slice(0, 4);
-    const kutuUst = y + 31, kutuH = 128 + yer.length * 37;
+    const kutuUst = y + 31, kutuH = 84 + yer.length * 37;
     x.fillStyle = "#0b0b0b"; x.fillRect(70, kutuUst, 940, kutuH); x.strokeStyle = "#7a7a7a"; x.lineWidth = 2; x.strokeRect(70, kutuUst, 940, kutuH);
-    x.fillStyle = "#b9b9b9"; font(24, 700); aralikli("CENAZE TÖRENİ", kutuUst + 43, 6);
-    x.fillStyle = "#fff"; sigdir(b.gun || "BUGÜN", 34, 800, 880); x.fillText(b.gun || "BUGÜN", W / 2, kutuUst + 91);
-    x.fillStyle = "#e2e2e2"; font(27, 400); yer.forEach((s, i) => x.fillText(s, W / 2, kutuUst + 138 + i * 37));
+    x.fillStyle = "#fff"; sigdir(b.gun || "BUGÜN", 34, 800, 880); x.fillText(b.gun || "BUGÜN", W / 2, kutuUst + 50);
+    x.fillStyle = "#e2e2e2"; font(27, 400); yer.forEach((s, i) => x.fillText(s, W / 2, kutuUst + 97 + i * 37));
     y = kutuUst + kutuH + 51;
     x.fillStyle = "#fff"; font(28, 700);
-    x.fillText(`Hakkın rahmetine kavuşan ${b.kadin ? "merhumeye" : "merhuma"} yüce Allah’tan rahmet,`, W / 2, y);
+    x.fillText(`Hak’ın rahmetine kavuşan ${b.kadin ? "merhumeye" : "merhuma"} yüce Allah’tan rahmet,`, W / 2, y);
     x.fillText("kederli ailesi ve sevenlerine başsağlığı diliyoruz.", W / 2, y + 38);
-    const alt = Math.max(y + 110, 1240);
+    const alt = y + 110;
     x.fillStyle = "#b9b9b9"; font(30, 700); aralikli("SPORKENT İŞLETME KOOPERATİFİ", alt, 4);
     x.fillStyle = "#fff"; aralikli("YÖNETİM KURULU", alt + 43, 4);
-    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
+    // Görsel içeriğe göre kısalır: altta boşluk kalmaz, çerçeve en son çizilir
+    const son = document.createElement("canvas"); son.width = W; son.height = Math.min(H, alt + 43 + 66);
+    const sx = son.getContext("2d"); sx.drawImage(c, 0, 0);
+    sx.strokeStyle = "#5a5a5a"; sx.lineWidth = 2; sx.strokeRect(23, 23, W - 46, son.height - 46);
+    return await new Promise((ok) => son.toBlob(ok, "image/jpeg", 0.92));
   }
   $("#taziye").addEventListener("change", async (e) => {
     if (e.target.matches("[data-taziye-foto]")) {
       const f = e.target.files?.[0]; if (!f) return;
-      try { taziyeFoto = await resimYukle(URL.createObjectURL(f)); const n = $("#taziye [data-taziye-foto-ad]"); n.textContent = "✅ Fotoğraf seçildi: " + f.name; n.hidden = false; }
+      try { taziyeFoto = await resimYukle(URL.createObjectURL(f)); const n = $("#taziye [data-taziye-foto-ad]"); n.textContent = "✅ Fotoğraf seçildi: " + f.name; n.hidden = false; $("#taziye [data-taziye-foto-kaldir]").hidden = false; }
       catch (err) { mesaj(err.message); }
     }
     if (e.target.name === "yakinlik" || e.target.name === "no") $("#taziye [data-taziye-ortak]").hidden = /kendisi/i.test(e.target.form.yakinlik.value);
   });
-  $("#taziye").addEventListener("input", (e) => { if (e.target.name === "yakinlik") $("#taziye [data-taziye-ortak]").hidden = /kendisi/i.test(e.target.value); });
+  $("#taziye").addEventListener("input", (e) => {
+    if (e.target.name === "yakinlik") $("#taziye [data-taziye-ortak]").hidden = /kendisi/i.test(e.target.value);
+    // Gün her zaman büyük harf; klavye küçük harfte olsa da
+    if (e.target.name === "gun") { const i = e.target, a = i.selectionStart, b2 = i.selectionEnd, v = trBuyuk(i.value); if (v !== i.value) { i.value = v; try { i.setSelectionRange(a, b2); } catch {} } }
+  });
+  // Ad soyad kutusundan çıkınca soyadı büyük harfe çevrilir
+  $("#taziye").addEventListener("focusout", (e) => { if (e.target.matches?.("[data-ad-soyad]") && e.target.value.trim()) e.target.value = trAdSoyad(e.target.value); });
+  $("#taziye").addEventListener("click", async (e) => {
+    const sil = e.target.closest("[data-taziye-sil]");
+    if (sil) {
+      if (!confirm("Bu taziye mesajı Duyurular'dan herkesten silinsin mi?")) return;
+      sil.disabled = true;
+      try { await api("duyuru_sil", { id: Number(sil.dataset.taziyeSil) }); mesaj("Taziye mesajı silindi."); taziyeListe(); }
+      catch (err) { mesaj(err.message); sil.disabled = false; }
+      return;
+    }
+    if (!e.target.closest("[data-taziye-foto-kaldir]")) return;
+    taziyeFoto = null; $("#taziye [data-taziye-foto]").value = "";
+    $("#taziye [data-taziye-foto-ad]").hidden = true; e.target.closest("[data-taziye-foto-kaldir]").hidden = true;
+  });
   $("#taziye").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, b = taziyeBilgi(f);
-    const eksik = !b.ad ? "Vefat edenin adını soyadını yazın." : !b.no ? "Ortak numarasını yazın." : !b.kendisi && !b.ortak ? "Ortağın adını soyadını yazın." : !b.kendisi && !b.yakinlik ? "Ortakla yakınlığını yazın." : !b.yer ? "Cenaze yerini ve saatini yazın." : !taziyeFoto ? "Vefat edenin fotoğrafını seçin." : "";
+    const eksik = !b.ad ? "Vefat edenin adını soyadını yazın." : !b.no ? "Ortak numarasını yazın." : !b.kendisi && !b.ortak ? "Ortağın adını soyadını yazın." : !b.kendisi && !b.yakinlik ? "Ortakla yakınlığını yazın." : !b.yer ? "Cenaze yerini ve saatini yazın." : "";
     if (eksik) return mesaj(eksik);
     taziyeBlob = await taziyeCiz(b, taziyeFoto);
     if (taziyeAdres) URL.revokeObjectURL(taziyeAdres);
@@ -3572,7 +3608,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const cal = !!taziyeSes && !taziyeSes.paused;
     for (const b of document.querySelectorAll("[data-taziye-ses]")) { b.textContent = cal ? "⏸ Müziği durdur" : "🎵 Taziye müziğini çal"; b.classList.toggle("caliyor", cal); }
   }
-  function taziyeCal() { const a = taziyeSesAl(); if (a.ended) a.currentTime = 0; return a.play().then(() => true, () => false); }
+  // Müzik en çok 4 saniye çalar, son yarım saniyede sesi kısılarak durur (2026-12-02, kullanıcı isteği)
+  let taziyeSure = null;
+  function taziyeCal() {
+    const a = taziyeSesAl(); clearInterval(taziyeSure); a.currentTime = 0; a.volume = 1;
+    return a.play().then(() => { const bas = Date.now();
+      taziyeSure = setInterval(() => { const g = Date.now() - bas; if (g >= 4000) { clearInterval(taziyeSure); a.pause(); a.volume = 1; } else if (g > 3500) a.volume = Math.max(0, (4000 - g) / 500); }, 50);
+      return true; }, () => false);
+  }
   function taziyeDurdur() { if (taziyeSes && !taziyeSes.paused) taziyeSes.pause(); }
   function taziyeOtomatik(v) {
     taziyeTuslar();
@@ -3583,8 +3626,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     taziyeCal().then((ok) => { if (ok) sakla.koy("sk_taziye_calindi", [...calinan, t.id].slice(-20)); });
   }
   $("#duyuru").addEventListener("click", (e) => {
-    const s = e.target.closest("[data-taziye-ses]");
-    if (s) { if (taziyeSes && !taziyeSes.paused) taziyeDurdur(); else taziyeCal(); return; }
     if (e.target.closest(".paylasim.taziye [data-resim]")) taziyeCal();
   });
   $("#duyuru").addEventListener("click", async (e) => {
