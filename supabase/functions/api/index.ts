@@ -2455,8 +2455,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan",
         odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod) })),
         rutin: kalemler.filter((k) => k.tur === "rutin").map((r) => ({ kod: r.kod, metin: r.ad, sira: r.sira, ...ek(r.kod) })),
-        // Ayarlar ve Veri Girişi için bütün ödeme kalemleri (o ay olmayanlar da)
-        tum_odemeler: rol === "baskan" ? kalemler.filter((k) => k.tur === "odeme").map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], yil: o.yil, onceden: o.onceden ?? 1, sira: o.sira, periyot: misPeriyot(o.aylar, o.yil) })) : undefined };
+        // Bütün ödeme kalemleri (o ay olmayanlar da): takvimin altındaki yıllık liste ve Ayarlar ve Veri Girişi
+        tum_odemeler: MUHASEBE_GOREN.includes(rol) ? kalemler.filter((k) => k.tur === "odeme").map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], yil: o.yil, onceden: o.onceden ?? 1, sira: o.sira, periyot: misPeriyot(o.aylar, o.yil) })) : undefined };
     }
 
     case "mis_isaretle": {
