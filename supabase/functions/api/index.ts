@@ -2213,7 +2213,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
         paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: videoSilinme(x),
-          ekleyen: DUYURU_EKLEYEN[x.rol] ?? "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
+          ekleyen: DUYURU_EKLEYEN[x.rol] ?? "Kooperatif Yönetimi", stil: x.stil ?? null, url: x.yol ? harita.get(x.yol) ?? null : null,
           onay_bekliyor: !!x.onay_bekliyor, onaylayabilir: rol === "baskan" && !!x.onay_bekliyor,
           silebilir: rol === "baskan" || ((rol === "yonetim" || ONAYLI_DUYURU.includes(rol)) && x.cihaz === u.cihaz) })),
         yonetir: DUYURU_YAZAN(rol),
@@ -2231,7 +2231,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur === "metin" && !metin) throw new Hata("Duyuru metnini yazın.");
       if (tur !== "metin" && !yol?.startsWith("duyuru/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
       if (tur === "video") await videoBoyutKontrol(yol!);
-      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "duyuru"), ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler }).select("id").single();
+      // Taziye duyurusu (siyah kart, taziye müziği): yalnız YK Başkanı (2026-12-02, kullanıcı isteği)
+      const stil = g.stil === "taziye" && rol === "baskan" && tur === "gorsel" ? "taziye" : null;
+      const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "duyuru"), ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler, stil }).select("id").single();
       if (error) throw error;
       if (onayBekler) {
         await duyur(["baskan"], "📢 Onayınızı bekleyen duyuru", `${DUYURU_EKLEYEN[rol] ?? ROL_ADI[rol]} (${u.ad}): ${(metin || "Dosyalı duyuru").replace(/\*\*/g, "").slice(0, 150)}`, { sayfa: "duyuru" });
@@ -2241,7 +2243,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       const ek = { gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)", video: " (video)" }[tur as "gorsel"];
       // Gönderen YK Başkanı de alır: duyurunun gittiğini kendi telefonunda görür
-      const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim });
+      const giden = await duyur("hepsi", stil ? "🖤 Vefat ve Taziye" : `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim });
       return { id: p.id, ...giden };
     }
 
