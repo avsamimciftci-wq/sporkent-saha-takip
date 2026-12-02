@@ -3459,7 +3459,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </fieldset>
         <fieldset class="taziye-grup"><legend>Cenaze töreni</legend>
           <label>Gün<input name="gun" maxlength="40" autocomplete="off" autocapitalize="characters"></label>
-          <label>Yer ve saat<textarea name="yer" rows="3" maxlength="220"></textarea></label>
+          <label>Yer ve saat<textarea name="yer" rows="4" maxlength="260">Merhumenin cenazesi, İstanbul, Şakirin Camii'nde öğle namazından sonra kılınacak cenaze namazının ardından Çamlıca Mezarlığı'na defnedilecektir.</textarea></label>
         </fieldset>
         <button class="ana-dugme" type="submit">🖼️ Görseli oluştur</button>
         <div data-taziye-sonuc hidden>
@@ -3549,6 +3549,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       try { taziyeFoto = await resimYukle(URL.createObjectURL(f)); const n = $("#taziye [data-taziye-foto-ad]"); n.textContent = "✅ Fotoğraf seçildi: " + f.name; n.hidden = false; $("#taziye [data-taziye-foto-kaldir]").hidden = false; }
       catch (err) { mesaj(err.message); }
     }
+    // Hazır cenaze metni: kadın → "Merhumenin", erkek → "Merhumun" (2026-12-02, kullanıcı isteği)
+    if (e.target.name === "cins") { const y = e.target.form.yer; y.value = y.value.replace(/^Merhum(enin|un)(?=\s)/, e.target.value === "k" ? "Merhumenin" : "Merhumun"); }
     if (e.target.name === "yakinlik" || e.target.name === "no") $("#taziye [data-taziye-ortak]").hidden = /kendisi/i.test(e.target.form.yakinlik.value);
   });
   $("#taziye").addEventListener("input", (e) => {
@@ -3598,13 +3600,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       await api("duyuru_paylas", { tur: "gorsel", yol, metin: f._metin, stil: "taziye" });
       mesaj("Taziye duyurusu yayınlandı; herkese bildirildi.");
       taziyeFoto = taziyeBlob = null; $("#taziye").innerHTML = "";
-      history.replaceState(null, "", "#duyuru"); duyuruAc();
+      // Ana sayfaya dönülür: paylaşan da Duyurular tuşunun siyah yanıp söndüğünü görür, müziği duyar
+      history.replaceState(null, "", "#ana"); anaAc(); yenile();
     } catch (err) { mesaj(err.message); t.disabled = false; t.textContent = "🖤 Duyurularda paylaş ve herkese bildir"; }
   });
   // Taziye müziği: duyuru kartında çal / durdur; Duyurular ilk açılınca bir kez kendiliğinden çalmayı dener
   var taziyeSes = null, taziyeBuAcilis = false; // goster() açılışta da çağırır: var ile erişilebilir olsun
   function taziyeSesAl() {
-    if (!taziyeSes) { taziyeSes = new Audio("taziye.m4a"); for (const o of ["play", "pause", "ended"]) taziyeSes.addEventListener(o, taziyeTuslar); }
+    if (!taziyeSes) { taziyeSes = new Audio("taziye.wav"); for (const o of ["play", "pause", "ended"]) taziyeSes.addEventListener(o, taziyeTuslar); }
     return taziyeSes;
   }
   function taziyeTuslar() {

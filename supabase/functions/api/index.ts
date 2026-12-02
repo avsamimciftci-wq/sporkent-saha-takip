@@ -391,7 +391,8 @@ async function okunmamisSay(u: any) {
   const { data: gr } = ids.length ? await db.from("paylasim_gorulme").select("paylasim_id").eq("cihaz", u.cihaz).in("paylasim_id", ids) : { data: [] };
   const goren = new Set((gr ?? []).map((x: any) => x.paylasim_id));
   const say: Record<string, number> = { duyuru: 0, restoran: 0, taziye: 0 };
-  for (const p of pp ?? []) if (p.cihaz !== u.cihaz && !goren.has(p.id)) { say[p.bolum]++; if (p.stil === "taziye") say.taziye = Math.max(say.taziye, p.id); }
+  // Taziye duyurusu paylaşan YK Başkanına da sayılır: o da Duyurular tuşunun siyah yanıp söndüğünü görür (2026-12-02, kullanıcı isteği)
+  for (const p of pp ?? []) if ((p.cihaz !== u.cihaz || p.stil === "taziye") && !goren.has(p.id)) { say[p.bolum]++; if (p.stil === "taziye") say.taziye = Math.max(say.taziye, p.id); }
   return say; // taziye: görülmemiş en yeni taziye duyurusunun numarası (yoksa 0)
 }
 
