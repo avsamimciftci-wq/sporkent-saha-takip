@@ -2454,7 +2454,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod) })),
         rutin: kalemler.filter((k) => k.tur === "rutin").map((r) => ({ kod: r.kod, metin: r.ad, sira: r.sira, ...ek(r.kod) })),
         // Ayarlar ve Veri Girişi için bütün ödeme kalemleri (o ay olmayanlar da)
-        tum_odemeler: rol === "baskan" ? kalemler.filter((k) => k.tur === "odeme").map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], sira: o.sira, periyot: misPeriyot(o.aylar) })) : undefined };
+        tum_odemeler: rol === "baskan" ? kalemler.filter((k) => k.tur === "odeme").map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], yil: o.yil, onceden: o.onceden ?? 1, sira: o.sira, periyot: misPeriyot(o.aylar, o.yil) })) : undefined };
     }
 
     case "mis_isaretle": {
@@ -2484,6 +2484,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         kayit.gun = kayit.ayin_sonu ? null : gun;
         const aylar = Array.isArray(g.aylar) ? [...new Set<number>(g.aylar.map(Number).filter((a: number) => Number.isInteger(a) && a >= 1 && a <= 12))].sort((a: number, b: number) => a - b) : [];
         kayit.aylar = aylar.length && aylar.length < 12 ? aylar : null;
+        // Yalnız bir yıl (ör. araç muayenesi); boşsa her yıl tekrarlanır
+        const yil = g.yil === null || g.yil === undefined || g.yil === "" ? null : Number(g.yil);
+        if (yil !== null && !(Number.isInteger(yil) && yil >= 2024 && yil <= 2100)) throw new Hata("Yılı 4 haneli yazın (ör. 2027) ya da boş bırakın.");
+        kayit.yil = yil;
+        const onceden = g.onceden === undefined || g.onceden === null || g.onceden === "" ? 1 : Number(g.onceden);
+        if (!(Number.isInteger(onceden) && onceden >= 1 && onceden <= 60)) throw new Hata("Hatırlatma 1 ile 60 gün önce arasında olmalı.");
+        kayit.onceden = onceden;
       }
       const kod = g.kod ? temiz(g.kod, 40) : null;
       if (kod) {
@@ -3266,36 +3273,40 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
 const MIS_ISARETLEYEN: Rol[] = ["muhasebe", "baskan"];
 const MIS_AY_ADI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const ayGecerli = (ay: unknown) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ay ?? ""));
-const misPeriyot = (aylar: number[] | null) => !aylar?.length ? "Her ay" : aylar.length === 1 ? `Yılda bir (${MIS_AY_ADI[aylar[0] - 1]})` : aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ");
+const misPeriyot = (aylar: number[] | null, yil?: number | null) => yil ? `Yalnız ${yil}${aylar?.length ? " " + aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ") : ""} (bir kez)`
+  : !aylar?.length ? "Her ay" : aylar.length === 1 ? `Yılda bir (${MIS_AY_ADI[aylar[0] - 1]})` : aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ");
 async function misKalemleri(tur?: "rutin" | "odeme") {
-  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, sira").order("sira").order("created_at");
+  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira").order("sira").order("created_at");
   if (tur) q = q.eq("tur", tur);
   const { data, error } = await q; if (error) throw error;
-  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; sira: number }[];
+  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number }[];
 }
 function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemleri>>) {
   const [y, m] = ay.split("-").map(Number);
   const ayinSonu = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return kalemler.filter((o) => o.tur === "odeme" && (!o.aylar?.length || o.aylar.includes(m))).map((o) => {
+  return kalemler.filter((o) => o.tur === "odeme" && (!o.yil || o.yil === y) && (!o.aylar?.length || o.aylar.includes(m))).map((o) => {
     const gun = o.ayin_sonu || !o.gun ? ayinSonu : Math.min(o.gun, ayinSonu);
     const son_gun = `${ay}-${String(gun).padStart(2, "0")}`;
-    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar), son_gun, hatirlatma: sonGun(son_gun + "T00:00:00Z", -1) };
+    const onceden = o.onceden && o.onceden > 0 ? o.onceden : 1;
+    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar, o.yil), son_gun, onceden, hatirlatma: sonGun(son_gun + "T00:00:00Z", -onceden) };
   }).sort((a, b) => a.son_gun.localeCompare(b.son_gun));
 }
 // Her sabah 09.00: yarın son günü olan ve yapıldı işaretlenmemiş ödemeler için muhasebeye ve YK'ya hatırlatma
 async function misOdemeHatirlat() {
-  const bugun = sonGun(new Date(), 0), ay = bugun.slice(0, 7);
-  const yarinkiler = misOdemeleri(ay, await misKalemleri("odeme")).filter((o) => o.hatirlatma === bugun);
-  if (!yarinkiler.length) return { odeme_hatirlatma: 0 };
-  const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at, hatirlatildi_at").eq("ay", ay).in("kalem", yarinkiler.map((o) => o.kod));
-  const durum = new Map((data ?? []).map((x: any) => [x.kalem, x]));
-  const gidecek = yarinkiler.filter((o) => !durum.get(o.kod)?.yapildi_at && !durum.get(o.kod)?.hatirlatildi_at);
+  const bugun = sonGun(new Date(), 0), kalemler = await misKalemleri("odeme");
+  const aylar = [0, 1, 2].map((n) => sonGun(new Date(), 0).slice(0, 7)).map((a, n) => { const [y, m] = a.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); });
+  const yaklasan = aylar.flatMap((ay) => misOdemeleri(ay, kalemler).filter((o) => o.hatirlatma === bugun).map((o) => ({ ...o, ay })));
+  if (!yaklasan.length) return { odeme_hatirlatma: 0 };
+  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan, hatirlatildi_at").in("ay", aylar).in("kalem", yaklasan.map((o) => o.kod));
+  const durum = new Map((data ?? []).map((x: any) => [x.ay + "|" + x.kalem, x]));
+  const gidecek = yaklasan.filter((o) => !durum.get(o.ay + "|" + o.kod)?.yapildi_at && !durum.get(o.ay + "|" + o.kod)?.hatirlatildi_at);
   if (!gidecek.length) return { odeme_hatirlatma: 0 };
-  const tarih = new Date(gidecek[0].son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
-  await bildir(["muhasebe", "baskan", "yonetim"], `⏰ Yarın son gün: ${gidecek.length === 1 ? gidecek[0].ad : gidecek.length + " ödeme / beyan"}`,
-    `${tarih} son gün:\n${gidecek.map((o) => "• " + o.ad).join("\n")}\nYapılınca Ödeme ve Beyan Takvimi'nde işaretleyin.`, { sayfa: "muhasebe-odeme" });
+  const tarih = (t: string) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
+  const ne = (o: { onceden: number }) => o.onceden === 1 ? "Yarın" : `${o.onceden} gün sonra`;
+  await bildir(["muhasebe", "baskan", "yonetim"], gidecek.length === 1 ? `⏰ ${ne(gidecek[0])} son gün: ${gidecek[0].ad}` : `⏰ Yaklaşan son günler: ${gidecek.length} ödeme / beyan`,
+    `${gidecek.map((o) => `• ${o.ad}: ${tarih(o.son_gun)} (${ne(o).toLocaleLowerCase("tr-TR")})`).join("\n")}\nYapılınca Ödeme ve Beyan Takvimi'nde işaretleyin.`, { sayfa: "muhasebe-odeme" });
   const simdi = new Date().toISOString();
-  await db.from("muhasebe_is_takip").upsert(gidecek.map((o) => ({ ay, kalem: o.kod, hatirlatildi_at: simdi, yapildi_at: durum.get(o.kod)?.yapildi_at ?? null, yapan: durum.get(o.kod)?.yapan ?? null, updated_at: simdi })));
+  await db.from("muhasebe_is_takip").upsert(gidecek.map((o) => { const d = durum.get(o.ay + "|" + o.kod); return { ay: o.ay, kalem: o.kod, hatirlatildi_at: simdi, yapildi_at: d?.yapildi_at ?? null, yapan: d?.yapan ?? null, updated_at: simdi }; }));
   return { odeme_hatirlatma: gidecek.length };
 }
 

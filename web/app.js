@@ -4798,7 +4798,11 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <fieldset class="mis-aylar"><legend>Hangi aylarda? <small>Hiçbiri seçilmezse her ay</small></legend>
           ${AYLAR.map((a, i) => `<label><input type="checkbox" name="ay" value="${i + 1}" ${k?.aylar?.includes(i + 1) ? "checked" : ""}> ${a}</label>`).join("")}
         </fieldset>
-        <p class="ipucu">Hatırlatma bildirimi son günden 1 gün önce sabah 09.00'da gider.</p>` : ""}
+        <div class="mis-gun-sec">
+          <label>Yalnız bu yıl <small>(boş: her yıl)</small><input name="yil" type="number" min="2024" max="2100" inputmode="numeric" placeholder="her yıl" value="${kac(k?.yil ?? "")}"></label>
+          <label>Kaç gün önce hatırlatılsın?<input name="onceden" type="number" min="1" max="60" inputmode="numeric" value="${kac(k?.onceden ?? 1)}"></label>
+        </div>
+        <p class="ipucu">Araç muayenesi gibi her yıl olmayan işlerde yılı yazın; iş yapılınca bir sonraki tarihi girin. Hatırlatma bildirimi seçtiğiniz gün kadar önce sabah 09.00'da gider.</p>` : ""}
       <label>Sıra (küçük sayı üstte)<input name="sira" type="number" min="0" max="999" inputmode="numeric" value="${kac(k?.sira ?? ((odeme ? misVeri.tum_odemeler : misVeri.rutin).length + 1))}"></label>
       <div class="dugmeler">
         ${k ? `<button type="button" class="kucuk-dugme tehlike" data-mis-sil="${k.kod}">🗑 Sil</button>` : ""}
@@ -4826,7 +4830,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       k.innerHTML = baslik + `<p class="ipucu">Buradan ekler, değiştirir ya da silersiniz. Muhasebe her ay bu listeyi "yapıldı" diye işaretler.</p>
         ${liste.map((x, i) => misDuzen === x.kod ? misForm(misSekme, x) : `<div class="mis-satir">
           <div class="mis-yazi"><b>${odeme ? "" : `<span class="mis-no">${i + 1}.</span> `}${kac(x.ad ?? x.metin)}</b>
-            ${odeme ? `<small>Son gün: <b>${x.ayin_sonu ? "ayın son günü" : `ayın ${x.gun}. günü`}</b> · ${kac(misAylarYaz(x.aylar))}</small>` : ""}</div>
+            ${odeme ? `<small>Son gün: <b>${x.ayin_sonu ? "ayın son günü" : `ayın ${x.gun}. günü`}</b> · ${kac(x.periyot || misAylarYaz(x.aylar))}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : ""}</div>
           <button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}">✏️</button>
         </div>`).join("") || `<p class="bos">Henüz kalem yok.</p>`}
         ${misDuzen === "yeni" ? misForm(misSekme, null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ ${odeme ? "Yeni ödeme / beyan ekle" : "Yeni rutin iş ekle"}</button>`}`;
@@ -4847,14 +4851,14 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <div class="mis-ay">
         <button type="button" class="ikincil" data-mis-ay="-1" aria-label="Önceki ay">‹</button>
         <b>${misAyAdi(v.ay)}</b>
-        <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay > buAy ? "disabled" : ""}>›</button>
+        <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay >= misAyKaydir(buAy, 12) ? "disabled" : ""}>›</button>
       </div>
       <p class="mis-ozet">${odeme ? "💳 Ödeme ve beyan" : "📋 Rutin iş"}: <b>${yapilan(liste)} / ${liste.length}</b> yapıldı</p>
       ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
-      ${odeme ? `<p class="ipucu">Son günden 1 gün önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider.</p>` : ""}
+      ${odeme ? `<p class="ipucu">Son günden önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider (çoğu kalemde 1 gün, araç sigortası ve muayenesinde 7 gün önce). İleriki ayları <b>›</b> ile görebilirsiniz.</p>` : ""}
       ${liste.length ? liste.map((x, i) => `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
         ${tus(x)}
-        <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${misGun(x.son_gun)}</b> · ${kac(x.periyot)}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
+        <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${misGun(x.son_gun)}</b> · ${kac(x.periyot)}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
           ${durum(x)}</div>
       </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}`;
   }
@@ -4892,7 +4896,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     try {
       const kod = f.dataset.misForm === "yeni" ? null : f.dataset.misForm;
       const g = { kod, tur: misSekme, ad: f.ad.value, sira: Number(f.sira.value) || 0 };
-      if (misSekme === "odeme") Object.assign(g, { gun: Number(f.gun.value) || null, ayin_sonu: f.ayin_sonu.checked, aylar: [...f.querySelectorAll("[name=ay]:checked")].map((x) => Number(x.value)) });
+      if (misSekme === "odeme") Object.assign(g, { gun: Number(f.gun.value) || null, ayin_sonu: f.ayin_sonu.checked, aylar: [...f.querySelectorAll("[name=ay]:checked")].map((x) => Number(x.value)),
+        yil: f.yil.value ? Number(f.yil.value) : null, onceden: Number(f.onceden.value) || 1 });
       await api("mis_kalem_kaydet", g);
       misDuzen = null; mesaj("Kaydedildi."); await misTakipAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
