@@ -2198,7 +2198,7 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .mis-tum-baslik { margin: 22px 0 4px; font-size: 18px; }
 
 /* Taziye Mesajı (2026-12-02) */
-.yonetim-kutu.kutu-taziye { background: #111; color: #fff; border: 1.5px solid #555; grid-column: 1 / -1; }
+.yonetim-kutu.kutu-taziye { background: #111; color: #fff; border: 1.5px solid #555; }
 .yonetim-kutu.kutu-taziye small { color: #bbb; }
 .taziye-form .taziye-grup { border: 1px solid var(--cizgi); border-radius: 12px; padding: 8px 12px 12px; margin: 12px 0; }
 .taziye-form legend { font-weight: 700; padding: 0 6px; }
