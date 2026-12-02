@@ -2293,7 +2293,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         } catch {
           // Anahtar yoksa ya da yanıt bozuksa görsel yine yapılır: genel sahne, başlık metnin ilk satırından
           return { sahne: "cheerful sunny day at an Aegean seaside residential complex with a swimming pool and gardens, festive mood, no text, no letters, no logos",
-            baslik: metin.split(/[\n.!]/)[0].slice(0, 28), alt: "", yz: false };
+            baslik: (() => { // hitap satırını atla; kısa bir başlık yoksa genel başlık
+              const satir = metin.split(/[\n.!]/).map((x: string) => x.trim()).find((x: string) => x && !/ortaklar|değerli|sayın/i.test(x)) || "";
+              return satir && satir.length <= 28 ? satir : "Sporkent Duyurusu"; })(), alt: "", yz: false };
         }
       }
       throw new Hata("Geçersiz istek.");
