@@ -2455,7 +2455,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at, yapan").eq("ay", ay);
       const d = new Map((data ?? []).map((x: any) => [x.kalem, x]));
       const ek = (kod: string) => ({ yapildi_at: d.get(kod)?.yapildi_at ?? null, yapan: d.get(kod)?.yapildi_at ? d.get(kod)?.yapan ?? null : null });
-      return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan",
+      // Sonraki aylara ait "yapıldı" işaretleri: birleşik listede ileri tarihli kalemler için
+      const { data: ileri } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan").gt("ay", ay).not("yapildi_at", "is", null).limit(500);
+      return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan", ileri_isaretler: ileri ?? [],
         odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod) })),
         rutin: kalemler.filter((k) => k.tur === "rutin").map((r) => ({ kod: r.kod, metin: r.ad, sira: r.sira, ...ek(r.kod) })),
         // Bütün ödeme kalemleri (o ay olmayanlar da): takvimin altındaki yıllık liste ve Ayarlar ve Veri Girişi

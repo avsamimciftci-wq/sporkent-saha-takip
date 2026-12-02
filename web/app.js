@@ -5080,14 +5080,17 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       return;
     }
     const liste = odeme ? v.odemeler : v.rutin;
+    // Ödeme takvimi: bu ayın kalemleri + öbür bütün kalemler sıradaki son günleriyle tek listede (2026-12-02, kullanıcı isteği)
+    const satirlar = odeme && v.tum_odemeler ? misBirlesik(v, liste) : liste;
     const durum = (x) => {
+      if (odeme && !x.son_gun) return `<span class="mis-durum gecikti">⚠ Tarihi geçti, yeni tarih girilmeli</span>`;
       if (x.yapildi_at) return `<span class="mis-durum tamam">✅ Yapıldı · ${kac(x.yapan || "")} · ${tarihSaat(x.yapildi_at)}</span>`;
       if (odeme && x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
       if (odeme && x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
       if (!odeme && v.ay < buAy) return `<span class="mis-durum gecikti">⚠ Yapıldı işaretlenmedi</span>`;
       return `<span class="mis-durum bekliyor">⏳ Bekliyor</span>`;
     };
-    const tus = (x) => v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}" data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
+    const tus = (x) => odeme && !x.son_gun ? `<span class="mis-tik salt" aria-hidden="true"></span>` : v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}"${x.ay ? ` data-ay="${x.ay}"` : ""} data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
       : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
     k.innerHTML = baslik + `
       <div class="mis-ay">
@@ -5095,33 +5098,28 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <b>${misAyAdi(v.ay)}</b>
         <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay >= misAyKaydir(buAy, 12) ? "disabled" : ""}>›</button>
       </div>
-      <p class="mis-ozet">${odeme ? "💳 Ödeme ve beyan" : "📋 Rutin iş"}: <b>${yapilan(liste)} / ${liste.length}</b> yapıldı</p>
+      <p class="mis-ozet">${odeme ? `💳 ${misAyAdi(v.ay)}` : "📋 Rutin iş"}: <b>${yapilan(liste)} / ${liste.length}</b> yapıldı</p>
       ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
       ${odeme ? `<p class="ipucu">Son günden önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider (çoğu kalemde 1 gün, araç sigortası ve muayenesinde 7 gün önce). İleriki ayları <b>›</b> ile görebilirsiniz.</p>` : ""}
-      ${duzen ? `<p class="ipucu">✏️ ile kalemi değiştirir ya da silersiniz. Başka ayların kalemlerini <b>‹ ›</b> ile ya da en alttaki <b>Bütün kalemler</b> listesinden açarsınız.</p>` : ""}
-      ${liste.length ? liste.map((x, i) => misDuzen === x.kod ? misForm("odeme", v.tum_odemeler.find((t) => t.kod === x.kod)) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
+      ${duzen ? `<p class="ipucu">✏️ ile kalemi değiştirir ya da silersiniz. Sonraki aylardaki kalemler de aşağıda, sıradaki son günleriyle yer alır.</p>` : ""}
+      ${satirlar.length ? satirlar.map((x, i) => misDuzen === x.kod ? misForm("odeme", v.tum_odemeler.find((t) => t.kod === x.kod)) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
         ${tus(x)}
-        <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${misGun(x.son_gun)}</b> · ${kac(x.periyot)}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
+        <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b> · ${kac(x.periyot)}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
           ${durum(x)}</div>
         ${duzen ? `<button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>` : ""}
       </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}
-      ${duzen ? (misDuzen === "yeni" ? misForm("odeme", null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ Yeni ödeme / beyan ekle</button>`) : ""}
-      ${odeme && v.tum_odemeler ? misTumListe(v, liste, duzen) : ""}`;
+      ${duzen ? (misDuzen === "yeni" ? misForm("odeme", null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ Yeni ödeme / beyan ekle</button>`) : ""}`;
     if (duzen && misDuzen) k.querySelector("[data-mis-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
-  // Takvimin altında bütün ödeme ve beyanlar, sıradaki son güne göre (2026-12-02, kullanıcı isteği)
-  function misTumListe(v, liste, duzen) {
-    const buAy = new Map(v.odemeler.map((o) => [o.kod, o]));
-    const sirali = v.tum_odemeler.map((x) => ({ ...x, siradaki: misSiradaki(x, v.bugun) }))
-      .sort((a, b) => (a.siradaki || "9999").localeCompare(b.siradaki || "9999") || a.sira - b.sira);
-    return `<h3 class="mis-tum-baslik">📅 Bütün ödeme ve beyanlar (${sirali.length})</h3>
-      <p class="ipucu">Her kalemin sıradaki son günü. “Yapıldı” işareti yukarıdaki ay listesinden konur.</p>
-      ${sirali.map((x) => misDuzen === x.kod && !liste.some((y) => y.kod === x.kod) ? misForm("odeme", x) : `<div class="mis-satir${buAy.get(x.kod)?.yapildi_at && x.siradaki?.slice(0, 7) === v.bugun.slice(0, 7) ? " yapildi" : ""}">
-        <div class="mis-yazi"><b>${kac(x.ad)}</b>
-          <small>${x.siradaki ? `Sıradaki son gün: <b>${new Date(x.siradaki + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" })}</b>` : `<b>Tarihi geçti</b> (yeni tarih girilmeli)`} · ${kac(x.periyot || misAylarYaz(x.aylar))}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>
-          ${buAy.get(x.kod)?.yapildi_at && x.siradaki?.slice(0, 7) === v.bugun.slice(0, 7) ? `<span class="mis-durum tamam">✅ Bu ay yapıldı</span>` : ""}</div>
-        ${duzen ? `<button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>` : ""}
-      </div>`).join("")}`;
+  // Bu ayın kalemleri, ardından bu ayda olmayan kalemler sıradaki son günlerine göre; her kalem bir kez
+  function misBirlesik(v, liste) {
+    const var_ = new Set(liste.map((x) => x.kod)), taban = v.bugun > v.ay + "-01" ? v.bugun : v.ay + "-01";
+    const isaret = new Map((v.ileri_isaretler || []).map((x) => [x.ay + "|" + x.kalem, x]));
+    const ileri = v.tum_odemeler.filter((x) => !var_.has(x.kod)).map((x) => {
+      const t = misSiradaki(x, taban), ay = t ? t.slice(0, 7) : null, m = ay ? isaret.get(ay + "|" + x.kod) : null;
+      return { kod: x.kod, ad: x.ad, periyot: x.periyot || misAylarYaz(x.aylar), onceden: x.onceden, sira: x.sira, son_gun: t, ay, yapildi_at: m?.yapildi_at ?? null, yapan: m?.yapan ?? null };
+    }).sort((a, b) => (a.son_gun || "9999").localeCompare(b.son_gun || "9999") || a.sira - b.sira);
+    return [...liste.map((x) => ({ ...x, ay: v.ay })), ...ileri];
   }
   $("#mistakip").addEventListener("click", async (e) => {
     const s = e.target.closest("[data-mis-sekme]");
@@ -5143,7 +5141,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const yapildi = b.dataset.yapildi === "1";
     if (!yapildi && !confirm("Bu iş 'yapılmadı' olarak geri alınsın mı?")) return;
     b.disabled = true;
-    try { await api("mis_isaretle", { ay: misAy, kod: b.dataset.mis, yapildi }); await misTakipAc(); }
+    try { await api("mis_isaretle", { ay: b.dataset.ay || misAy, kod: b.dataset.mis, yapildi }); await misTakipAc(); }
     catch (err) { mesaj(err.message); b.disabled = false; }
   });
   $("#mistakip").addEventListener("change", (e) => {
