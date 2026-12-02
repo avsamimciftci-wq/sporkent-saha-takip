@@ -5058,8 +5058,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Menü: iki tuş
     if (!misSekme) {
       k.innerHTML = `<div class="mis-menu">
-        <button type="button" class="yonetim-kutu kutu-misodeme" data-mis-sekme="odeme"><span>💳</span>Ödeme ve Beyan Takvimi<small>${misAyAdi(v.ay)}: ${yapilan(v.odemeler)} / ${v.odemeler.length} yapıldı</small></button>
-        <button type="button" class="yonetim-kutu kutu-misrutin" data-mis-sekme="rutin"><span>📋</span>Aylık Rutin İşler<small>${misAyAdi(v.ay)}: ${yapilan(v.rutin)} / ${v.rutin.length} yapıldı</small></button>
+        <button type="button" class="yonetim-kutu kutu-misodeme" data-mis-sekme="odeme"><span>💳</span>Ödeme ve Beyan Takvimi<small>${misAyAdi(v.ay)}: ${v.odemeler.length} iş var, ${yapilan(v.odemeler)} tanesi yapıldı</small></button>
+        <button type="button" class="yonetim-kutu kutu-misrutin" data-mis-sekme="rutin"><span>📋</span>Aylık Rutin İşler<small>${misAyAdi(v.ay)}: ${v.rutin.length} iş var, ${yapilan(v.rutin)} tanesi yapıldı</small></button>
       </div>`;
       return;
     }
@@ -5088,7 +5088,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       if (odeme && x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
       if (odeme && x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
       if (!odeme && v.ay < buAy) return `<span class="mis-durum gecikti">⚠ Yapıldı işaretlenmedi</span>`;
-      return `<span class="mis-durum bekliyor">⏳ Bekliyor</span>`;
+      return `<span class="mis-durum bekliyor">⏳ Henüz yapılmadı</span>`;
     };
     const tus = (x) => odeme && !x.son_gun ? `<span class="mis-tik salt" aria-hidden="true"></span>` : v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}"${x.ay ? ` data-ay="${x.ay}"` : ""} data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
       : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
@@ -5098,7 +5098,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <b>${misAyAdi(v.ay)}</b>
         <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay >= misAyKaydir(buAy, 12) ? "disabled" : ""}>›</button>
       </div>
-      <p class="mis-ozet">${odeme ? `💳 ${misAyAdi(v.ay)}` : "📋 Rutin iş"}: <b>${yapilan(liste)} / ${liste.length}</b> yapıldı</p>
+      <p class="mis-ozet">${odeme ? "💳" : "📋"} ${misAyAdi(v.ay)}: <b>${liste.length} iş var, ${yapilan(liste)} tanesi yapıldı</b></p>
       ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
       ${odeme ? `<p class="ipucu">Son günden önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider (çoğu kalemde 1 gün, araç sigortası ve muayenesinde 7 gün önce). İleriki ayları <b>›</b> ile görebilirsiniz.</p>` : ""}
       ${duzen ? `<p class="ipucu">✏️ ile kalemi değiştirir ya da silersiniz. Sonraki aylardaki kalemler de aşağıda, sıradaki son günleriyle yer alır.</p>` : ""}
