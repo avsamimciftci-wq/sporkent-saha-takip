@@ -2196,3 +2196,19 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .onizleme-kaldir { display: block; margin: 8px auto 0; }
 
 .mis-tum-baslik { margin: 22px 0 4px; font-size: 18px; }
+
+/* Taziye Mesajı (2026-12-02) */
+.yonetim-kutu.kutu-taziye { background: #111; color: #fff; border: 1.5px solid #555; grid-column: 1 / -1; }
+.yonetim-kutu.kutu-taziye small { color: #bbb; }
+.taziye-form .taziye-grup { border: 1px solid var(--cizgi); border-radius: 12px; padding: 8px 12px 12px; margin: 12px 0; }
+.taziye-form legend { font-weight: 700; padding: 0 6px; }
+.taziye-cinsiyet { display: flex; gap: 18px; margin: 8px 0; }
+.taziye-cinsiyet label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.taziye-foto-tus { margin-top: 6px; }
+.taziye-onizleme { display: block; width: 100%; border-radius: 10px; margin: 14px 0 10px; background: #000; }
+.taziye-paylas { background: #111; color: #fff; border: 1.5px solid #555; }
+.taziye-indir { display: block; text-align: center; margin: 10px 0; padding: 12px; text-decoration: none; }
+.paylasim.duyuru.taziye, .paylasim.duyuru.taziye.gorselli { background: #000; border: 1px solid #333; border-radius: 16px; padding: 10px; color: #eee; }
+.paylasim.taziye .paylasim-ust { color: #bbb; }
+.taziye-ses { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid #555; background: #1b1b1b; color: #fff; font-size: 17px; font-weight: 700; }
+.taziye-ses.caliyor { background: #333; }
