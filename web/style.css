@@ -2170,3 +2170,22 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
   :root:not([data-theme="light"]) .rehber-ek { background: #3a2f12; }
   :root:not([data-theme="light"]) .rehber-durum { background: #1f2a44; }
 }
+
+/* Duyuru yapay zekası (2026-12-02) */
+.yz-tuslar { display: flex; gap: 8px; margin: 2px 0 6px; }
+.yz-tus { flex: 1; min-height: 50px; padding: 10px 8px; border-radius: 14px; border: 1.5px solid #c9b6ef; background: linear-gradient(135deg, #f4eeff, #e9f1ff); color: #4527a0; font-size: 16.5px; font-weight: 800; }
+.yz-tus:disabled { opacity: .55; }
+.yz-geri { display: block; width: 100%; margin: 0 0 6px; padding: 8px; min-height: 0; border-radius: 12px; background: #fff7e0; color: #7a4b00; border: 1px solid #f2c96b; font-weight: 700; }
+.yz-durum { margin: 0 0 8px; padding: 9px 12px; border-radius: 12px; background: #eef2ff; font-size: 15px; line-height: 1.4; }
+.yz-durum.iyi { background: #e6f6ea; color: #14532d; }
+.yz-durum.kotu { background: #fdecea; color: #a1281d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .yz-tus { background: #2a2346; color: #d7c8ff; border-color: #4b3d7a; } :root:not([data-theme="light"]) .yz-durum { background: #1f2a44; } }
+
+.yz-dis { margin: 0 0 8px; }
+.yz-dis > small { display: block; color: var(--soluk); margin-bottom: 4px; }
+.yz-dis > div { display: flex; gap: 6px; flex-wrap: wrap; }
+.yz-dis-tus { flex: 1 1 30%; min-width: 96px; text-align: center; padding: 9px 6px; border-radius: 12px; background: #f6f7fb; border: 1px solid #d5dae3; color: var(--yazi); font-size: 14.5px; font-weight: 700; text-decoration: none; }
+.yz-dis-tus:active { transform: scale(.97); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .yz-dis-tus { background: #222a33; border-color: #3a4552; } }
+
+.yz-durum.uyari { background: #fff4e0; color: #7a4b00; }

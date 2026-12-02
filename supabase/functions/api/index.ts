@@ -188,6 +188,10 @@ const AIDAT_EKLEYEN: Rol[] = ["baskan", "muhasebe"];
 const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const PERSONEL_DUZENLEYEN: Rol[] = ["baskan", "muhasebe", "mudur", "sef"];
 const DUYURU_PAYLASAN: Rol[] = ["baskan", "yonetim"];
+// Duyurusu YK Başkanının onayıyla yayına giren roller (2026-12-02: müdür ve muhasebe eklendi)
+const ONAYLI_DUYURU: Rol[] = ["animator", "mudur", "muhasebe"];
+const DUYURU_YAZAN = (rol: Rol) => DUYURU_PAYLASAN.includes(rol) || ONAYLI_DUYURU.includes(rol);
+const DUYURU_EKLEYEN: Record<string, string> = { animator: "Animatör", mudur: "Müdür", muhasebe: "Muhasebe" };
 // Genel Kurul / Bütçe belgeleri: YK Başkanı ekler; YK Başkanı, YK, TG ve Denetim Kurulu üyeleri görür
 const belgeGorur = (u: any) => u.rol === "baskan" || u.rol === "yonetim" || tgGibi(u);
 const BELGE_ADI: Record<string, string> = { genelkurul: "Genel Kurul Kararları", butce: "Bütçe", anasozlesme: "Ana Sözleşme", yonetmelik: "Çalışma Yönetmeliği" };
@@ -201,7 +205,7 @@ const ROL_ADI: Record<Rol, string> = {
 const RESTORAN_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim",
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Animatör: Duyurular (paylaşımı Yönetim Kurulu Başkanının onayıyla yayına girer), Restoran, Yönetim Kurulu kartları, Servis
-const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "kullanim",
+const ANIMATOR_ISLEMLERI = ["durum", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "duyuru_yz", "kullanim",
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
@@ -489,6 +493,55 @@ function kartTelefonu(ham: unknown) {
   if (!d.startsWith("0") && d.length >= 8 && d.length <= 15 && (yurtdisi || d.length >= 11)) return "+" + d;
   throw new Hata("Telefon numarasını doğru yazın (örn. 0532 123 45 67; yurtdışı için +49 163 6288868).");
 }
+
+// ---------- Duyuru yapay zekası (2026-12-02): Google Gemini (ücretsiz kota). Anahtar: GEMINI_API_KEY sırrı ----------
+const GEMINI_MODELLER = [Deno.env.get("GEMINI_MODEL"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"].filter(Boolean) as string[];
+async function gemini(sistem: string, istem: string, json = false): Promise<string> {
+  const anahtar = Deno.env.get("GEMINI_API_KEY");
+  if (!anahtar) throw new Hata("Yapay zeka henüz kurulmadı (anahtar girilmedi).");
+  let son = "";
+  for (const model of GEMINI_MODELLER) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": anahtar },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: sistem }] },
+        contents: [{ role: "user", parts: [{ text: istem }] }],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 1200, ...(json ? { responseMimeType: "application/json" } : {}) },
+      }),
+    }).catch(() => null);
+    if (!r) { son = "bağlantı"; continue; }
+    if (r.status === 404) { son = "model"; continue; } // model adı değişmişse sıradakini dene
+    if (r.status === 429) throw new Hata("Yapay zekanın ücretsiz kotası şu an dolu. Birkaç dakika sonra tekrar deneyin.");
+    if (!r.ok) { son = String(r.status); continue; }
+    const v = await r.json().catch(() => null);
+    const metin = (v?.candidates?.[0]?.content?.parts ?? []).map((x: any) => x.text ?? "").join("").trim();
+    if (metin) return metin;
+    son = "boş";
+  }
+  throw new Hata(`Yapay zeka şu an yanıt vermedi (${son}). Biraz sonra tekrar deneyin.`);
+}
+const YZ_DUZELT = `Sen kurumsal iletişim ve halkla ilişkiler konusunda uzmansın. Sporkent İşletme Kooperatifi'nin halkla ilişkiler birimini yönetiyorsun.
+Sana kaba, dağınık veya basit bir metin verilecek. Görevin bu metni profesyonel bir iletişim mesajına dönüştürmek.
+- Metni, kitleleri ikna edecek ve etkileyecek bir konuşma üslubuyla hazırla. Okuyanlar, yazarın kooperatifler hukuku alanında son derece bilgili olduğunu hissetsin.
+- Metin, Sporkent Yönetim Kurulu üyelerini toplum nazarında her zaman bilgili, saygılı, dürüst ve başarılı göstersin.
+- Metni Yönetim Kurulu yazıyormuş gibi hazırla. Türkçe yaz; dil bilgisi ve yazım açısından kusursuz olsun.
+- Taslaktaki tarih, gün, saat, yer, tutar ve isimleri AYNEN koru; taslakta olmayan hiçbir bilgi (tarih, saat, yer, ücret, isim, telefon) ekleme, uydurma.
+- "üyeler" değil "ortaklar" de. "Sporkent" yazımını koru.
+- Ortaklara hitaben yazılan metne büyük harflerle "SPORKENT İŞLETME KOOPERATİFİNİN DEĞERLİ ORTAKLARI," diye başla.
+- Metnin sonunu aynen şöyle bitir (her biri ayrı satırda):
+Sporkent İşletme Kooperatifi Yönetim Kurulu
+Samim ÇİFTÇİ
+Hakan KOÇAN
+Köksal YILMAZ
+- Önemli kısımları **çift yıldız arasında** koyu yaz; uygun gördüğün kelime veya cümleleri BÜYÜK HARFLERLE yaz. Daha iyi okunması için gerekli yerlerde paragraf yap.
+- Taslakta agresif, sinirli ya da saygısız ifade varsa bunu kurumsal ve ölçülü dile çevir ve kullanıcıyı uyar.
+Yanıtı YALNIZCA şu JSON olarak ver: {"metin": "duyurunun tam metni", "uyari": "taslakta agresif, sinirli ya da saygısız ifade varsa neyi nasıl düzelttiğini anlatan kısa bir uyarı; yoksa boş"}`;
+const YZ_GORSEL = `Bir duyuru görseli hazırlanacak. Görselin kendisini bir resim yapay zekası çizecek, yazıları ise program üstüne ekleyecek.
+Verilen duyuru taslağından YALNIZCA şu JSON'u üret:
+{"sahne": "...", "baslik": "...", "alt": "..."}
+- sahne: İngilizce, en fazla 45 kelime. Duyurunun konusunu anlatan, gerçekçi, aydınlık, neşeli bir fotoğraf sahnesi; Ege kıyısında, havuzlu, yeşillikler içinde bir yazlık site havası. İnsan yüzü yakın planda olmasın. Görselde hiçbir yazı, harf, rakam, tabela, logo olmasın; sonuna "no text, no letters, no logos" ekle.
+- baslik: Türkçe, en fazla 28 karakter, duyurunun konusu (ör. "Havuz Partisi", "Su Kesintisi", "Genel Kurul Toplantısı"). Baş harfler büyük.
+- alt: Türkçe, en fazla 60 karakter; taslaktaki gün, tarih, saat ve yer bilgisi aynen (ör. "Çarşamba · Saat 15:00 · Havuz Başı"). Taslakta yoksa boş bırak. Bilgi uydurma.`;
 
 type Hedef = Rol[] | "hepsi" | { cihaz: string } | { cihazlar: string[] };
 
@@ -1342,7 +1395,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "yukleme_adresi": {
       // Duyuru ve restoran paylaşımında PDF de yüklenir; diğer her şey JPEG fotoğraf
       // Duyuru dosyasını yalnızca YK Başkanı yükler
-      if (g.tur === "duyuru") { if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuru dosyasını yalnızca YK Başkanı, YK üyeleri ve animatör yükler.", 403); }
+      if (g.tur === "duyuru") { if (!DUYURU_YAZAN(rol)) throw new Hata("Duyuru dosyasını yalnızca YK Başkanı, YK üyeleri, müdür, muhasebe ve animatör yükler.", 403); }
       else if (g.tur === "temsilci" || g.tur === "ykiletisim" || g.tur === "belge") yonetici();
       else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca YK Başkanı yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
@@ -2160,17 +2213,17 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
         paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: videoSilinme(x),
-          ekleyen: x.rol === "animator" ? "Animatör" : "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
+          ekleyen: DUYURU_EKLEYEN[x.rol] ?? "Kooperatif Yönetimi", url: x.yol ? harita.get(x.yol) ?? null : null,
           onay_bekliyor: !!x.onay_bekliyor, onaylayabilir: rol === "baskan" && !!x.onay_bekliyor,
-          silebilir: rol === "baskan" || (["yonetim", "animator"].includes(rol) && x.cihaz === u.cihaz) })),
-        yonetir: DUYURU_PAYLASAN.includes(rol) || rol === "animator",
-        onayli_paylasir: rol === "animator",
+          silebilir: rol === "baskan" || ((rol === "yonetim" || ONAYLI_DUYURU.includes(rol)) && x.cihaz === u.cihaz) })),
+        yonetir: DUYURU_YAZAN(rol),
+        onayli_paylasir: ONAYLI_DUYURU.includes(rol),
       };
     }
 
     case "duyuru_paylas": {
-      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca YK Başkanı, yönetim kurulu üyeleri ve animatör paylaşır.", 403);
-      const onayBekler = rol === "animator"; // animatörün duyurusu Yönetim Kurulu Başkanı onaylayınca yayına girer
+      if (!DUYURU_YAZAN(rol)) throw new Hata("Duyuruyu yalnızca YK Başkanı, YK üyeleri, müdür, muhasebe ve animatör paylaşır.", 403);
+      const onayBekler = ONAYLI_DUYURU.includes(rol); // animatör, müdür ve muhasebenin duyurusu YK Başkanı onaylayınca yayına girer
       const tur = ["gorsel", "metin", "pdf", "excel", "video"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Duyuru türünü seçin.");
       const metin = temiz(g.metin, 3000);
@@ -2181,19 +2234,19 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "duyuru"), ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler }).select("id").single();
       if (error) throw error;
       if (onayBekler) {
-        await duyur(["baskan"], "📢 Onayınızı bekleyen duyuru", `Animatör: ${(metin || "Dosyalı duyuru").slice(0, 150)}`, { sayfa: "duyuru" });
+        await duyur(["baskan"], "📢 Onayınızı bekleyen duyuru", `${DUYURU_EKLEYEN[rol] ?? ROL_ADI[rol]} (${u.ad}): ${(metin || "Dosyalı duyuru").replace(/\*\*/g, "").slice(0, 150)}`, { sayfa: "duyuru" });
         return { id: p.id, onay_bekliyor: true };
       }
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       const ek = { gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)", video: " (video)" }[tur as "gorsel"];
       // Gönderen YK Başkanı de alır: duyurunun gittiğini kendi telefonunda görür
-      const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").slice(0, 180), { sayfa: "duyuru", resim });
+      const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim });
       return { id: p.id, ...giden };
     }
 
     case "duyuru_onayla": {
-      // Animatörün duyurusu: Yönetim Kurulu Başkanı onaylarsa herkese yayınlanır, reddederse silinir
+      // Animatör, müdür ve muhasebenin duyurusu: YK Başkanı onaylarsa herkese yayınlanır, reddederse silinir
       yonetici();
       const { data: x } = await db.from("restoran_paylasim").select("id, tur, metin, yol, onizleme_yol, cihaz").eq("id", Number(g.id)).eq("bolum", "duyuru").eq("onay_bekliyor", true).maybeSingle();
       if (!x) throw new Hata("Onay bekleyen duyuru bulunamadı.");
@@ -2202,7 +2255,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         let resim: string | null = null;
         if (x.tur === "gorsel" && x.yol) { const { data: im } = await db.storage.from(BUCKET).createSignedUrl(x.yol, 60 * 60 * 24); resim = im?.signedUrl ?? null; }
         const ek = ({ gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)", video: " (video)" } as Record<string, string>)[x.tur] ?? "";
-        const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (x.metin || "Duyurular bölümünde yeni bir duyuru var.").slice(0, 180), { sayfa: "duyuru", resim });
+        const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (x.metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim });
         if (x.cihaz) await duyur({ cihaz: x.cihaz }, "✅ Duyurunuz yayınlandı", "Yönetim Kurulu Başkanı duyurunuzu onayladı; herkese bildirildi.", { sayfa: "duyuru" });
         return { tamam: true, ...giden };
       }
@@ -2213,13 +2266,37 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "duyuru_sil": {
-      if (!DUYURU_PAYLASAN.includes(rol) && rol !== "animator") throw new Hata("Duyuruyu yalnızca YK Başkanı, yönetim kurulu üyeleri ve animatör siler.", 403);
+      if (!DUYURU_YAZAN(rol)) throw new Hata("Duyuruyu yalnızca YK Başkanı, YK üyeleri, müdür, muhasebe ve animatör siler.", 403);
       const { data: x } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol, cihaz").eq("id", g.id).eq("bolum", "duyuru").maybeSingle();
       if (!x) throw new Hata("Duyuru bulunamadı.");
       if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi paylaştığınız duyuruyu silebilirsiniz; YK Başkanı her duyuruyu silebilir.", 403);
       if (x.yol) await db.storage.from(BUCKET).remove(dosyaYollari(x));
       await db.from("restoran_paylasim").delete().eq("id", x.id);
       return { tamam: true };
+    }
+
+    case "duyuru_yz": {
+      // Duyuru yazanlar: metni düzelt ya da görsel için sahne + başlık çıkar (görseli telefon çizdirir)
+      if (!DUYURU_YAZAN(rol)) throw new Hata("Bu özellik yalnızca duyuru girebilenlerde var.", 403);
+      const metin = temiz(g.metin, 3000);
+      if (!metin) throw new Hata("Önce duyuru metnini yazın.");
+      if (g.is === "duzelt") {
+        const ham = await gemini(YZ_DUZELT, metin, true);
+        let v: any = null; try { v = JSON.parse(ham.replace(/^```(json)?|```$/g, "").trim()); } catch { v = { metin: ham, uyari: "" }; }
+        return { metin: String(v?.metin || "").slice(0, 3000), uyari: String(v?.uyari || "").slice(0, 400) };
+      }
+      if (g.is === "gorsel") {
+        try {
+          const ham = await gemini(YZ_GORSEL, metin, true);
+          const v = JSON.parse(ham.replace(/^```(json)?|```$/g, "").trim());
+          return { sahne: String(v.sahne || "").slice(0, 400), baslik: String(v.baslik || "").slice(0, 40), alt: String(v.alt || "").slice(0, 80), yz: true };
+        } catch {
+          // Anahtar yoksa ya da yanıt bozuksa görsel yine yapılır: genel sahne, başlık metnin ilk satırından
+          return { sahne: "cheerful sunny day at an Aegean seaside residential complex with a swimming pool and gardens, festive mood, no text, no letters, no logos",
+            baslik: metin.split(/[\n.!]/)[0].slice(0, 28), alt: "", yz: false };
+        }
+      }
+      throw new Hata("Geçersiz istek.");
     }
 
     // ---------- Kullanım: bölüm açılışlarını sayar; rapor yalnızca YK Başkanında ----------

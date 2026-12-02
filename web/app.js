@@ -1157,6 +1157,145 @@
     d.disabled = false; d.textContent = "📳 Yeniden dene";
   });
 
+
+  // ---------- Duyuru yapay zekası (2026-12-02) ----------
+  // ✨ Metni düzelt: Gemini taslağı Sporkent üslubuyla düzeltir (sunucu). 🎨 Görsel yap: sunucu sahneyi tarif eder,
+  // telefon ücretsiz görsel servisinden resmi alır, başlığı ve tarih/saati programın kendisi yazar (Türkçe harfler bozulmasın).
+  const YZ_RESIM = "https://image.pollinations.ai/prompt/";
+  const yzBekle = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function yzTikla(kutu, t) {
+    const f = t.closest("form"), d = f.querySelector("[data-yz-durum]"), geri = f.querySelector("[data-yz=geri]");
+    const durum = (m, tur = "") => { d.hidden = !m; d.className = "yz-durum " + tur; d.innerHTML = m || ""; };
+    if (t.dataset.yz === "geri") { f.metin.value = f._yzEski ?? f.metin.value; geri.hidden = true; durum(""); return; }
+    const metin = f.metin.value.trim();
+    if (!metin) { durum("Önce kısaca ne duyurmak istediğinizi yazın. Örn: <i>çarşamba 15:00 havuz partisi var herkesi bekliyoruz</i>", "kotu"); f.metin.focus(); return; }
+    const tuslar = f.querySelectorAll(".yz-tus"); for (const x of tuslar) x.disabled = true;
+    try {
+      if (t.dataset.yz === "duzelt") {
+        durum("✨ Metin düzeltiliyor…");
+        const v = await api("duyuru_yz", { is: "duzelt", metin });
+        f._yzEski = f.metin.value; f.metin.value = v.metin; geri.hidden = false;
+        f.metin.dispatchEvent(new Event("input", { bubbles: true }));
+        durum((v.uyari ? `⚠️ <b>Uyarı:</b> ${kac(v.uyari)}<br>` : "") + "✔ Metin düzeltildi. <b>**</b> arasındaki yerler duyuruda <b>koyu</b> görünür. Okuyun, isterseniz değiştirin. Beğenmezseniz <b>↩ Eski metne dön</b>.", v.uyari ? "uyari" : "iyi");
+      } else {
+        durum("🎨 Görsel hazırlanıyor… (yarım dakika kadar sürebilir)");
+        const v = await api("duyuru_yz", { is: "gorsel", metin });
+        const resim = await yzResimAl(v.sahne, durum);
+        durum("🖌️ Yazılar ekleniyor…");
+        const blob = await duyuruGorseliCiz(resim, v.baslik, v.alt);
+        const dosya = new File([blob], "duyuru-gorseli.jpg", { type: "image/jpeg" });
+        for (const i of f.querySelectorAll("[data-paylasim-dosya]")) i.value = "";
+        f._yzDosya = dosya;
+        const o = f.querySelector("[data-paylasim-onizleme]"), y = f.querySelector("[data-paylasim-secilen]");
+        if (f._yzAdres) URL.revokeObjectURL(f._yzAdres);
+        f._yzAdres = URL.createObjectURL(blob);
+        o.innerHTML = `<small>Paylaşılacak görsel (yapay zeka):</small><img src="${f._yzAdres}" alt="Yapay zekanın hazırladığı görsel">`; o.hidden = false;
+        y.textContent = "Seçilen: yapay zeka görseli"; y.classList.remove("hata"); y.hidden = false;
+        durum("✔ Görsel hazır. Beğenmezseniz <b>🎨 Görsel yap</b>'a yeniden dokunun, başka bir görsel gelir. Kendi fotoğrafınızı seçerseniz o kullanılır.", "iyi");
+      }
+    } catch (e) { durum("✖ " + kac(e.message), "kotu"); }
+    for (const x of tuslar) x.disabled = false;
+  }
+
+  // Telefondaki Claude / Gemini uygulamasına köprü (2026-12-02): program uygulamaya bağlanamaz; Sporkent kurallarıyla
+  // hazır istek panoya kopyalanır ve uygulama açılır. Kişi yapıştırır, çıkan metni ya da görseli geri getirir.
+  const YZ_DIS_KURAL = `Sen kurumsal iletişim ve halkla ilişkiler konusunda uzmansın. Sporkent İşletme Kooperatifi'nin halkla ilişkiler birimini yönetiyorsun.
+Sana kaba, dağınık veya basit bir metin verilecek. Görevin bu metni profesyonel bir iletişim mesajına dönüştürmek.
+- Metni, kitleleri ikna edecek ve etkileyecek bir konuşma üslubuyla hazırla. Okuyanlar, yazarın kooperatifler hukuku alanında son derece bilgili olduğunu hissetsin.
+- Metin, Sporkent Yönetim Kurulu üyelerini toplum nazarında her zaman bilgili, saygılı, dürüst ve başarılı göstersin.
+- Metni Yönetim Kurulu yazıyormuş gibi hazırla. Türkçe yaz; dil bilgisi ve yazım açısından kusursuz olsun.
+- Taslaktaki tarih, gün, saat, yer, tutar ve isimleri AYNEN koru; taslakta olmayan hiçbir bilgi (tarih, saat, yer, ücret, isim, telefon) ekleme, uydurma.
+- "üyeler" değil "ortaklar" de. "Sporkent" yazımını koru.
+- Ortaklara hitaben yazılan metne büyük harflerle "SPORKENT İŞLETME KOOPERATİFİNİN DEĞERLİ ORTAKLARI," diye başla.
+- Metnin sonunu aynen şöyle bitir (her biri ayrı satırda):
+Sporkent İşletme Kooperatifi Yönetim Kurulu
+Samim ÇİFTÇİ
+Hakan KOÇAN
+Köksal YILMAZ
+- Önemli kısımları **çift yıldız arasında** koyu yaz; uygun gördüğün kelime veya cümleleri BÜYÜK HARFLERLE yaz. Daha iyi okunması için gerekli yerlerde paragraf yap.
+- Taslakta agresif, sinirli ya da saygısız ifade varsa bunu kurumsal ve ölçülü dile çevir ve kullanıcıyı uyar.
+- Yalnızca duyuru metnini yaz; uyarın varsa metinden önce ayrıca belirt.`;
+  const YZ_DIS_GORSEL = `Aşağıdaki duyuru için kare (1:1) bir duyuru görseli çiz.
+- Ege kıyısında, havuzlu, yeşillikler içinde bir yazlık site havası; aydınlık, neşeli, gerçekçi.
+- Sağ üst köşede küçük, yarı saydam "Sporkent" logosu filigranı için boş alan bırak (logoyu sonradan ben ekleyeceğim).
+- Görselin alt kısmında okunaklı, büyük harflerle iki satır yazı olsun: üstte duyurunun konusu kısa başlık (ör. "Havuz Partisi"), altında taslaktaki gün, tarih, saat ve yer bilgisi aynen.
+- Türkçe harfleri (ş, ğ, ı, ç, ö, ü, İ) doğru yaz. Taslakta olmayan bilgi yazma. Başka yazı, logo ya da filigran ekleme.`;
+  function panoyaYaz(t) {
+    try { navigator.clipboard?.writeText(t).catch(() => yedekKopya(t)); } catch { yedekKopya(t); }
+    function yedekKopya(x) { try { const a = document.createElement("textarea"); a.value = x; a.style.position = "fixed"; a.style.opacity = "0"; document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); } catch {} }
+  }
+  function yzDisaAc(e, a) {
+    const f = a.closest("form"), d = f.querySelector("[data-yz-durum]"), metin = f.metin.value.trim();
+    const durum = (m, tur = "") => { d.hidden = false; d.className = "yz-durum " + tur; d.innerHTML = m; };
+    if (!metin) { e.preventDefault(); durum("Önce kısaca ne duyurmak istediğinizi yazın, sonra tuşa basın.", "kotu"); f.metin.focus(); return; }
+    const tur = a.dataset.yzDis, istek = `${tur === "gorsel" ? YZ_DIS_GORSEL : YZ_DIS_KURAL}\n\nTaslak:\n${metin}`;
+    panoyaYaz(istek); // dokunma anında kopyalanır; bağlantı ardından uygulamayı açar
+    if (tur === "claude") a.href = "https://claude.ai/new?q=" + encodeURIComponent(istek);
+    const ad = tur === "claude" ? "Claude" : "Gemini";
+    durum(tur === "gorsel"
+      ? `📋 İstek kopyalandı, <b>Gemini</b> açılıyor. Yazı kutusuna <b>uzun basıp Yapıştır</b> deyin ve gönderin. Çıkan görseli <b>telefona kaydedin</b>, buraya dönüp <b>🖼️ Galeri</b>'den seçin.`
+      : `📋 İstek kopyalandı, <b>${ad}</b> açılıyor. ${tur === "claude" ? "İstek kutuda hazır değilse yazı kutusuna" : "Yazı kutusuna"} <b>uzun basıp Yapıştır</b> deyin ve gönderin. Çıkan metni <b>kopyalayın</b>, buraya dönüp duyuru kutusuna yapıştırın.`, "iyi");
+  }
+  // Ücretsiz servis yoğunken bekletir ("45 sn'de bir görsel"): en fazla 3 deneme, kalan süre gösterilir
+  async function yzResimAl(sahne, durum) {
+    for (let deneme = 1; deneme <= 3; deneme++) {
+      const ab = new AbortController(), zaman = setTimeout(() => ab.abort(), 90000);
+      let r = null;
+      try { r = await fetch(`${YZ_RESIM}${encodeURIComponent(sahne)}?width=1080&height=1080&nologo=true&seed=${Math.floor(Math.random() * 1e6)}`, { signal: ab.signal }); }
+      catch { r = null; } finally { clearTimeout(zaman); }
+      if (r?.ok && /^image\//.test(r.headers.get("content-type") || "")) {
+        const blob = await r.blob();
+        return await new Promise((ok, hata) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => hata(new Error("Görsel açılamadı.")); im.src = URL.createObjectURL(blob); });
+      }
+      if (deneme === 3) break;
+      let sn = Number(r?.headers.get("retry-after")) || 0;
+      if (!sn && r) { const j = await r.json().catch(() => null); sn = Number(String(j?.error?.message || "").match(/(\d+)\s*s/)?.[1]) || 0; }
+      sn = Math.min(Math.max(sn, 8), 50);
+      for (let k = sn; k > 0; k--) { durum(`⏳ Ücretsiz görsel servisi yoğun. ${k} saniye sonra yeniden denenecek…`); await yzBekle(1000); }
+      durum("🎨 Görsel yeniden isteniyor…");
+    }
+    throw new Error("Görsel servisi şu an yanıt vermiyor. Biraz sonra tekrar deneyin ya da kendi fotoğrafınızı ekleyin.");
+  }
+  // 1080×1080: resim tam kaplar; altta koyu bant üstünde başlık ve tarih/saat, sol üstte Sporkent logosu
+  async function duyuruGorseliCiz(im, baslik, alt) {
+    const W = 1080, c = document.createElement("canvas"); c.width = c.height = W;
+    const x = c.getContext("2d");
+    // %8 yakınlaştırıp üstten hizalanır: servisin sağ alttaki filigranı kenardan dışarıda kalır
+    const o = Math.max(W / im.naturalWidth, W / im.naturalHeight) * 1.08, iw = im.naturalWidth * o, ih = im.naturalHeight * o;
+    x.drawImage(im, (W - iw) / 2, 0, iw, ih);
+    const g = x.createLinearGradient(0, 600, 0, W);
+    g.addColorStop(0, "rgba(8,28,58,0)"); g.addColorStop(0.35, "rgba(8,28,58,.82)"); g.addColorStop(1, "rgba(8,28,58,.95)");
+    x.fillStyle = g; x.fillRect(0, 600, W, W - 600);
+    const yazi = '"Segoe UI", -apple-system, Roboto, Arial, sans-serif';
+    const sigdir = (t, boy, kalin, enFazla) => { let b = boy; do { x.font = `${kalin} ${b}px ${yazi}`; b -= 4; } while (x.measureText(t).width > enFazla && b > 30); };
+    // Başlık en fazla iki satır
+    const kelimeler = String(baslik || "").trim().split(/\s+/).filter(Boolean);
+    let satirlar = [kelimeler.join(" ")];
+    x.font = `800 104px ${yazi}`;
+    if (kelimeler.length > 1 && x.measureText(satirlar[0]).width > 980) {
+      let enIyi = 1, fark = Infinity;
+      for (let i = 1; i < kelimeler.length; i++) { const a = kelimeler.slice(0, i).join(" "), b2 = kelimeler.slice(i).join(" "), f = Math.abs(x.measureText(a).width - x.measureText(b2).width); if (f < fark) { fark = f; enIyi = i; } }
+      satirlar = [kelimeler.slice(0, enIyi).join(" "), kelimeler.slice(enIyi).join(" ")];
+    }
+    x.textAlign = "center"; x.textBaseline = "alphabetic"; x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 12;
+    const enUzun = satirlar.reduce((a, b) => (b.length > a.length ? b : a), "");
+    sigdir(enUzun, 104, 800, 980);
+    const boy = parseInt(x.font.match(/(\d+)px/)[1], 10);
+    let y = alt ? 960 - (satirlar.length - 1) * boy * 1.05 - 40 : 1000 - (satirlar.length - 1) * boy * 1.05;
+    x.fillStyle = "#ffffff";
+    for (const s of satirlar) { x.fillText(s, W / 2, y); y += boy * 1.05; }
+    if (alt) { sigdir(alt, 54, 700, 1000); x.fillStyle = "#ffd54f"; x.fillText(alt, W / 2, 1010); }
+    x.shadowBlur = 0;
+    // Sağ üstte Sporkent Yönetim Kurulu logosu filigran olarak (2026-12-02, kullanıcı isteği)
+    try {
+      const logo = await new Promise((ok, hata) => { const l = new Image(); l.onload = () => ok(l); l.onerror = hata; l.src = "logo-yk.png"; });
+      const lw = 230, lh = logo.naturalHeight * (lw / logo.naturalWidth), lx = W - lw - 26, ly = 22;
+      x.save(); x.globalAlpha = 0.55; x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(lx + lw / 2, ly + lh / 2, lw / 2 + 6, lh / 2 + 6, 0, 0, Math.PI * 2); x.fill();
+      x.globalAlpha = 0.9; x.drawImage(logo, lx, ly, lw, lh); x.restore();
+    } catch {}
+    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+  }
+
   // ---------- Giriş / onay bekleme / çıkış ----------
   function cikisYap() {
     oturum = null; sakla.sil("sk_oturum"); sakla.sil("sk_abone"); sakla.sil("sk_gorulen"); sunucuYenilik = []; duyurulan.clear(); $("#yenilik").hidden = true; sakla.sil("sk_parsel"); parsel = null;
@@ -3072,7 +3211,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       html += kac(m.slice(son, x.index)) + `<a href="${kac(u)}" target="_blank" rel="noopener">${kac(u)}</a>`;
       son = x.index + u.length;
     }
-    return html + kac(m.slice(son));
+    html += kac(m.slice(son));
+    // **koyu** yazı (yapay zekanın vurguladığı yerler)
+    return html.replace(/\*\*([^*\n][^*]*?)\*\*/g, "<b>$1</b>");
   }
   const PAYLASIM_BOLUMU = {
     restoran: { ornekMetin: "Örn. Bu akşam balık günü!", ornekAciklama: "Örn. Haftanın menüsü", bos: "Henüz paylaşım yok." },
@@ -3174,6 +3315,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         <label>${masraf ? "Açıklama (isteğe bağlı)" : b === "duyuru" ? "Duyuru metni" : "Metin"}
           <textarea name="metin" rows="${masraf ? 2 : 4}" maxlength="3000" placeholder="${masraf ? ayar.ornekAciklama : ayar.ornekMetin}"></textarea>
         </label>
+        ${b === "duyuru" ? `<div class="yz-tuslar"><button type="button" class="yz-tus" data-yz="duzelt">✨ Metni düzelt</button><button type="button" class="yz-tus" data-yz="gorsel">🎨 Görsel yap</button></div>
+        <div class="yz-dis"><small>Telefonunuzdaki yapay zekayla:</small><div>
+          <a class="yz-dis-tus" data-yz-dis="claude" href="https://claude.ai/new" target="_blank" rel="noopener">🤖 Claude'da yaz</a>
+          <a class="yz-dis-tus" data-yz-dis="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">💎 Gemini'de yaz</a>
+          <a class="yz-dis-tus" data-yz-dis="gorsel" href="https://gemini.google.com/app" target="_blank" rel="noopener">🖼️ Gemini'de görsel</a></div></div>
+        <button type="button" class="yz-geri" data-yz="geri" hidden>↩ Eski metne dön</button>
+        <p class="yz-durum" data-yz-durum hidden></p>` : ""}
         <div data-link-onizleme class="paylasim-onizleme" hidden></div>
         <button class="ana-dugme" type="submit">📣 ${b === "duyuru" ? (v.onayli_paylasir ? "Onaya gönder" : "Duyur ve herkese bildir") : b === "muhasebe" ? "Paylaş ve yönetime bildir" : "Paylaş ve herkese bildir"}</button>
         ${b === "duyuru" && v.onayli_paylasir ? `<small class="ipucu">Duyurunuz önce Yönetim Kurulu Başkanının onayına gider; onaylanınca herkese yayınlanır ve bildirim gider.</small>` : ""}
@@ -3303,6 +3451,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         catch (err) { mesaj(err.message); }
         return;
       }
+      const yzd = e.target.closest("[data-yz-dis]"); if (yzd) return yzDisaAc(e, yzd);
+      const yz = e.target.closest("[data-yz]"); if (yz) return yzTikla(kutu, yz);
       const s = e.target.closest("[data-paylasim-sil]"); if (!s) return;
       if (!confirm(b === "duyuru" ? "Bu duyuru herkesten silinsin mi?" : "Bu paylaşım herkesten silinsin mi?")) return;
       s.disabled = true;
@@ -3313,6 +3463,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     let onizlemeAdres = null;
     kutu.addEventListener("change", (e) => {
       if (!e.target.matches("[data-paylasim-dosya]")) return;
+      if (e.target.files?.[0]) e.target.form._yzDosya = null;
       // Üç tuştan yalnız sonuncu seçilen geçerli: öbürlerinin seçimi silinir
       if (e.target.files?.[0]) for (const i of e.target.form.querySelectorAll("[data-paylasim-dosya]")) if (i !== e.target) i.value = "";
       const f = e.target.files?.[0], y = kutu.querySelector("[data-paylasim-secilen]"), o = kutu.querySelector("[data-paylasim-onizleme]");
@@ -3345,7 +3496,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       if (!e.target.matches("[data-paylasim-form]")) return;
       e.preventDefault();
       const f = e.target, d = f.querySelector("button[type=submit]"), eski = d.textContent;
-      const dosya = [...f.querySelectorAll("[data-paylasim-dosya]")].map((i) => i.files?.[0]).find(Boolean), tur = dosyaTuru(dosya), metin = f.metin.value;
+      const dosya = [...f.querySelectorAll("[data-paylasim-dosya]")].map((i) => i.files?.[0]).find(Boolean) || f._yzDosya || null, tur = dosyaTuru(dosya), metin = f.metin.value;
       if (tur === "video" && !VIDEO_BOLUM.includes(b)) return alert("Buraya video ekleyemezsiniz.");
       if (tur === "video" && dosya.size > VIDEO_MB * 1048576) return alert(videoBuyukMesaj(dosya));
       if (!tur) return alert("Bu dosya eklenemez.");
@@ -3393,7 +3544,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "🧮 Muhasebe İş Takibi" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
-  let raporGun = 30, raporVeri = null, raporAra = "", raporFiltre = null;
+  let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
     if (!t) return "Hiç";
     const dk = Math.round((Date.now() - Date.parse(t)) / 60000);
@@ -3701,7 +3852,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => raporAc(), restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     MODUL_AC[b.dataset.modul]();
