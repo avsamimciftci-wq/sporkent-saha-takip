@@ -808,26 +808,11 @@
       ${kayitOnaylar() && k.durum !== "tamam" && !bekliyor ? `${k.gizli ? "" /* YK iş emrinde cevap yazılmaz: emri zaten yönetim verdi */ : `
       <div class="islem">
         <h2>Cevap yaz</h2>
-        <p class="cevap-cumle">Bu iş <b id="cevap-gun">…</b> gün içinde yapılacaktır.</p>
-        <div class="sure-sec" id="cevap-sec">
-          ${[1, 2, 3, 5, 7, 10, 15, 30].map((g) => `<button type="button" data-gun="${g}">${g} gün</button>`).join("")}
-        </div>
+        <textarea id="cevap-metin" rows="3" maxlength="1000" placeholder="Cevabınızı yazın"></textarea>
         <button type="button" class="ana-dugme" id="cevap-gonder" disabled>💬 Cevabı gönder</button>
-        <small class="ipucu">İş "Yapıldı" olmadan herkese bildirilir. Son gün bugünden itibaren bu süreye göre değişir.</small>
+        <small class="ipucu">Cevabınız iş "Yapıldı" olmadan herkese bildirilir.</small>
       </div>`}
-      <div class="islem">
-        <h2>Yapılma süresi</h2>
-        ${!k.gizli || k.benim || k.bildiren === oturum.ad || ["mudur", "sef", "muhasebe"].includes(k.veren_rol) ? `
-        <div class="sure-sec" id="sure-sec">
-          ${[1, 2, 3, 5, 7, 10, 15, 30].map((g) => `<button type="button" data-gun="${g}" class="${sureGun(k) === g ? "secili" : ""}">${g} gün</button>`).join("")}
-        </div>
-        <small class="ipucu">Kaydın açıldığı günden itibaren sayılır. Süre dolunca iş listede yanıp söner.</small>` : `
-        <p class="sure-kilit"><b>${sureGun(k) ?? "—"} gün</b> · 🔒 Bu YK iş emrinin süresini yalnızca emri veren <b>${kac(k.bildiren)}</b> değiştirebilir.</p>`}
-        <div class="uye">
-          <div><b>Yeni işlerin süresi: ${varsSure ?? "—"} gün</b><br><small>Her yeni kayda kendiliğinden verilir.</small></div>
-          <div class="uye-dugmeler"><button type="button" class="kucuk-dugme" id="vars-sure">Değiştir</button></div>
-        </div>
-      </div>` : ""}
+` : ""}
       ${yonetici() ? `
       <div class="islem">
         <button type="button" class="ikincil tehlike" id="kayit-sil" style="width:100%">🗑 Bu kaydı sil</button>
@@ -873,19 +858,13 @@
         mesaj("Cevabınız ortağa gönderildi.");
       } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Gönder"; }
     });
-    let cevapGun = null;
-    $("#cevap-sec")?.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-gun]"); if (!b) return;
-      cevapGun = Number(b.dataset.gun);
-      for (const x of $("#cevap-sec").children) x.classList.toggle("secili", x === b);
-      $("#cevap-gun").textContent = cevapGun;
-      $("#cevap-gonder").disabled = false;
-    });
+    $("#cevap-metin")?.addEventListener("input", (e) => { $("#cevap-gonder").disabled = !e.target.value.trim(); });
     $("#cevap-gonder")?.addEventListener("click", async (e) => {
-      if (!cevapGun) return;
+      const metin = $("#cevap-metin").value.trim();
+      if (!metin) return;
       e.target.disabled = true; e.target.textContent = "Gönderiliyor…";
       try {
-        Object.assign(k, await api("cevap_ver", { id: k.id, gun: cevapGun }));
+        Object.assign(k, await api("cevap_ver", { id: k.id, metin }));
         listeCiz(); detayGoster(k.id);
         mesaj("Cevap gönderildi. Gruptaki herkes görecek.");
       } catch (err) { mesaj(err.message); e.target.disabled = false; e.target.textContent = "💬 Cevabı gönder"; }
@@ -1960,7 +1939,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <div data-bolum="ayar" hidden>
       <details class="ayar-kutu"><summary>⏱️ Yeni işlerin yapılma süresi</summary>
       <div class="uye">
-        <div><b>${varsSure} gün</b><br><small>Her yeni kayda kendiliğinden verilir. Kayıt içinden tek tek değiştirebilirsiniz.</small></div>
+        <div><b>${varsSure} gün</b><br><small>Her yeni kayda kendiliğinden verilir.</small></div>
         <div class="uye-dugmeler">${d("varsayilan_sure", "", "Değiştir")}</div>
       </div>
       </details>

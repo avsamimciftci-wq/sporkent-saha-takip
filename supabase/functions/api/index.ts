@@ -1619,13 +1619,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "cevap_ver": {
-      // YK Başkanı ya da yönetim kurulu işi kapatmadan "Bu iş N gün içinde yapılacaktır." der; son gün bugünden sayılır
+      // YK Başkanı ya da yönetim kurulu işi kapatmadan cevabı kendisi yazar (eski sürüm "gun" gönderebilir)
       ykVeYonetici();
       const gun = Number(g.gun);
-      if (!Number.isInteger(gun) || gun < 1 || gun > 60) throw new Hata("Süre 1 ile 60 gün arasında olmalı.");
-      const yanitMetni = `Bu iş ${gun} gün içinde yapılacaktır.`;
+      const eskiSurum = !temiz(g.metin, 1000) && Number.isInteger(gun) && gun >= 1 && gun <= 60;
+      const yanitMetni = eskiSurum ? `Bu iş ${gun} gün içinde yapılacaktır.` : temiz(g.metin, 1000);
+      if (!yanitMetni) throw new Hata("Cevabınızı yazın.");
       const { data, error } = await db.from("kayitlar").update({
-        yanit: yanitMetni, yanit_veren: u.ad, yanit_at: new Date().toISOString(), son_tarih: sonGun(new Date(), gun),
+        yanit: yanitMetni, yanit_veren: u.ad, yanit_at: new Date().toISOString(), ...(eskiSurum ? { son_tarih: sonGun(new Date(), gun) } : {}),
       }).eq("id", g.id).neq("durum", "tamam").eq("gizli", false).select().single(); // YK iş emrine cevap yazılmaz
       if (error) throw new Hata("Kayıt bulunamadı, iş zaten yapıldı ya da bu bir YK iş emri.");
       await duyur(kimeBildir(data), `Cevap • ${data.yer}`.slice(0, 80), yanitMetni, { kayitId: data.id });
