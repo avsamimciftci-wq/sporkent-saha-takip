@@ -1911,7 +1911,7 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .ana-kutu.ak-sohbet small { background: #14532d14; color: #14532d; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-sohbet { background: #24553a; color: #fff; border-color: transparent; } }
 /* TG Sohbeti: WhatsApp'a benzer görünüm (2026-12-01) */
-#ekran-tgsohbet:not([hidden]) { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 9; max-width: none; margin: 0; padding: 0;
+#ekran-tgsohbet:not([hidden]) { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; overflow-x: hidden; z-index: 9; max-width: none; margin: 0; padding: 0;
   display: flex; flex-direction: column; background-color: #efeae2;
   background-image: radial-gradient(rgba(0,0,0,.045) 1.5px, transparent 1.6px), radial-gradient(rgba(0,0,0,.03) 1px, transparent 1.1px);
   background-size: 26px 26px, 13px 13px; background-position: 0 0, 6px 9px; }
@@ -1996,7 +1996,7 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .wa-sabit b { font-size: 14.5px; color: #00796b; }
 .wa-sabit small { font-size: 15px; color: #54656f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wa-menu-perde { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; }
-.wa-menu { width: 100%; max-width: 560px; max-height: 80vh; overflow-y: auto; background: #fff; border-radius: 18px 18px 0 0; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 18px rgba(0,0,0,.2); }
+.wa-menu { color: #111b21; width: 100%; max-width: 560px; max-height: 80vh; overflow-y: auto; background: #fff; border-radius: 18px 18px 0 0; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 18px rgba(0,0,0,.2); }
 .wa-menu-ozet { color: #54656f; font-size: 15px; padding: 6px 10px 10px; border-bottom: 1px solid #eee; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wa-menu-satir { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; background: none; padding: 14px 12px; font: inherit; font-size: 19px; color: #111b21; text-align: left; cursor: pointer; border-radius: 10px; }
 .wa-menu-satir:active { background: #f0f2f5; }
@@ -2007,7 +2007,8 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .wa-okuyan h3 { display: flex; justify-content: space-between; font-size: 18px; margin: 10px 0 6px; color: #00796b; }
 .wa-okuyan h3.soluk { color: #667781; }
 .wa-okuyan ul { list-style: none; margin: 0; padding: 0; }
-.wa-okuyan li { padding: 8px 4px; border-bottom: 1px solid #f0f2f5; font-size: 17px; }
+.wa-okuyan li { padding: 8px 4px; border-bottom: 1px solid #f0f2f5; font-size: 17px; color: #111b21; overflow-wrap: anywhere; }
+.wa-okuyan .bos { color: #667781; }
 .sohbet-gonder.mikrofon { font-size: 24px; }
 .wa-kayit { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 26px; padding: 4px 4px 4px 8px; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
 .wa-kayit[hidden], .sohbet-satir[hidden] { display: none; }
@@ -2299,13 +2300,13 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .wa-anket-sabit[hidden] { display: none; }
 .wa-as { padding: 6px 12px 8px; }
 .wa-as + .wa-as { border-top: 1px solid #eee; }
-.wa-as-baslik { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 2px 0 6px; text-align: left; font: inherit; cursor: pointer; }
+.wa-as-baslik { min-width: 0; display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 2px 0 6px; text-align: left; font: inherit; cursor: pointer; }
 .wa-as-baslik > span { font-size: 22px; }
 .wa-as-baslik div { display: flex; flex-direction: column; min-width: 0; }
 .wa-as-baslik b { font-size: 15px; color: #00796b; }
 .wa-as-baslik small { font-size: 15px; color: #54656f; }
-.wa-as-secenek { display: flex; gap: 6px; }
-.wa-as-sec, .wa-as-oylar { flex: 1 1 0; border: 1.5px solid #d1d7db; background: #fff; border-radius: 18px; padding: 7px 6px; font: inherit; font-size: 14.5px; color: #111b21; cursor: pointer; white-space: nowrap; }
+.wa-as-secenek { display: flex; flex-wrap: wrap; gap: 6px; }
+.wa-as-sec, .wa-as-oylar { flex: 1 1 auto; border: 1.5px solid #d1d7db; background: #fff; border-radius: 18px; padding: 7px 6px; font: inherit; font-size: 14.5px; color: #111b21; cursor: pointer; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wa-as-sec b { color: #54656f; margin-left: 2px; }
 .wa-as-sec.secili { background: #d9fdd3; border-color: #00a884; font-weight: 700; }
 .wa-as-oylar { flex: 0 0 auto; padding: 7px 12px; color: #008069; font-weight: 700; }
