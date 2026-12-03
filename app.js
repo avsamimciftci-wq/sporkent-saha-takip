@@ -5042,11 +5042,17 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
       <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-yk-vazgec>Vazgeç</button></div>
     </form>`;
   }
+  // Telefonda hem WhatsApp hem WhatsApp Business varsa Android sormadan Business'ı açabiliyor (2026-12-03):
+  // Android'de bağlantı doğrudan bireysel WhatsApp'a (com.whatsapp) gönderilir; yüklü değilse normal bağlantı açılır.
+  function waBireysel(u) {
+    if (!/android/i.test(navigator.userAgent || "") || !/^https:\/\/chat\.whatsapp\.com\//.test(u || "")) return u;
+    return `intent://${u.replace(/^https:\/\//, "")}#Intent;scheme=https;package=com.whatsapp;S.browser_fallback_url=${encodeURIComponent(u)};end`;
+  }
   function ykKarti(t, ac) {
     const d = tDurum(t), duz = ykVeri.yonetir, karar = !!t.kararlar;
     return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
       <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>Yönetim Kurulu Toplantısı</b>${karar ? `<small>⚖️ Karar ${t.karar_no ? "No " + kac(t.karar_no) : "yazıldı"}</small>` : ""}</summary>
-      ${d !== "gecmis" && t.meet ? (t.meet.includes("whatsapp") ? `<a class="ana-dugme toplanti-katil yk-wa" href="${kac(t.meet)}" target="_blank" rel="noopener">🟢 WhatsApp grubunu aç</a><p class="ipucu">Grup açılınca üstteki 📞 ya da 🎥 tuşuna basın; gruptaki herkes birlikte aranır.</p>` : `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>`) : ""}
+      ${d !== "gecmis" && t.meet ? (t.meet.includes("whatsapp") ? `<a class="ana-dugme toplanti-katil yk-wa" href="${kac(waBireysel(t.meet))}" target="${waBireysel(t.meet).startsWith("intent:") ? "_self" : "_blank"}" rel="noopener">🟢 WhatsApp grubunu aç</a><p class="ipucu">Grup açılınca üstteki 📞 ya da 🎥 tuşuna basın; gruptaki herkes birlikte aranır.</p>` : `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>`) : ""}
       <div class="toplanti-bolum"><b>📋 Gündem</b>${ykMaddeler(t.gundem).length ? `<ol class="yk-gundem">${ykMaddeler(t.gundem).map((x) => `<li>${kac(x)}</li>`).join("")}</ol>` : `<p><span class="ipucu">Gündem yazılmadı.</span></p>`}</div>
       ${karar ? `<div class="toplanti-bolum not"><b>⚖️ Yönetim Kurulu Kararı</b>${ykKararGorunum(t)}${ykBelgeDugmeleri(t)}</div>` : d === "gecmis" ? `<p class="ipucu">Karar henüz yazılmadı.</p>` : ""}
       ${duz ? `<div class="toplanti-dugmeler">
