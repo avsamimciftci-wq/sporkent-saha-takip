@@ -1966,7 +1966,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { okunan, sabitleyebilir: toplantiYonetir(u), sabit: sb ? { id: sb.id, ad: sb.ad, ozet: sohbetOzet(sb) } : null,
         mesajlar: liste.map((x: any) => ({ id: x.id, ad: x.ad, unvan: x.unvan, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi, created_at: x.created_at, sure: x.sure ?? undefined,
           duzenlendi_at: x.duzenlendi_at ?? undefined, sabit: x.sabit_at ? true : undefined, saklandi: x.saklandi_at ? true : undefined,
-          url: x.yol ? harita.get(x.yol) ?? null : null, ben: x.cihaz === u.cihaz, silebilir: x.cihaz === u.cihaz || rol === "baskan", yanit: x.yanit_id ? yanit(x.yanit_id) : undefined })) };
+          url: x.yol ? harita.get(x.yol) ?? null : null, ben: x.cihaz === u.cihaz, silebilir: x.cihaz === u.cihaz || toplantiYonetir(u), yanit: x.yanit_id ? yanit(x.yanit_id) : undefined })) };
     }
 
     case "tgsohbet_sayac": {
@@ -2040,7 +2040,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "tgsohbet_sil": {
       const { data: m } = await db.from("tg_sohbet").select("id, cihaz, yol").eq("id", Number(g.id)).maybeSingle();
       if (!m) throw new Hata("Mesaj bulunamadı.", 404);
-      if (m.cihaz !== u.cihaz && rol !== "baskan") throw new Hata("Yalnızca kendi mesajınızı silebilirsiniz.", 403);
+      // YK Başkanı ve TG Başkanı (2026-12-03) her mesajı siler; diğerleri yalnız kendi mesajını
+      if (m.cihaz !== u.cihaz && !toplantiYonetir(u)) throw new Hata("Yalnızca kendi mesajınızı silebilirsiniz.", 403);
       await db.from("tg_sohbet").delete().eq("id", m.id);
       if (m.yol) await db.storage.from(BUCKET).remove([m.yol]).catch(() => {});
       return { tamam: true };
