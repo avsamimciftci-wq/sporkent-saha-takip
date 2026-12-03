@@ -702,9 +702,9 @@
   });
   $("#yksaha-ac").addEventListener("click", () => { ykFiltre = "acik"; history.pushState({ yk: 1 }, "", "#yk-saha"); ykSahaAc(); });
 
-  const fotoKutu = (url, yazi, bos) => `<figure>${url
+  const fotoKutu = (url, yazi, bos, etiket = yazi) => `<figure>${url
     ? `<a href="${kac(url)}" target="_blank" rel="noopener"><img src="${kac(url)}" alt="${yazi}"></a>`
-    : `<div class="foto-bos">${bos}</div>`}<figcaption>${yazi}</figcaption></figure>`;
+    : `<div class="foto-bos">${bos}</div>`}<figcaption>${etiket || "&nbsp;"}</figcaption></figure>`;
 
   function detayGoster(id) {
     const k = kayitlar.find((x) => x.id === id);
@@ -745,7 +745,8 @@
       <p style="margin:0 0 6px">${kac(k.sorun)}</p>
       <div class="fotolar">
         ${fotoKutu(k.foto_once_url, "Sorun", "Fotoğraf yok")}
-        ${fotoKutu(k.foto_sonra_url, "Yapıldı", k.durum === "tamam" ? "Fotoğraf eklenmedi" : "Henüz yapılmadı")}
+        ${fotoKutu(k.foto_sonra_url, "Yapıldı", k.durum === "tamam" ? "Fotoğraf eklenmedi" : "Henüz yapılmadı",
+          k.durum === "tamam" && k.foto_sonra_url ? "Yapıldı" : "")}
       </div>
       <dl class="alanlar">
         <dt>Kayıt no</dt><dd>${kac(k.no)}</dd>
