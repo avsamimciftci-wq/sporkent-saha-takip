@@ -109,8 +109,11 @@
     uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
     kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac"] },
     // Eksik kalan bildirim türleri (2026-12-01): bunlarda da tuş yanıp söner
-    gorevler: { e: ["gorevler"], k: [YK, "#gorevler-ac", "#kontrol-ac"] },
-    "gorevler-haftalik": { e: ["gorevler"], k: [YK, "#haftalik-ac"] },
+    // Devriye, Günlük Kontrol ve Haftalık Kontrol ayrı işler (2026-12-03): her bildirim yalnız kendi tuşunu yakar,
+    // yalnız kendi sekmesi açılınca söner ("gorevler:<sekme>")
+    gorevler: { e: ["gorevler:gunluk"], k: [YK, "#gorevler-ac"] },
+    "gorevler-kontrol": { e: ["gorevler:kontrol"], k: [YK, "#kontrol-ac"] },
+    "gorevler-haftalik": { e: ["gorevler:haftalik"], k: [YK, "#haftalik-ac"] },
     "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "[data-mis-sekme=odeme]"] },
     "muhasebe-takip": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
     parsel: { e: ["parsel"], k: ["#ana-kutular [data-ac=parsel]"] },
@@ -141,6 +144,7 @@
     } catch {}
   }
   function yeniEkranAcildi(ad) {
+    if (ad === "gorevler") { try { ad = "gorevler:" + gorevSekme; } catch {} }
     const sil = Object.keys(YENI).filter((s) => yeniler[s] && YENI[s].e.includes(ad));
     if (sil.length) yeniSil(...sil); else kutuYanipSon();
   }
@@ -2458,6 +2462,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (sekme) {
       gorevSekme = sekme.dataset.sekme;
       history.replaceState(history.state, "", gorevSekme === "haftalik" ? "#gorevler-haftalik" : "#gorevler");
+      yeniEkranAcildi("gorevler");
       return gorevCiz();
     }
     const gunB = e.target.closest("[data-gun]");
