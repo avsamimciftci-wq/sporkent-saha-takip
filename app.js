@@ -4476,6 +4476,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   let sohbetOkunan = null, sohbetAcilisSon = null, sohbetImza = "";
   const SOHBET_RENK = ["#1f7a52", "#b4385e", "#6a4bb3", "#c0601a", "#1d6fa5", "#8a6d00", "#a23ba3", "#2e7d32", "#c62828", "#00838f"];
   const sohbetRenk = (ad) => { let h = 0; for (const c of String(ad)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SOHBET_RENK[h % SOHBET_RENK.length]; };
+  // TG toplantılarının sabit Google Meet bağlantısı (2026-12-03, kullanıcı isteği)
+  const TG_MEET = "https://meet.google.com/azp-xsvb-vbz";
   const sohbetOzet = (m) => m.tur === "anket" ? "📊 Anket: Toplantıya katılacak mısınız?" : m.metin ? m.metin.slice(0, 140) : { gorsel: "📷 Fotoğraf", pdf: "📄 " + (m.dosya_adi || "PDF"), excel: "📊 " + (m.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj", video: "🎬 Video" }[m.tur] || "";
   // Çizgi simgeler (WhatsApp'a benzer sade görünüm)
   const SVG = (d, ek = "") => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" ${ek}>${d}</svg>`;
@@ -4973,14 +4975,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   }
   const cokSatir = (m) => kac(m || "").replace(/\n/g, "<br>");
   function toplantiFormu(t) {
-    const son = (toplantiVeri.toplantilar || []).find((x) => x.meet)?.meet || "";
     const yerel = (z) => { const d = new Date(z); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
     return `<form class="kart toplanti-form" data-toplanti-form="${t?.id || ""}">
       <h3>${t ? "✏️ Toplantıyı düzenle" : "➕ Yeni toplantı"}</h3>
       <label>Tarih ve saat<input type="datetime-local" name="zaman" required value="${t ? yerel(t.zaman) : ""}"></label>
       <label>Başlık<input name="baslik" maxlength="150" value="${kac(t?.baslik || "Temsilciler Grubu Toplantısı")}"></label>
-      <label>Google Meet bağlantısı<input name="meet" inputmode="url" placeholder="https://meet.google.com/abc-defg-hij" value="${kac(t ? t.meet || "" : son)}"></label>
-      <p class="ipucu">Haftalık toplantının bağlantısı genelde aynıdır; son girdiğiniz bağlantı kendiliğinden yazılır.</p>
+      <label>Google Meet bağlantısı<input name="meet" inputmode="url" placeholder="https://meet.google.com/abc-defg-hij" value="${kac(t?.meet || TG_MEET)}"></label>
+      <p class="ipucu">TG toplantılarının sabit Google Meet bağlantısı kendiliğinden yazılır; değiştirmenize gerek yok.</p>
       <label>Gündem<textarea name="gundem" rows="5" maxlength="4000" placeholder="1. …&#10;2. …">${kac(t?.gundem || "")}</textarea></label>
       <label>Toplantı notu <small>(toplantıdan sonra)</small><textarea name="notlar" rows="6" maxlength="10000" placeholder="Konuşulanlar, alınan kararlar…">${kac(t?.notlar || "")}</textarea></label>
       <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-toplanti-vazgec>Vazgeç</button></div>
@@ -5092,8 +5093,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const d = tDurum(t), duz = toplantiVeri.ekleyebilir;
     return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
       <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>${kac(t.baslik)}</b>${t.kararlar ? `<small>⚖️ Karar${t.karar_no ? " No " + kac(t.karar_no) : ""}</small>` : d === "gecmis" && t.notlar ? `<small>📝 Not var</small>` : ""}</summary>
-      ${d !== "gecmis" && t.meet ? `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>` : ""}
-      ${d !== "gecmis" && !t.meet ? `<p class="ipucu">Toplantı bağlantısı henüz eklenmedi.</p>` : ""}
+      ${d !== "gecmis" ? `<a class="ana-dugme toplanti-katil" href="${kac(t.meet || TG_MEET)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>` : ""}
       <div class="toplanti-bolum"><b>📋 Gündem</b><p>${t.gundem ? cokSatir(t.gundem) : `<span class="ipucu">Gündem yazılmadı.</span>`}</p></div>
       ${t.notlar || d === "gecmis" ? `<div class="toplanti-bolum not"><b>📝 Toplantı notu</b><p>${t.notlar ? cokSatir(t.notlar) : `<span class="ipucu">Not yazılmadı.</span>`}</p></div>` : ""}
       ${t.kararlar ? `<div class="toplanti-bolum"><b>⚖️ TG Kararı${t.karar_no ? " No " + kac(t.karar_no) : ""}</b>${tgKararGorunum(t)}${tgBelgeDugmeleri(t)}</div>` : ""}
