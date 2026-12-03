@@ -179,6 +179,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--yesil); out
   50% { outline-color: #6d0000; box-shadow: 0 0 0 0 rgba(176,0,0,0), 0 0 4px 0 rgba(176,0,0,.2); }
 }
 @media (prefers-reduced-motion: reduce) { .ana-kutu.yeni-bildirim, .yonetim-kutu.yeni-bildirim { animation: none; } }
+/* 2026-12-03 (kullanıcı isteği): yalnız çevresi değil, tuşun tamamı kırmızı yanıp söner; daha iyi görünür */
+.ana-kutu.yeni-bildirim, .yonetim-kutu.yeni-bildirim { background-image: none !important; border-color: #8a0000 !important; color: #fff !important;
+  animation: bildirim-nabiz 0.9s ease-in-out infinite, bildirim-zemin 0.9s ease-in-out infinite; }
+.ana-kutu.yeni-bildirim *:not(.wa-rozet), .yonetim-kutu.yeni-bildirim *:not(.wa-rozet) { color: #fff !important; text-shadow: none !important; }
+.ana-kutu.yeni-bildirim small, .yonetim-kutu.yeni-bildirim small { background: rgba(255,255,255,.22) !important; }
+@keyframes bildirim-zemin { 0%, 100% { background-color: #d01818; } 50% { background-color: #7a0000; } }
 .sure-sec { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .sure-sec button { font: inherit; font-size: 15px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); cursor: pointer; }
 .sure-sec .secili { background: var(--yesil); border-color: var(--yesil); color: #fff; font-weight: 700; }
