@@ -3189,9 +3189,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const DOSYA_KABUL = "image/*,application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";
   const excelMi = (f) => /\.(xlsx|xls|csv)$/i.test(f?.name || "");
   // Duyuru ve Restoran'a video eklenir: en fazla VIDEO_MB, 48 saat sonra kendiliğinden silinir
-  const VIDEO_MB = 25, VIDEO_BOLUM = ["duyuru", "restoran"];
+  const VIDEO_MB = 25, VIDEO_MB_TG = 50, VIDEO_BOLUM = ["duyuru", "restoran"]; // TG Sohbeti'nde 50 MB (2026-12-03)
+  const videoSiniri = (b) => b === "tgsohbet" ? VIDEO_MB_TG : VIDEO_MB;
   const dosyaKabul = (b) => VIDEO_BOLUM.includes(b) ? DOSYA_KABUL + ",video/*" : DOSYA_KABUL;
-  const videoBuyukMesaj = (f) => `Bu video ${(f.size / 1048576).toFixed(0)} MB. Program için çok büyük olduğundan yayınlanamaz.\n\nEn fazla ${VIDEO_MB} MB'lık video yayınlanabilir (telefonla çekilmiş yaklaşık 15-20 saniyelik video). Daha kısa bir video seçin ya da videoyu kısaltın.`;
+  const videoBuyukMesaj = (f, mb = VIDEO_MB) => `Bu video ${(f.size / 1048576).toFixed(0)} MB. Program için çok büyük olduğundan yayınlanamaz.\n\nEn fazla ${mb} MB'lık video yayınlanabilir (telefonla çekilmiş yaklaşık ${mb > 25 ? "30-40" : "15-20"} saniyelik video). Daha kısa bir video seçin ya da videoyu kısaltın.`;
   const videoMu = (f) => /^video\//.test(f?.type || "") || /\.(mp4|mov|m4v|avi|3gp|webm|mkv|hevc)$/i.test(f?.name || "");
   function dosyaTuru(f) {
     if (!f) return "metin";
@@ -3413,7 +3414,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     let blob = f, uzanti, tip;
     if (tur === "gorsel") { blob = await kucult(f, 2400); uzanti = "jpg"; tip = "image/jpeg"; }
     else if (tur === "video") {
-      if (f.size > VIDEO_MB * 1048576) throw new Error(videoBuyukMesaj(f));
+      if (f.size > videoSiniri(b) * 1048576) throw new Error(videoBuyukMesaj(f, videoSiniri(b)));
       uzanti = (f.name.split(".").pop() || "").toLowerCase();
       if (!["mp4", "mov", "m4v", "webm", "3gp"].includes(uzanti)) uzanti = /quicktime/.test(f.type) ? "mov" : "mp4";
       tip = f.type || (uzanti === "mov" ? "video/quicktime" : "video/mp4");
@@ -4475,7 +4476,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   let sohbetOkunan = null, sohbetAcilisSon = null, sohbetImza = "";
   const SOHBET_RENK = ["#1f7a52", "#b4385e", "#6a4bb3", "#c0601a", "#1d6fa5", "#8a6d00", "#a23ba3", "#2e7d32", "#c62828", "#00838f"];
   const sohbetRenk = (ad) => { let h = 0; for (const c of String(ad)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SOHBET_RENK[h % SOHBET_RENK.length]; };
-  const sohbetOzet = (m) => m.metin ? m.metin.slice(0, 140) : { gorsel: "📷 Fotoğraf", pdf: "📄 " + (m.dosya_adi || "PDF"), excel: "📊 " + (m.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj" }[m.tur] || "";
+  const sohbetOzet = (m) => m.metin ? m.metin.slice(0, 140) : { gorsel: "📷 Fotoğraf", pdf: "📄 " + (m.dosya_adi || "PDF"), excel: "📊 " + (m.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj", video: "🎬 Video" }[m.tur] || "";
   // Çizgi simgeler (WhatsApp'a benzer sade görünüm)
   const SVG = (d, ek = "") => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" ${ek}>${d}</svg>`;
   const SIMGE = {
@@ -4518,7 +4519,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         </div>
         <!-- 📎'ya basınca açılan ekleme paneli (WhatsApp gibi): Galeri, Kamera, Belge -->
         <div id="sohbet-ek-panel" class="wa-ek-panel" hidden>
-          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input type="file" accept="image/*" hidden></label>
+          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input type="file" accept="image/*,video/*" hidden></label>
           <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input type="file" accept="image/*" capture="environment" hidden></label>
           <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
         </div>
@@ -4551,6 +4552,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (m.tur === "gorsel") ic = m.url ? `<button type="button" class="sohbet-resim" data-resim="${kac(m.url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(m.url)}" alt="" loading="lazy" draggable="false"></button>` : `<div class="foto-bos">Fotoğraf açılamadı</div>`;
     else if (["pdf", "excel"].includes(m.tur)) ic = m.url ? `<a class="wa-dosya" href="${kac(m.url)}" target="_blank" rel="noopener" draggable="false"${m.tur === "pdf" ? " data-pdf" : ""}>
         <span class="wa-dosya-ikon ${m.tur}">${m.tur === "excel" ? "XLS" : "PDF"}</span><span class="wa-dosya-ad">${kac(m.dosya_adi || (m.tur === "excel" ? "Excel tablosu" : "PDF belgesi"))}</span></a>` : "";
+    else if (m.tur === "video") ic = m.url ? `<video class="sohbet-video" src="${kac(m.url)}#t=0.1" controls playsinline preload="metadata"></video>` : `<div class="foto-bos">Video açılamadı</div>`;
     else if (m.tur === "ses") ic = m.url ? `<div class="wa-ses" data-ses="${kac(m.url)}" data-sure="${Number(m.sure) || 0}">
         <button type="button" class="wa-ses-oynat" data-ses-oynat aria-label="Sesli mesajı dinle">▶</button>
         <span class="wa-ses-cubuk"><i></i></span><span class="wa-ses-sure">${sureYaz(m.sure)}</span></div>` : `<div class="foto-bos">Sesli mesaj açılamadı</div>`;
@@ -4822,14 +4824,18 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#sohbet-ek-panel").hidden = true;
     if (!f) return;
     const tur = dosyaTuru(f);
-    if (!["gorsel", "pdf", "excel"].includes(tur)) { sohbetEkTemizle(); return alert("Buraya yalnızca fotoğraf, PDF ya da Excel gönderebilirsiniz."); }
+    if (!["gorsel", "pdf", "excel", "video"].includes(tur)) { sohbetEkTemizle(); return alert("Buraya yalnızca fotoğraf, video, PDF ya da Excel gönderebilirsiniz."); }
+    if (tur === "video" && f.size > VIDEO_MB_TG * 1048576) { sohbetEkTemizle(); return alert(videoBuyukMesaj(f, VIDEO_MB_TG)); }
     if (sohbetDuzenle) sohbetBantKapat();
     sohbetDosya = f;
     // Gönderilecek dosyanın önizlemesi (2026-12-01, kullanıcı isteği): fotoğraf küçük resim olarak görünür, dokununca büyür
     if (sohbetEkUrl) URL.revokeObjectURL(sohbetEkUrl);
     sohbetEkUrl = URL.createObjectURL(f);
     const sil = `<button type="button" class="wa-ek-kaldir" data-sohbet-ek-kaldir aria-label="Kaldır">✕</button>`;
-    k.innerHTML = tur === "gorsel"
+    k.innerHTML = tur === "video"
+      ? `<video class="wa-ek-video" src="${sohbetEkUrl}#t=0.1" muted playsinline preload="metadata"></video>
+         <div class="wa-ek-bilgi"><b>🎬 Video</b><small>${(f.size / 1048576).toFixed(1)} MB · İsterseniz altına açıklama yazın, sonra gönder tuşuna basın.</small></div>${sil}`
+      : tur === "gorsel"
       ? `<button type="button" class="wa-ek-resim" data-ek-onizle aria-label="Fotoğrafı büyüt"><img src="${sohbetEkUrl}" alt=""></button>
          <div class="wa-ek-bilgi"><b>📷 Fotoğraf</b><small>İsterseniz altına açıklama yazın, sonra gönder tuşuna basın.</small></div>${sil}`
       : `<span class="wa-dosya-ikon ${tur}">${tur === "excel" ? "XLS" : "PDF"}</span>
@@ -4856,6 +4862,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         await api("tgsohbet_duzenle", { id: sohbetDuzenle, metin });
       } else {
         const tur = dosya ? dosyaTuru(dosya) : "metin";
+        if (tur === "video") d.textContent = "⏳";
         const yol = dosya ? await paylasimDosyaYukle("tgsohbet", dosya) : null;
         await api("tgsohbet_yaz", { tur, metin, yol, yanit_id: sohbetYanit, ...(dosya ? { dosya_adi: dosya.name.replace(/\.(pdf|xlsx|xls|csv)$/i, "") } : {}) });
       }
@@ -4990,6 +4997,28 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const ad = `TG Karar No ${String(t.karar_no || "").replace(/[^\w-]/g, "") || "taslak"} - ${ykTarih(t.karar_tarihi).replace(/\//g, ".")}.docx`.replace(" - .docx", ".docx");
     return new File([zipYap(dosyalar)], ad, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
+  // ---------- Önceki TG kararları (2026-12-03, kullanıcı isteği): eski kararlar PDF ya da Word olarak yüklenir;
+  // YK Başkanı ve TG Başkanı yükler/siler, TG Toplantıları'nı gören herkes açar ----------
+  let tgArsivForm = false;
+  function tgArsivBolumu(v) {
+    const l = v.arsiv || [];
+    return `<h3 class="toplanti-baslik">📁 Önceki TG kararları</h3>
+      ${v.ekleyebilir && !tgArsivForm ? `<button type="button" class="ana-dugme" data-tg-arsiv-yeni>📤 Önceki kararı yükle (PDF / Word)</button>` : ""}
+      ${v.ekleyebilir && tgArsivForm ? `<form class="kart toplanti-form" data-tg-arsiv-form>
+        <h3>📤 Önceki TG kararını yükle</h3>
+        <label>Dosya <small>(PDF ya da Word)</small><input type="file" name="dosya" required accept="application/pdf,.pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+        <label>Başlık<input name="baslik" maxlength="200" placeholder="Ör. Resmi WhatsApp gruplarının kuralları"></label>
+        <div class="yk-karar-ust"><label>Karar No<input name="karar_no" inputmode="numeric" maxlength="20"></label><label>Tarihi<input type="date" name="tarih"></label></div>
+        <p class="ipucu">Başlığı boş bırakırsanız dosyanın adı yazılır.</p>
+        <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">📤 Yükle</button><button type="button" class="ikincil" data-tg-arsiv-vazgec>Vazgeç</button></div>
+      </form>` : ""}
+      ${l.length ? l.map((x) => `<div class="kart tg-arsiv">
+        <a class="wa-dosya" href="${kac(x.url || "#")}" target="_blank" rel="noopener"${x.tur === "pdf" ? " data-pdf" : ""}>
+          <span class="wa-dosya-ikon ${x.tur}">${x.tur === "word" ? "DOC" : "PDF"}</span>
+          <span class="wa-dosya-ad">${kac(x.baslik)}<small>${[x.karar_no ? "Karar No " + kac(x.karar_no) : "", x.tarih ? kac(tgUzunTarih(x.tarih)) : ""].filter(Boolean).join(" · ")}</small></span></a>
+        ${v.ekleyebilir ? `<button type="button" class="kucuk-dugme tehlike" data-tg-arsiv-sil="${x.id}" aria-label="Sil">🗑</button>` : ""}
+      </div>`).join("") : `<p class="bos">Henüz yüklenmiş eski karar yok.</p>`}`;
+  }
   function toplantiKarti(t, ac) {
     const d = tDurum(t), duz = toplantiVeri.ekleyebilir;
     return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
@@ -5017,11 +5046,29 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <h3 class="toplanti-baslik">Yaklaşan toplantı${gelen.length > 1 ? "lar" : ""}</h3>
       ${gelen.length ? gelen.map((t, i) => formMu(t) ? form : toplantiKarti(t, i === 0)).join("") : `<p class="bos">Planlanmış toplantı yok.</p>`}
       <h3 class="toplanti-baslik">Geçmiş toplantılar</h3>
-      ${gecmis.length ? gecmis.map((t) => formMu(t) ? form : toplantiKarti(t, false)).join("") : `<p class="bos">Henüz geçmiş toplantı yok.</p>`}`;
+      ${gecmis.length ? gecmis.map((t) => formMu(t) ? form : toplantiKarti(t, false)).join("") : `<p class="bos">Henüz geçmiş toplantı yok.</p>`}
+      ${tgArsivBolumu(v)}`;
     if (toplantiDuzen || tgKarar) setTimeout(() => $("#toplanti [data-toplanti-form], #toplanti [data-tg-karar-form]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
+  // Programın tamamında WhatsApp bağlantısına dokununca Android'de WhatsApp Business değil bireysel WhatsApp açılır (2026-12-03, kullanıcı isteği)
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]"); if (!a) return;
+    const h = a.getAttribute("href"), y = waBireysel(h);
+    if (y !== h) { e.preventDefault(); location.href = y; }
+  }, true);
   $("#toplanti").addEventListener("click", async (e) => {
     if (e.target.closest("[data-toplanti-yeni]")) { toplantiDuzen = "yeni"; tgKarar = null; return toplantiCiz(); }
+    if (e.target.closest("[data-tg-arsiv-yeni]")) { tgArsivForm = true; toplantiCiz(); return setTimeout(() => $("#toplanti [data-tg-arsiv-form]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50); }
+    if (e.target.closest("[data-tg-arsiv-vazgec]")) { tgArsivForm = false; return toplantiCiz(); }
+    const as = e.target.closest("[data-tg-arsiv-sil]");
+    if (as) {
+      const x = (toplantiVeri.arsiv || []).find((y) => y.id === Number(as.dataset.tgArsivSil));
+      if (!confirm(`“${x?.baslik || "Bu karar"}” silinsin mi? Dosya da silinir.`)) return;
+      as.disabled = true;
+      try { await api("tg_karar_belge_sil", { id: Number(as.dataset.tgArsivSil) }); mesaj("Karar silindi."); await toplantiAc(); }
+      catch (err) { mesaj(err.message); as.disabled = false; }
+      return;
+    }
     if (e.target.closest("[data-toplanti-vazgec], [data-tg-vazgec]")) { ykSesDurdur(); toplantiDuzen = null; tgKarar = null; return toplantiCiz(); }
     const tk = e.target.closest("[data-tg-karar]"); if (tk) { ykSesDurdur(); tgKarar = Number(tk.dataset.tgKarar); toplantiDuzen = null; return toplantiCiz(); }
     const ind = e.target.closest("[data-tg-indir], [data-tg-paylas]");
@@ -5073,6 +5120,24 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#toplanti").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
+    if (f.hasAttribute("data-tg-arsiv-form")) {
+      const dosya = f.dosya.files?.[0]; if (!dosya) return mesaj("PDF ya da Word dosyasını seçin.");
+      const uzanti = (dosya.name.split(".").pop() || "").toLowerCase();
+      if (!["pdf", "doc", "docx"].includes(uzanti)) return mesaj("Yalnızca PDF ya da Word (doc, docx) dosyası yüklenebilir.");
+      if (dosya.size > 50 * 1048576) return mesaj("Dosya çok büyük (en fazla 50 MB).");
+      d.disabled = true; d.textContent = "Yükleniyor…";
+      try {
+        const tip = { pdf: "application/pdf", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }[uzanti];
+        const { yol, adres } = await api("yukleme_adresi", { tur: "tgkarar", uzanti });
+        const r = await fetch(adres, { method: "PUT", headers: { "Content-Type": tip, "x-upsert": "false" }, body: dosya });
+        if (!r.ok) throw new Error("Dosya yüklenemedi, tekrar deneyin.");
+        const ad = dosya.name.replace(/\.[^.]+$/, "");
+        await api("tg_karar_belge_ekle", { yol, baslik: f.baslik.value.trim() || ad, karar_no: f.karar_no.value.trim(), tarih: f.tarih.value, dosya_adi: ad });
+        mesaj("Karar yüklendi.");
+        tgArsivForm = false; await toplantiAc();
+      } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "📤 Yükle"; }
+      return;
+    }
     if (f.dataset.tgKararForm) {
       ykSesDurdur();
       if (!f.kararlar.value.trim()) return mesaj("Karar metni boş. Kararları anlatıp ✨ Karar diline çevir'e basın ya da yazın.");
@@ -5178,8 +5243,9 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
   }
   // Telefonda hem WhatsApp hem WhatsApp Business varsa Android sormadan Business'ı açabiliyor (2026-12-03):
   // Android'de bağlantı doğrudan bireysel WhatsApp'a (com.whatsapp) gönderilir; yüklü değilse normal bağlantı açılır.
+  // 2026-12-03: programın tamamındaki WhatsApp bağlantıları (wa.me, api.whatsapp.com, chat.whatsapp.com) için de geçerli
   function waBireysel(u) {
-    if (!/android/i.test(navigator.userAgent || "") || !/^https:\/\/chat\.whatsapp\.com\//.test(u || "")) return u;
+    if (!/android/i.test(navigator.userAgent || "") || !/^https:\/\/(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//.test(u || "")) return u;
     return `intent://${u.replace(/^https:\/\//, "")}#Intent;scheme=https;package=com.whatsapp;S.browser_fallback_url=${encodeURIComponent(u)};end`;
   }
   function ykKarti(t, ac) {
