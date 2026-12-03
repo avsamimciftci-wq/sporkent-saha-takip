@@ -1377,7 +1377,7 @@ Köksal YILMAZ
   // Telefonda ana ekrana eklenmemiş (tarayıcıda açılmış) uygulama kullanılamaz: ortak, görevli, YK Başkanı herkes için
   // Bilgisayarda (telefon ya da tablet değil) yalnızca YK Başkanı ve muhasebe, YK Başkanının verdiği kendilerine özel linkle kullanır
   const masaustu = !(iosCihaz || androidCihaz);
-  const BILGISAYAR_ADI = { baskan: "YK Başkanı", muhasebe: "Muhasebe" };
+  const BILGISAYAR_ADI = { baskan: "YK Başkanı", muhasebe: "Muhasebe", tgbaskan: "TG Başkanı" };
   const bilgisayarRol = () => masaustu ? sakla.al("sk_bilgisayar_rol") : null;
   const kurulumGerekli = () => masaustu ? !bilgisayarRol() : !anaEkranda();
   // Link: …/?bilgisayar=pc-xxxx-xxxx-xxxx → anahtar saklanır, sunucuda doğrulanır, adres çubuğundan silinir
@@ -1419,7 +1419,7 @@ Köksal YILMAZ
     if (kurulmali && masaustu) {
       $("#kurulum").innerHTML = `<div class="kurulum-simge"><img src="icons/sk-mavi-192.png" alt="" width="84" height="84"></div>
         <h1>Telefonunuzdan açın</h1>
-        <p class="kurulum-metin">Bu otomasyon <b>yalnızca telefondan</b> kullanılabilir. Bilgisayardan yalnızca YK Başkanı ve muhasebe, kendilerine gönderilen <b>bilgisayar linkiyle</b> girer.</p>
+        <p class="kurulum-metin">Bu otomasyon <b>yalnızca telefondan</b> kullanılabilir. Bilgisayardan yalnızca YK Başkanı, muhasebe ve TG Başkanı, kendilerine gönderilen <b>bilgisayar linkiyle</b> girer.</p>
         <p class="kur-adim">Aşağıdaki bağlantıyı telefonunuzda açın, sonra ana ekranınıza ekleyin:<br><b class="masaustu-link">tinyurl.com/sporkent-takip</b></p>`;
     }
     // Bilgisayar linkiyle gelen YK Başkanı / muhasebe: doğrudan kodla giriş, isterse bilgisayara uygulama olarak kurar
@@ -1859,7 +1859,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
       <div data-bolum="ayar" hidden>
       <details class="ayar-kutu" data-ayar-pc><summary>💻 Bilgisayar kurulum linkleri</summary>
-        <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>YK Başkanı</b> ve <b>muhasebe</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: YK Başkanı linkine yalnızca YK Başkanı kodu, muhasebe linkine yalnızca muhasebe kodu geçer.</p>
+        <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>YK Başkanı</b>, <b>muhasebe</b> ve <b>TG Başkanı</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: YK Başkanı linkine yalnızca YK Başkanı kodu, muhasebe linkine yalnızca muhasebe kodu, TG Başkanı linkine yalnızca TG Başkanının kendi kodu geçer.</p>
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
       </details>
       <details class="ayar-kutu"><summary>🗂️ Yönetim Kurulu iletişim kartları</summary>
@@ -2022,7 +2022,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       ${ayarServis ? `<div class="dugmeler"><button type="button" class="ikincil" data-ayar-saat-vazgec>Vazgeç</button><button type="button" class="ana-dugme" data-ayar-saat-kaydet>💾 Kaydet</button></div>` : ""}`;
   }
   const pcLink = (anahtar) => `${SITE_ADRESI}?bilgisayar=${anahtar}`;
-  const pcMetni = (rol, anahtar) => `Sporkent Asistan — ${rol === "baskan" ? "YK Başkanı" : "Muhasebe"} bilgisayar girişi
+  const pcMetni = (rol, anahtar) => `Sporkent Asistan — ${BILGISAYAR_ADI[rol]} bilgisayar girişi
 
 Bu link yalnızca sizin içindir, kimseyle paylaşmayın:
 ${pcLink(anahtar)}
@@ -2036,7 +2036,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const k = $("[data-pc-linkler]"); if (!k) return;
     try {
       const r = await api("bilgisayar_linkleri", yenile ? { yenile } : {});
-      k.innerHTML = [["baskan", "👑 YK Başkanı"], ["muhasebe", "🧾 Muhasebe"]].map(([rol, ad]) => `
+      k.innerHTML = [["baskan", "👑 YK Başkanı"], ["muhasebe", "🧾 Muhasebe"], ["tgbaskan", "🎖️ TG Başkanı"]].map(([rol, ad]) => `
         <div class="tg-link-kutu pc-link">
           <b>${ad} için bilgisayar linki</b>
           <div class="tg-link">${kac(pcLink(r[rol]).replace(/^https:\/\//, ""))}</div>
@@ -2074,7 +2074,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       try { await navigator.clipboard.writeText(pcMetni(b.dataset.pcKopya, b.dataset.pcAnahtar)); mesaj("Bilgisayar linki ve açıklaması kopyalandı."); }
       catch { mesaj("Kopyalanamadı; WhatsApp ya da SMS düğmesini kullanın."); }
     } else if (b.dataset.pcYenile) {
-      if (!confirm(`${b.dataset.pcYenile === "baskan" ? "YK Başkanı" : "Muhasebe"} için yeni link hazırlansın mı? Eski link çalışmaz; o linkle kurulmuş bilgisayar bir sonraki açılışta girişten çıkar.`)) return;
+      if (!confirm(`${BILGISAYAR_ADI[b.dataset.pcYenile]} için yeni link hazırlansın mı? Eski link çalışmaz; o linkle kurulmuş bilgisayar bir sonraki açılışta girişten çıkar.`)) return;
       b.disabled = true; await pcLinkleriCiz(b.dataset.pcYenile); mesaj("Yeni link hazırlandı.");
     } else if (b.matches("[data-ayar-saat-sil]")) {
       ayarServis = (ayarServis || [...(ayarlar.servis_saatleri || [])]).filter((x) => x !== b.dataset.ayarSaatSil); ayarServisCiz();
@@ -4990,9 +4990,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       + P(R("Tavsiye Kararları: ", { b: true }) + R(t.karar_giris || ""), { after: 200 }) + maddeler;
     const d = bas + govde + son;
     const enc = new TextEncoder();
-    // TG kararında logo sol üstte (YK kararında sağ üstte)
-    const ust = ykSablon["word/header1.xml"].t.replace('<w:jc w:val="right"/>', '<w:jc w:val="left"/>');
-    const dosyalar = Object.entries(ykSablon).map(([ad, x]) => [ad, ad === "word/document.xml" ? enc.encode(d) : ad === "word/header1.xml" ? enc.encode(ust) : x.t !== undefined ? enc.encode(x.t) : Uint8Array.from(atob(x.b), (c) => c.charCodeAt(0))]);
+    // Logo sağ üstte, YK kararındaki gibi (2026-12-03, kullanıcı isteği)
+    const dosyalar = Object.entries(ykSablon).map(([ad, x]) => [ad, ad === "word/document.xml" ? enc.encode(d) : x.t !== undefined ? enc.encode(x.t) : Uint8Array.from(atob(x.b), (c) => c.charCodeAt(0))]);
     dosyalar.sort((x, y) => (x[0] === "[Content_Types].xml" ? -1 : y[0] === "[Content_Types].xml" ? 1 : 0));
     const ad = `TG Karar No ${String(t.karar_no || "").replace(/[^\w-]/g, "") || "taslak"} - ${ykTarih(t.karar_tarihi).replace(/\//g, ".")}.docx`.replace(" - .docx", ".docx");
     return new File([zipYap(dosyalar)], ad, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });

@@ -632,9 +632,12 @@ async function smsBekleyenSay() {
 const smsDurumu = (t: any) => !t ? "yok" : t.suresi_doldu ? "suresi_doldu" : t.deneme >= SMS_DENEME ? "kilitli" : t.kod_ozet ? "gonderildi" : "istendi";
 
 // ---------- Bilgisayardan kullanım ----------
-// Uygulama telefon içindir. Bilgisayardan yalnızca YK Başkanı ve muhasebe, YK Başkanının verdiği kendilerine özel linkle girer.
-const BILGISAYAR_ROLLERI: Rol[] = ["baskan", "muhasebe"];
-async function bilgisayarAnahtari(r: Rol, yenile = false): Promise<string> {
+// Uygulama telefon içindir. Bilgisayardan yalnızca YK Başkanı, muhasebe ve TG Başkanı (2026-12-03), YK Başkanının verdiği kendilerine özel linkle girer.
+// "tgbaskan" bir rol değil: TG Başkanı rolü "uye", unvanı "TG Başkanı" olan kişidir
+type PcRol = "baskan" | "muhasebe" | "tgbaskan";
+const BILGISAYAR_ROLLERI: PcRol[] = ["baskan", "muhasebe", "tgbaskan"];
+const PC_ADI: Record<PcRol, string> = { baskan: "YK Başkanı", muhasebe: "muhasebe", tgbaskan: "TG Başkanı" };
+async function bilgisayarAnahtari(r: PcRol, yenile = false): Promise<string> {
   const ad = `bilgisayar_${r}`;
   if (!yenile) {
     const { data } = await db.from("ayarlar").select("deger").eq("ad", ad).maybeSingle();
@@ -645,8 +648,8 @@ async function bilgisayarAnahtari(r: Rol, yenile = false): Promise<string> {
   if (error) throw error;
   return yeni;
 }
-// Linkteki anahtar kimin için: "baskan" | "muhasebe" | null
-async function bilgisayarRolu(anahtar: unknown): Promise<Rol | null> {
+// Linkteki anahtar kimin için: "baskan" | "muhasebe" | "tgbaskan" | null
+async function bilgisayarRolu(anahtar: unknown): Promise<PcRol | null> {
   const k = temiz(anahtar, 60).toLowerCase();
   if (!k) return null;
   for (const r of BILGISAYAR_ROLLERI) {
@@ -681,13 +684,14 @@ async function giris(g: any, ip: string) {
   }
   if (!rol) rol = await rolBul(g.kod);
   if (!rol) { await denemeHata(cihaz, ip); throw new Hata("Kullanıcı adı ya da şifre / kod hatalı.", 401); }
-  // Bilgisayardan giriş: yalnızca linkin sahibi (YK Başkanı ya da muhasebe) kendi koduyla girer
+  // Bilgisayardan giriş: yalnızca linkin sahibi (YK Başkanı, muhasebe ya da TG Başkanı) kendi koduyla girer
   if (g.masaustu === true) {
     const linkRol = await bilgisayarRolu(g.bilgisayar);
     if (!linkRol) throw new Hata(g.bilgisayar
       ? "Bu bilgisayardaki link eski: bilgisayar linki sonradan yenilenmiş. Telefonunuzdan Üyeler ve Ayarlar → Davet ve Ayarlar → Bilgisayar linkleri'ndeki güncel linki bu bilgisayarda açın, sonra yeniden giriş yapın."
-      : "Bilgisayardan yalnızca YK Başkanı ve muhasebe, kendilerine gönderilen linkle girebilir. Lütfen telefonunuzdan kullanın.", 403);
-    if (linkRol !== rol) throw new Hata(`Bu bilgisayar linki yalnızca ${linkRol === "baskan" ? "YK Başkanı" : "muhasebe"} içindir.`, 403);
+      : "Bilgisayardan yalnızca YK Başkanı, muhasebe ve TG Başkanı, kendilerine gönderilen linkle girebilir. Lütfen telefonunuzdan kullanın.", 403);
+    const uyar = linkRol === "tgbaskan" ? !!tg && /^TG Ba/i.test(tg.unvan || "") : linkRol === rol;
+    if (!uyar) throw new Hata(`Bu bilgisayar linki yalnızca ${PC_ADI[linkRol]} içindir.`, 403);
   }
   await denemeTemizle(cihaz);
   if (!ad) throw new Hata("Ad ve cihaz bilgisi gerekli.");
@@ -2954,7 +2958,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "bilgisayar_linkleri": {
       yonetici();
       if (g.yenile && BILGISAYAR_ROLLERI.includes(g.yenile)) await bilgisayarAnahtari(g.yenile, true);
-      return { baskan: await bilgisayarAnahtari("baskan"), muhasebe: await bilgisayarAnahtari("muhasebe") };
+      return { baskan: await bilgisayarAnahtari("baskan"), muhasebe: await bilgisayarAnahtari("muhasebe"), tgbaskan: await bilgisayarAnahtari("tgbaskan") };
     }
 
     // ---------- SMS ile doğrulama ----------
