@@ -4906,10 +4906,23 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <label>Google Meet bağlantısı<input name="meet" inputmode="url" placeholder="https://meet.google.com/abc-defg-hij" value="${kac(t ? t.meet || "" : son)}"></label>
       <p class="ipucu">Haftalık toplantının bağlantısı genelde aynıdır; son girdiğiniz bağlantı kendiliğinden yazılır.</p>
       <label>Gündem<textarea name="gundem" rows="5" maxlength="4000" placeholder="1. …&#10;2. …">${kac(t?.gundem || "")}</textarea></label>
+      ${t ? toplantiSesBolumu() : ""}
       <label>Toplantı notu <small>(toplantıdan sonra)</small><textarea name="notlar" rows="6" maxlength="10000" placeholder="Konuşulanlar, alınan kararlar…">${kac(t?.notlar || "")}</textarea></label>
       <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-toplanti-vazgec>Vazgeç</button></div>
       ${t ? "" : `<p class="ipucu">Kaydedince YK Başkanı, YK üyeleri ve TG üyelerine bildirim gider; toplantıdan 1,5 saat önce ve 20 dakika önce iki kez hatırlatma gider (20 dakika öncekine dokununca Meet açılır).</p>`}
     </form>`;
+  }
+  // TG toplantı notu (2026-12-03): YK toplantılarındaki gibi sesli anlatılır, yapay zeka (Gemini, ücretsiz) toplantı notu diline çevirir
+  function toplantiSesBolumu() {
+    const ses = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    return `<div class="yk-ses">
+        <b>🎤 Toplantıda konuşulanları anlatın</b>
+        <p class="ipucu">${ses ? "Mikrofon tuşuna basıp konuşulanları ve alınan kararları konuşur gibi anlatın; söyledikleriniz aşağıya yazılır. Bitince yeniden basın." : "Klavyenizdeki 🎤 mikrofon tuşuna basıp konuşulanları anlatın; söyledikleriniz aşağıya yazılır."} Sonra <b>✨ Toplantı notuna çevir</b>e basın.</p>
+        ${ses ? `<button type="button" class="ana-dugme yk-mikrofon" data-yk-mikrofon>🎤 Konuşmaya başla</button><p class="ipucu yk-ara" data-yk-ara hidden></p>` : ""}
+        <textarea name="ham" rows="4" maxlength="20000"></textarea>
+        <button type="button" class="ana-dugme yk-cevir" data-tg-cevir>✨ Toplantı notuna çevir</button>
+        <p class="ipucu" data-yk-uyari hidden></p>
+      </div>`;
   }
   function toplantiKarti(t, ac) {
     const d = tDurum(t), duz = toplantiVeri.ekleyebilir;
@@ -4940,7 +4953,31 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   }
   $("#toplanti").addEventListener("click", async (e) => {
     if (e.target.closest("[data-toplanti-yeni]")) { toplantiDuzen = "yeni"; return toplantiCiz(); }
-    if (e.target.closest("[data-toplanti-vazgec]")) { toplantiDuzen = null; return toplantiCiz(); }
+    if (e.target.closest("[data-toplanti-vazgec]")) { ykSesDurdur(); toplantiDuzen = null; return toplantiCiz(); }
+    const mk = e.target.closest("[data-yk-mikrofon]");
+    if (mk) { if (ykDinliyor) { ykSesDurdur(); mk.textContent = "🎤 Konuşmaya başla"; mk.classList.remove("dinliyor"); mk.closest("form").querySelector("[data-yk-ara]").hidden = true; } else ykSesBaslat(mk.closest("form")); return; }
+    const cv = e.target.closest("[data-tg-cevir]");
+    if (cv) {
+      const f = cv.closest("form"); ykSesDurdur();
+      const mt = f.querySelector("[data-yk-mikrofon]"); if (mt) { mt.textContent = "🎤 Konuşmaya başla"; mt.classList.remove("dinliyor"); }
+      if (!f.ham.value.trim()) return mesaj("Önce konuşulanları anlatın ya da yazın.");
+      if (f.notlar.value.trim() && !confirm("Toplantı notu yeniden yazılsın mı? Şu anki not değişir.")) return;
+      cv.disabled = true; cv.textContent = "✨ Hazırlanıyor…";
+      try {
+        const r = await api("toplanti_not_duzenle", { ham: f.ham.value, gundem: f.gundem.value });
+        f.notlar.value = r.notlar;
+        const u = f.querySelector("[data-yk-uyari]"); u.textContent = r.uyari ? "⚠️ " + r.uyari : ""; u.hidden = !r.uyari;
+        mesaj("Toplantı notu hazırlandı. Okuyup gerekirse düzeltin, sonra kaydedin.");
+        f.notlar.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (err) {
+        if (/kurulmadı|kota|yanıt vermedi/i.test(err.message || "")) {
+          f.notlar.value = f.ham.value.trim();
+          mesaj("Yapay zeka şu an kullanılamıyor; anlattıklarınız nota olduğu gibi aktarıldı. Düzenleyip kaydedebilirsiniz.");
+        } else mesaj(err.message);
+      }
+      cv.disabled = false; cv.textContent = "✨ Toplantı notuna çevir";
+      return;
+    }
     const dz = e.target.closest("[data-toplanti-duzenle]");
     if (dz) { toplantiDuzen = Number(dz.dataset.toplantiDuzenle); return toplantiCiz(); }
     const s = e.target.closest("[data-toplanti-sil]"); if (!s) return;
@@ -4954,6 +4991,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
     if (!f.zaman.value) return mesaj("Toplantının tarihini ve saatini seçin.");
+    ykSesDurdur();
     d.disabled = true; d.textContent = "Kaydediliyor…";
     try {
       const r = await api("toplanti_kaydet", { id: f.dataset.toplantiForm ? Number(f.dataset.toplantiForm) : undefined, zaman: new Date(f.zaman.value).toISOString(),
@@ -5033,8 +5071,8 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
         ${ses ? `<button type="button" class="ana-dugme yk-mikrofon" data-yk-mikrofon>🎤 Konuşmaya başla</button><p class="ipucu yk-ara" data-yk-ara hidden></p>` : ""}
         <textarea name="ham" rows="5" maxlength="20000">${kac(t.ham || "")}</textarea>
         <button type="button" class="ana-dugme yk-cevir" data-yk-cevir>✨ Karar diline çevir</button>
-        <p class="ipucu">Ya da kendi yapay zeka uygulamanızda çevirin: anlattıklarınız istekle birlikte kopyalanır, uygulama açılır; yapıştırıp gönderin, çıkan metni kopyalayıp aşağıdaki <b>Karar metni</b> kutusuna yapıştırın.</p>
-        <div class="toplanti-dugmeler"><a class="kucuk-dugme" data-yk-dis="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">♊ Gemini'de çevir</a><a class="kucuk-dugme" data-yk-dis="claude" href="https://claude.ai/new" target="_blank" rel="noopener">✳️ Claude'da çevir</a></div>
+        <p class="ipucu">Yapay zeka o an yoğunsa Gemini uygulamasında da çevirebilirsiniz: anlattıklarınız istekle birlikte kopyalanır, Gemini açılır; yapıştırıp gönderin, çıkan metni kopyalayıp aşağıdaki <b>Karar metni</b> kutusuna yapıştırın.</p>
+        <div class="toplanti-dugmeler"><a class="kucuk-dugme" data-yk-dis="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">♊ Gemini'de çevir</a></div>
         <p class="ipucu" data-yk-uyari hidden></p>
       </div>
       <label>Karar metni <small>(her karar ayrı paragraf; aralarında boş satır)</small><textarea name="kararlar" rows="10" maxlength="20000">${kac(t.kararlar || "")}</textarea></label>
@@ -5160,9 +5198,8 @@ ${gun}
 ` : ""}YK Başkanının anlattıkları:
 ${f.ham.value.trim()}`;
       panoyaYaz(istek);
-      if (dis.dataset.ykDis === "claude") dis.href = "https://claude.ai/new?q=" + encodeURIComponent(istek);
       const u = f.querySelector("[data-yk-uyari]"); u.hidden = false;
-      u.innerHTML = `📋 İstek kopyalandı, <b>${dis.dataset.ykDis === "claude" ? "Claude" : "Gemini"}</b> açılıyor. Yazı kutusuna <b>uzun basıp Yapıştır</b> deyin ve gönderin. Çıkan karar metnini <b>kopyalayın</b>, buraya dönüp <b>Karar metni</b> kutusuna yapıştırın.`;
+      u.innerHTML = `📋 İstek kopyalandı, <b>Gemini</b> açılıyor. Yazı kutusuna <b>uzun basıp Yapıştır</b> deyin ve gönderin. Çıkan karar metnini <b>kopyalayın</b>, buraya dönüp <b>Karar metni</b> kutusuna yapıştırın.`;
       return;
     }
     const mk = e.target.closest("[data-yk-mikrofon]"); if (mk) { if (ykDinliyor) { ykSesDurdur(); mk.textContent = "🎤 Konuşmaya başla"; mk.classList.remove("dinliyor"); e.target.closest("form").querySelector("[data-yk-ara]").hidden = true; } else ykSesBaslat(mk.closest("form")); return; }

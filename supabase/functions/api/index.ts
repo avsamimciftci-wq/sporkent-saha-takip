@@ -496,7 +496,8 @@ function kartTelefonu(ham: unknown) {
 }
 
 // ---------- Duyuru yapay zekası (2026-12-02): Google Gemini (ücretsiz kota). Anahtar: GEMINI_API_KEY sırrı ----------
-const GEMINI_MODELLER = [Deno.env.get("GEMINI_MODEL"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"].filter(Boolean) as string[];
+// 2026-12-03: yeni anahtarlarda 2.5 kapalı; yoğunlukta (503) sıradaki modele geçilir
+const GEMINI_MODELLER = [Deno.env.get("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"].filter(Boolean) as string[];
 async function gemini(sistem: string, istem: string, json = false, azami = 1200): Promise<string> {
   const anahtar = Deno.env.get("GEMINI_API_KEY");
   if (!anahtar) throw new Hata("Yapay zeka henüz kurulmadı (anahtar girilmedi).");
@@ -509,6 +510,7 @@ async function gemini(sistem: string, istem: string, json = false, azami = 1200)
         contents: [{ role: "user", parts: [{ text: istem }] }],
         generationConfig: { temperature: 0.4, maxOutputTokens: azami, ...(json ? { responseMimeType: "application/json" } : {}) },
       }),
+      signal: AbortSignal.timeout(30000), // yoğun model takılırsa sıradakine geçilir
     }).catch(() => null);
     if (!r) { son = "bağlantı"; continue; }
     if (r.status === 404) { son = "model"; continue; } // model adı değişmişse sıradakini dene
@@ -549,6 +551,18 @@ Görevin bunu Yönetim Kurulu karar metnine dönüştürmek:
 - Gündem maddelerini kısa başlıklar olarak yaz (ör. "Ortaklığın devri, yeni ortak kaydedilmesi."). Gündem verildiyse onu esas al, yalnızca yazımını düzelt; kararlarda gündemde olmayan bir konu varsa onun için de kısa bir madde ekle.
 - Anlaşılmayan, eksik ya da çelişkili bir yer varsa "uyari" alanında kısaca belirt.
 Yanıtı YALNIZCA şu JSON olarak ver: {"gundem": ["madde", ...], "kararlar": ["karar paragrafı", ...], "uyari": "yoksa boş"}`;
+// TG toplantı notu (2026-12-03): YK Başkanı / TG Başkanı toplantıda konuşulanları sesli anlatır
+const YZ_TG_NOT = `Sen kooperatifler hukukunu iyi bilen, toplantı tutanağı yazan deneyimli bir kooperatif sekreterisin. Sporkent İşletme Kooperatifi Temsilciler Grubu (TG) toplantısının notunu yazıyorsun.
+Sana toplantıda konuşulanların sesli anlatımı (konuşmadan yazıya çevrilmiş, dağınık, noktalaması eksik olabilecek) ve varsa toplantının gündemi verilecek.
+Görevin bunu düzenli, resmi ve ölçülü bir toplantı notuna dönüştürmek:
+- Gündem verildiyse her gündem maddesi için numaralı bir başlık yaz, altına o maddede konuşulanları ve varılan sonucu kısa paragraf(lar)la yaz. Gündemde olmayan bir konu konuşulduysa sona "Diğer" başlığıyla ekle.
+- Gündem yoksa konuları numaralı maddeler halinde yaz.
+- Alınan kararları, Yönetim Kuruluna iletilecek önerileri ve görevlendirmeleri açıkça belirt ("... Yönetim Kuruluna iletilmesine karar verildi.", "... için ... görevlendirildi.").
+- Kişi adlarında soyadını BÜYÜK harfle yaz. "üyeler" değil "ortaklar" de; "Sporkent" yazımını koru.
+- Metindeki isim, numara, tarih, tutar ve yerleri AYNEN koru. Metinde olmayan hiçbir bilgi ekleme, uydurma; emin olmadığın bir yeri değiştirme.
+- Düz metin yaz; ** gibi biçim işaretleri kullanma.
+- Anlaşılmayan, eksik ya da çelişkili bir yer varsa (ör. ses tanıma hatası) "uyari" alanında kısaca belirt.
+Yanıtı YALNIZCA şu JSON olarak ver: {"notlar": "toplantı notunun tam metni", "uyari": "yoksa boş"}`;
 const YZ_GORSEL = `Bir duyuru görseli hazırlanacak. Görselin kendisini bir resim yapay zekası çizecek, yazıları ise program üstüne ekleyecek.
 Verilen duyuru taslağından YALNIZCA şu JSON'u üret:
 {"sahne": "...", "baslik": "...", "alt": "..."}
@@ -2113,6 +2127,20 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const kararlar = liste(v?.kararlar).map((k) => k.replace(/\s*Karar verilmiştir\.?\s*$/i, ""));
       if (!kararlar.length) throw new Hata("Anlattıklarınızdan karar çıkarılamadı. Biraz daha ayrıntılı anlatıp tekrar deneyin.");
       return { gundem: liste(v?.gundem), kararlar, uyari: String(v?.uyari ?? "").trim() };
+    }
+
+    case "toplanti_not_duzenle": {
+      // TG toplantısında konuşulanlar Gemini'nin ücretsiz kotasıyla toplantı notuna çevrilir
+      if (!toplantiYonetir(u)) throw new Hata("Toplantı notunu YK Başkanı ve TG Başkanı yazar.", 403);
+      const ham = temiz(g.ham, 20000);
+      if (!ham) throw new Hata("Önce konuşulanları anlatın ya da yazın.");
+      const gundem = temiz(g.gundem, 4000);
+      const cevap = await gemini(YZ_TG_NOT, `${gundem ? `Toplantının gündemi:\n${gundem}\n\n` : ""}Anlatılanlar:\n${ham}`, true, 8000);
+      let v: any = null;
+      try { v = JSON.parse(cevap.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { throw new Hata("Yapay zekanın yanıtı okunamadı, tekrar deneyin."); }
+      const notlar = String(v?.notlar ?? "").replace(/\*\*/g, "").trim();
+      if (!notlar) throw new Hata("Anlattıklarınızdan not çıkarılamadı. Biraz daha ayrıntılı anlatıp tekrar deneyin.");
+      return { notlar: notlar.slice(0, 10000), uyari: String(v?.uyari ?? "").trim() };
     }
 
     case "belge_onizleme": {
