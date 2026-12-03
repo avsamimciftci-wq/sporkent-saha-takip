@@ -2261,3 +2261,12 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .toplanti-form .tg-kisi { display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 0; font-weight: 500; border-bottom: 1px solid #eee; }
 .toplanti-form .tg-kisi:last-child { border-bottom: 0; }
 .toplanti-form .tg-kisi input { display: inline-block; width: 22px; height: 22px; margin: 0; flex: none; }
+/* TG Sohbeti video (2026-12-03) */
+.sohbet-video { display: block; width: 100%; max-width: 280px; max-height: 360px; border-radius: 8px; background: #000; }
+.wa-ek-video { flex: none; width: 84px; height: 84px; border-radius: 10px; object-fit: cover; background: #000; }
+/* Önceki TG kararları (2026-12-03) */
+.tg-arsiv { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.tg-arsiv .wa-dosya { flex: 1; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; min-width: 0; }
+.tg-arsiv .wa-dosya-ad { font-weight: 700; line-height: 1.3; }
+.tg-arsiv .wa-dosya-ad small { display: block; font-weight: 400; color: #5f6b70; margin-top: 2px; }
+.wa-dosya-ikon.word { background: #2b579a; }
