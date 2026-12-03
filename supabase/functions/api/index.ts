@@ -1933,7 +1933,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "toplanti_liste": {
       if (!toplantiGorur(u)) throw new Hata("TG toplantılarını YK Başkanı, YK üyeleri ve TG üyeleri görür.", 403);
       const yon = toplantiYonetir(u);
-      const { data, error } = await db.from("tg_toplantilar").select(`id, zaman, baslik, gundem, meet, notlar, created_at, updated_at, karar_no, karar_tarihi, karar_konu, karar_giris, kararlar, mazeretli, katilimcilar${yon ? ", ham" : ""}`).order("zaman", { ascending: false }).limit(200);
+      const { data, error } = await db.from("tg_toplantilar").select(`id, zaman, baslik, gundem, meet, notlar, created_at, updated_at, bitti_at, karar_no, karar_tarihi, karar_konu, karar_giris, kararlar, mazeretli, katilimcilar${yon ? ", ham" : ""}`).order("zaman", { ascending: false }).limit(200);
       if (error) throw error;
       // Önceki TG kararları arşivi (PDF / Word)
       const { data: ar } = await db.from("tg_karar_belgeleri").select("id, baslik, karar_no, tarih, tur, yol, dosya_adi, created_at").order("tarih", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).limit(300);
@@ -2092,6 +2092,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
+    case "toplanti_bitir": {
+      // TG toplantısı "Toplantıyı bitir" (2026-12-03): toplantı geçmişe geçer
+      if (!toplantiYonetir(u)) throw new Hata("Toplantıları YK Başkanı ve TG Başkanı yönetir.", 403);
+      const { error } = await db.from("tg_toplantilar").update({ bitti_at: g.bitti === false ? null : new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", Number(g.id));
+      if (error) throw error;
+      return { tamam: true };
+    }
+
     case "toplanti_sil": {
       if (!toplantiYonetir(u)) throw new Hata("Toplantıları YK Başkanı ve TG Başkanı girer.", 403);
       await db.from("tg_toplantilar").delete().eq("id", Number(g.id));
@@ -2101,7 +2109,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- YK Toplantıları (2026-12-03): YK Başkanı girer; YK Başkanı ve YK üyeleri görür ----------
     case "yk_toplanti_liste": {
       if (!["baskan", "yonetim"].includes(rol)) throw new Hata("YK toplantılarını YK Başkanı ve YK üyeleri görür.", 403);
-      const { data, error } = await db.from("yk_toplantilar").select("id, zaman, gundem, meet, karar_no, karar_tarihi, karar_gundem, kararlar, ham, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
+      const { data, error } = await db.from("yk_toplantilar").select("id, zaman, gundem, meet, karar_no, karar_tarihi, karar_gundem, kararlar, ham, bitti_at, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
       if (error) throw error;
       return { yonetir: rol === "baskan", toplantilar: (data ?? []).map((t: any) => ({ ...t, ham: rol === "baskan" ? t.ham : undefined })) };
     }
@@ -2129,6 +2137,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (error) throw error;
       if (gelecek) await bildir(["baskan", "yonetim"], "🏛️ Yeni YK toplantısı", `${toplantiZamani(kayit.zaman)}${kisa ? ". Gündem: " + kisa : ""}`.slice(0, 180), { sayfa: "yk-toplanti" });
       return { tamam: true, bildirildi: gelecek };
+    }
+
+    case "yk_toplanti_bitir": {
+      // "Toplantıyı bitir": toplantı geçmişe geçer; geri alınabilir (bitti: false)
+      yonetici();
+      const { error } = await db.from("yk_toplantilar").update({ bitti_at: g.bitti === false ? null : new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", Number(g.id));
+      if (error) throw error;
+      return { tamam: true };
     }
 
     case "yk_toplanti_sil": {

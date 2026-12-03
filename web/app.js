@@ -4887,7 +4887,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const tZaman = (z) => new Date(z).toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const tKisa = (z) => new Date(z).toLocaleString("tr-TR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   // Toplantı başladıktan sonra 3 saat boyunca "şu an" sayılır
-  const tDurum = (t) => { const f = new Date(t.zaman).getTime() - Date.now(); return f > 0 ? "yaklasan" : f > -3 * 3600000 ? "simdi" : "gecmis"; };
+  // "Toplantıyı bitir"e basılan toplantı (YK ve TG, 2026-12-03) saatinden bağımsız olarak geçmişe geçer
+  const tDurum = (t) => { if (t.bitti_at) return "gecmis"; const f = new Date(t.zaman).getTime() - Date.now(); return f > 0 ? "yaklasan" : f > -3 * 3600000 ? "simdi" : "gecmis"; };
   function toplantiRozeti() {
     const yak = (toplantiVeri?.toplantilar || []).filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
     for (const s of document.querySelectorAll(".ak-toplanti small")) s.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Şu an" : tKisa(yak.zaman)) : "";
@@ -4937,7 +4938,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <ul class="tg-kisiler">${kisi.map((x) => `<li>${kac(tgKisiAdi(x))}${maz.has(x.ad) ? " <i>– Mazeretli</i>" : ""}</li>`).join("")}</ul>
     </div>`;
   }
-  const tgBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-indir="${t.id}">📄 Word belgesini indir</button>${navigator.canShare ? `<button type="button" class="kucuk-dugme" data-tg-paylas="${t.id}">📤 Paylaş</button>` : ""}</div>`;
+  const tgBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-indir="${t.id}">📄 Word belgesini indir</button></div>`;
   function tgKararFormu(t) {
     const sonNo = Math.max(0, ...(toplantiVeri.toplantilar || []).map((x) => parseInt(x.karar_no, 10)).filter((n) => n > 0));
     const ses = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -5028,7 +5029,9 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <div class="toplanti-bolum"><b>📋 Gündem</b><p>${t.gundem ? cokSatir(t.gundem) : `<span class="ipucu">Gündem yazılmadı.</span>`}</p></div>
       ${t.notlar || d === "gecmis" ? `<div class="toplanti-bolum not"><b>📝 Toplantı notu</b><p>${t.notlar ? cokSatir(t.notlar) : `<span class="ipucu">Not yazılmadı.</span>`}</p></div>` : ""}
       ${t.kararlar ? `<div class="toplanti-bolum"><b>⚖️ TG Kararı${t.karar_no ? " No " + kac(t.karar_no) : ""}</b>${tgKararGorunum(t)}${tgBelgeDugmeleri(t)}</div>` : ""}
-      ${duz ? `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-karar="${t.id}">⚖️ ${t.kararlar ? "Kararı düzenle" : "Kararları gir"}</button><button type="button" class="kucuk-dugme" data-toplanti-duzenle="${t.id}">✏️ ${d === "gecmis" && !t.notlar ? "Not ekle / düzenle" : "Düzenle"}</button><button type="button" class="kucuk-dugme tehlike" data-toplanti-sil="${t.id}">🗑 Sil</button></div>` : ""}
+      ${duz && d !== "gecmis" ? `<button type="button" class="ana-dugme yk-bitir" data-tg-bitir="${t.id}">🏁 Toplantıyı bitir</button>
+        <p class="ipucu">Toplantı bitince basın: toplantı geçmiş toplantılara geçer ve alınan kararları yazma ekranı açılır.</p>` : ""}
+      ${duz ? `<div class="toplanti-dugmeler">${d === "gecmis" ? `<button type="button" class="kucuk-dugme" data-tg-karar="${t.id}">⚖️ ${t.kararlar ? "Kararı düzenle" : "Kararları gir"}</button>` : ""}<button type="button" class="kucuk-dugme" data-toplanti-duzenle="${t.id}">✏️ ${d === "gecmis" && !t.notlar ? "Not ekle / düzenle" : "Düzenle"}</button><button type="button" class="kucuk-dugme tehlike" data-toplanti-sil="${t.id}">🗑 Sil</button></div>` : ""}
     </details>`;
   }
   function toplantiCiz() {
@@ -5070,12 +5073,19 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       return;
     }
     if (e.target.closest("[data-toplanti-vazgec], [data-tg-vazgec]")) { ykSesDurdur(); toplantiDuzen = null; tgKarar = null; return toplantiCiz(); }
+    const tb = e.target.closest("[data-tg-bitir]");
+    if (tb) {
+      if (!confirm("Toplantı bitti mi? Toplantı geçmiş toplantılara geçecek ve alınan kararları yazma ekranı açılacak.")) return;
+      tb.disabled = true;
+      try { await api("toplanti_bitir", { id: Number(tb.dataset.tgBitir) }); tgKarar = Number(tb.dataset.tgBitir); toplantiDuzen = null; await toplantiAc(); mesaj("Toplantı bitti. Alınan kararları yazın."); }
+      catch (err) { mesaj(err.message); tb.disabled = false; }
+      return;
+    }
     const tk = e.target.closest("[data-tg-karar]"); if (tk) { ykSesDurdur(); tgKarar = Number(tk.dataset.tgKarar); toplantiDuzen = null; return toplantiCiz(); }
-    const ind = e.target.closest("[data-tg-indir], [data-tg-paylas]");
+    const ind = e.target.closest("[data-tg-indir]");
     if (ind) {
       try {
-        const dosya = await tgBelge(toplantiVeri.toplantilar.find((x) => x.id === Number(ind.dataset.tgIndir || ind.dataset.tgPaylas)));
-        if (ind.dataset.tgPaylas) { try { await navigator.share({ files: [dosya], title: dosya.name }); } catch (err) { if (err?.name !== "AbortError") mesaj("Paylaşılamadı; indirip paylaşabilirsiniz."); } return; }
+        const dosya = await tgBelge(toplantiVeri.toplantilar.find((x) => x.id === Number(ind.dataset.tgIndir)));
         const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       } catch { mesaj("Belge hazırlanamadı, tekrar deneyin."); }
@@ -5189,8 +5199,8 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
   }
   // Yönetim Kurulu ekranındaki tuşta yaklaşan toplantı yazar
   function ykRozet() {
-    const yak = (ykVeri?.toplantilar || []).filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
-    const k = $("#yktoplanti-sayi"); if (k) k.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Toplantı şu an" : tKisa(yak.zaman)) : "";
+    const yak = (ykVeri?.toplantilar || []).filter((t) => ykDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
+    const k = $("#yktoplanti-sayi"); if (k) k.textContent = yak ? (ykDurum(yak) === "simdi" ? "🔴 Toplantı şu an" : tKisa(yak.zaman)) : "";
   }
   async function ykRozetYenile() { try { ykVeri = await api("yk_toplanti_liste"); ykRozet(); } catch {} }
   function ykFormu(t) {
@@ -5217,7 +5227,7 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
       <div class="yk-imzalar"><span>Samim ÇİFTÇİ<small>Başkan</small></span><span>Hakan KOÇAN<small>Başkan Vekili</small></span><span>Köksal YILMAZ<small>Muhasip Üye</small></span></div>
     </div>`;
   }
-  const ykBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-yk-indir="${t.id}">📄 Word belgesini indir</button>${navigator.canShare ? `<button type="button" class="kucuk-dugme" data-yk-paylas="${t.id}">📤 Paylaş</button>` : ""}</div>`;
+  const ykBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-yk-indir="${t.id}">📄 Word belgesini indir</button></div>`;
   function ykKararFormu(t) {
     const sonNo = Math.max(0, ...(ykVeri.toplantilar || []).map((x) => parseInt(x.karar_no, 10)).filter((n) => n > 0));
     const ses = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -5248,15 +5258,19 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
     if (!/android/i.test(navigator.userAgent || "") || !/^https:\/\/(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//.test(u || "")) return u;
     return `intent://${u.replace(/^https:\/\//, "")}#Intent;scheme=https;package=com.whatsapp;S.browser_fallback_url=${encodeURIComponent(u)};end`;
   }
+  // Biten toplantı (2026-12-03, "Toplantıyı bitir") saatinden bağımsız olarak geçmişe geçer
+  const ykDurum = (t) => t.bitti_at ? "gecmis" : tDurum(t);
   function ykKarti(t, ac) {
-    const d = tDurum(t), duz = ykVeri.yonetir, karar = !!t.kararlar;
+    const d = ykDurum(t), duz = ykVeri.yonetir, karar = !!t.kararlar;
     return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
       <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>Yönetim Kurulu Toplantısı</b>${karar ? `<small>⚖️ Karar ${t.karar_no ? "No " + kac(t.karar_no) : "yazıldı"}</small>` : ""}</summary>
       ${d !== "gecmis" && t.meet ? (t.meet.includes("whatsapp") ? `<a class="ana-dugme toplanti-katil yk-wa" href="${kac(waBireysel(t.meet))}" target="${waBireysel(t.meet).startsWith("intent:") ? "_self" : "_blank"}" rel="noopener">🟢 WhatsApp grubunu aç</a><p class="ipucu">Grup açılınca üstteki 📞 ya da 🎥 tuşuna basın; gruptaki herkes birlikte aranır.</p>` : `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>`) : ""}
       <div class="toplanti-bolum"><b>📋 Gündem</b>${ykMaddeler(t.gundem).length ? `<ol class="yk-gundem">${ykMaddeler(t.gundem).map((x) => `<li>${kac(x)}</li>`).join("")}</ol>` : `<p><span class="ipucu">Gündem yazılmadı.</span></p>`}</div>
       ${karar ? `<div class="toplanti-bolum not"><b>⚖️ Yönetim Kurulu Kararı</b>${ykKararGorunum(t)}${ykBelgeDugmeleri(t)}</div>` : d === "gecmis" ? `<p class="ipucu">Karar henüz yazılmadı.</p>` : ""}
+      ${duz && d !== "gecmis" ? `<button type="button" class="ana-dugme yk-bitir" data-yk-bitir="${t.id}">🏁 Toplantıyı bitir</button>
+        <p class="ipucu">Toplantı bitince basın: toplantı geçmiş toplantılara geçer ve alınan kararları yazma ekranı açılır.</p>` : ""}
       ${duz ? `<div class="toplanti-dugmeler">
-        <button type="button" class="kucuk-dugme" data-yk-karar="${t.id}">⚖️ ${karar ? "Kararı düzenle" : "Kararları gir"}</button>
+        ${d === "gecmis" ? `<button type="button" class="kucuk-dugme" data-yk-karar="${t.id}">⚖️ ${karar ? "Kararı düzenle" : "Kararları gir"}</button>` : ""}
         <button type="button" class="kucuk-dugme" data-yk-duzenle="${t.id}">✏️ Düzenle</button>
         <button type="button" class="kucuk-dugme tehlike" data-yk-sil="${t.id}">🗑 Sil</button></div>` : ""}
     </details>`;
@@ -5265,8 +5279,8 @@ Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan ya
     const v = ykVeri; if (!v) return;
     ykSesDurdur();
     const liste = v.toplantilar || [];
-    const gelen = liste.filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman));
-    const gecmis = liste.filter((t) => tDurum(t) === "gecmis");
+    const gelen = liste.filter((t) => ykDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman));
+    const gecmis = liste.filter((t) => ykDurum(t) === "gecmis");
     const bul = (id) => liste.find((t) => t.id === id);
     const form = v.yonetir && ykDuzen ? ykFormu(ykDuzen === "yeni" ? null : bul(ykDuzen)) : "";
     const kart = (t, ac) => ykDuzen === t.id ? form : ykKarar === t.id && v.yonetir ? ykKararFormu(t) : ykKarti(t, ac);
@@ -5389,11 +5403,18 @@ ${f.ham.value.trim()}`;
       cv.disabled = false; cv.textContent = "✨ Karar diline çevir";
       return;
     }
-    const ind = e.target.closest("[data-yk-indir], [data-yk-paylas]");
+    const bt = e.target.closest("[data-yk-bitir]");
+    if (bt) {
+      if (!confirm("Toplantı bitti mi? Toplantı geçmiş toplantılara geçecek ve alınan kararları yazma ekranı açılacak.")) return;
+      bt.disabled = true;
+      try { await api("yk_toplanti_bitir", { id: Number(bt.dataset.ykBitir) }); const id = Number(bt.dataset.ykBitir); ykKarar = id; ykDuzen = null; await ykToplantiAc(); mesaj("Toplantı bitti. Alınan kararları yazın."); }
+      catch (err) { mesaj(err.message); bt.disabled = false; }
+      return;
+    }
+    const ind = e.target.closest("[data-yk-indir]");
     if (ind) {
       try {
-        const dosya = await ykBelge(bul(ind.dataset.ykIndir || ind.dataset.ykPaylas));
-        if (ind.dataset.ykPaylas) { try { await navigator.share({ files: [dosya], title: dosya.name }); } catch (err) { if (err?.name !== "AbortError") mesaj("Paylaşılamadı; indirip paylaşabilirsiniz."); } return; }
+        const dosya = await ykBelge(bul(ind.dataset.ykIndir));
         const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       } catch { mesaj("Belge hazırlanamadı, tekrar deneyin."); }
