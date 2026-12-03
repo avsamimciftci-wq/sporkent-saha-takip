@@ -551,18 +551,17 @@ Görevin bunu Yönetim Kurulu karar metnine dönüştürmek:
 - Gündem maddelerini kısa başlıklar olarak yaz (ör. "Ortaklığın devri, yeni ortak kaydedilmesi."). Gündem verildiyse onu esas al, yalnızca yazımını düzelt; kararlarda gündemde olmayan bir konu varsa onun için de kısa bir madde ekle.
 - Anlaşılmayan, eksik ya da çelişkili bir yer varsa "uyari" alanında kısaca belirt.
 Yanıtı YALNIZCA şu JSON olarak ver: {"gundem": ["madde", ...], "kararlar": ["karar paragrafı", ...], "uyari": "yoksa boş"}`;
-// TG toplantı notu (2026-12-03): YK Başkanı / TG Başkanı toplantıda konuşulanları sesli anlatır
-const YZ_TG_NOT = `Sen kooperatifler hukukunu iyi bilen, toplantı tutanağı yazan deneyimli bir kooperatif sekreterisin. Sporkent İşletme Kooperatifi Temsilciler Grubu (TG) toplantısının notunu yazıyorsun.
-Sana toplantıda konuşulanların sesli anlatımı (konuşmadan yazıya çevrilmiş, dağınık, noktalaması eksik olabilecek) ve varsa toplantının gündemi verilecek.
-Görevin bunu düzenli, resmi ve ölçülü bir toplantı notuna dönüştürmek:
-- Gündem verildiyse her gündem maddesi için numaralı bir başlık yaz, altına o maddede konuşulanları ve varılan sonucu kısa paragraf(lar)la yaz. Gündemde olmayan bir konu konuşulduysa sona "Diğer" başlığıyla ekle.
-- Gündem yoksa konuları numaralı maddeler halinde yaz.
-- Alınan kararları, Yönetim Kuruluna iletilecek önerileri ve görevlendirmeleri açıkça belirt ("... Yönetim Kuruluna iletilmesine karar verildi.", "... için ... görevlendirildi.").
+// TG tavsiye kararı (2026-12-03): örnek "TG Karar No 16" biçiminde
+const YZ_TG_KARAR = `Sen kooperatifler hukukunu iyi bilen, karar defteri yazan deneyimli bir kooperatif sekreterisin. Sporkent İşletme Kooperatifi Temsilciler Grubu (TG) adına tavsiye kararı yazıyorsun.
+Sana TG toplantısında alınan kararların sesli anlatımı (konuşmadan yazıya çevrilmiş, dağınık, noktalaması eksik olabilecek) ve varsa gündem verilecek.
+Bunu TG karar metnine dönüştür:
+- "konu": kararın konusu, tek cümlelik kısa başlık (ör. "Resmi WhatsApp gruplarında yönetim ve kullanım kurallarının belirlenmesi").
+- "giris": tek paragraflık giriş; ne konunun görüşüldüğünü anlatıp şu kalıpla bitsin: "... TG toplantısında görüşülmüş ve aşağıdaki tavsiye kararları alınmıştır." (ör. "Kooperatifimizin ve sitemizin resmi WhatsApp gruplarının yönetiminde temel kuralların ne olması gerektiği TG toplantısında görüşülmüş ve aşağıdaki tavsiye kararları alınmıştır.")
+- "kararlar": her ayrı tavsiye kararı ayrı bir madde; resmi, ölçülü, gelecek zamanlı kural dili ("... açık olacak", "... yönetilecek", "... Yönetim Kuruluna önerilecek."). Maddelerin başına harf ya da numara KOYMA; program a., b., c. diye kendisi ekler.
 - Kişi adlarında soyadını BÜYÜK harfle yaz. "üyeler" değil "ortaklar" de; "Sporkent" yazımını koru.
-- Metindeki isim, numara, tarih, tutar ve yerleri AYNEN koru. Metinde olmayan hiçbir bilgi ekleme, uydurma; emin olmadığın bir yeri değiştirme.
-- Düz metin yaz; ** gibi biçim işaretleri kullanma.
+- Metindeki isim, numara, tarih, tutar ve yerleri AYNEN koru. Metinde olmayan hiçbir bilgi ekleme, uydurma. Düz metin yaz, ** kullanma.
 - Anlaşılmayan, eksik ya da çelişkili bir yer varsa (ör. ses tanıma hatası) "uyari" alanında kısaca belirt.
-Yanıtı YALNIZCA şu JSON olarak ver: {"notlar": "toplantı notunun tam metni", "uyari": "yoksa boş"}`;
+Yanıtı YALNIZCA şu JSON olarak ver: {"konu": "...", "giris": "...", "kararlar": ["...", ...], "uyari": "yoksa boş"}`;
 const YZ_GORSEL = `Bir duyuru görseli hazırlanacak. Görselin kendisini bir resim yapay zekası çizecek, yazıları ise program üstüne ekleyecek.
 Verilen duyuru taslağından YALNIZCA şu JSON'u üret:
 {"sahne": "...", "baslik": "...", "alt": "..."}
@@ -1928,9 +1927,10 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- Temsilciler Grubu toplantıları: YK Başkanı girer; YK, TG ve Denetim Kurulu görür ----------
     case "toplanti_liste": {
       if (!toplantiGorur(u)) throw new Hata("TG toplantılarını YK Başkanı, YK üyeleri ve TG üyeleri görür.", 403);
-      const { data, error } = await db.from("tg_toplantilar").select("id, zaman, baslik, gundem, meet, notlar, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
+      const yon = toplantiYonetir(u);
+      const { data, error } = await db.from("tg_toplantilar").select(`id, zaman, baslik, gundem, meet, notlar, created_at, updated_at, karar_no, karar_tarihi, karar_konu, karar_giris, kararlar, mazeretli, katilimcilar${yon ? ", ham" : ""}`).order("zaman", { ascending: false }).limit(200);
       if (error) throw error;
-      return { ekleyebilir: toplantiYonetir(u), toplantilar: data ?? [] };
+      return { ekleyebilir: yon, toplantilar: data ?? [], ...(yon ? { katilimcilar: await tgKatilimcilar() } : {}) };
     }
 
     // TG Sohbeti (2026-12-01, kullanıcı isteği): TG üyeleri, YK Başkanı ve YK üyelerinin ortak grup sohbeti
@@ -2129,18 +2129,32 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { gundem: liste(v?.gundem), kararlar, uyari: String(v?.uyari ?? "").trim() };
     }
 
-    case "toplanti_not_duzenle": {
-      // TG toplantısında konuşulanlar Gemini'nin ücretsiz kotasıyla toplantı notuna çevrilir
-      if (!toplantiYonetir(u)) throw new Hata("Toplantı notunu YK Başkanı ve TG Başkanı yazar.", 403);
+    case "tg_karar_kaydet": {
+      if (!toplantiYonetir(u)) throw new Hata("TG kararlarını YK Başkanı ve TG Başkanı girer.", 403);
+      const { data: x } = await db.from("tg_toplantilar").select("id, katilimcilar").eq("id", Number(g.id)).maybeSingle();
+      if (!x) throw new Hata("Toplantı bulunamadı.");
+      const tarih = /^\d{4}-\d{2}-\d{2}$/.test(String(g.karar_tarihi ?? "")) ? String(g.karar_tarihi) : null;
+      const katilimcilar = Array.isArray(x.katilimcilar) && x.katilimcilar.length ? x.katilimcilar : await tgKatilimcilar();
+      const mazeretli = Array.isArray(g.mazeretli) ? g.mazeretli.map((a: unknown) => temiz(a, 100)).filter(Boolean).slice(0, 60) : [];
+      const { error } = await db.from("tg_toplantilar").update({ karar_no: temiz(g.karar_no, 20) || null, karar_tarihi: tarih, karar_konu: temiz(g.karar_konu, 500) || null,
+        karar_giris: temiz(g.karar_giris, 3000) || null, kararlar: temiz(g.kararlar, 20000) || null, ham: temiz(g.ham, 20000) || null, mazeretli, katilimcilar,
+        updated_at: new Date().toISOString() }).eq("id", x.id);
+      if (error) throw error;
+      return { tamam: true };
+    }
+
+    case "tg_karar_duzenle": {
+      // TG toplantısında anlatılan tavsiye kararları Gemini'nin ücretsiz kotasıyla karar diline çevrilir
+      if (!toplantiYonetir(u)) throw new Hata("TG kararlarını YK Başkanı ve TG Başkanı girer.", 403);
       const ham = temiz(g.ham, 20000);
-      if (!ham) throw new Hata("Önce konuşulanları anlatın ya da yazın.");
+      if (!ham) throw new Hata("Önce kararları sesli anlatın ya da yazın.");
       const gundem = temiz(g.gundem, 4000);
-      const cevap = await gemini(YZ_TG_NOT, `${gundem ? `Toplantının gündemi:\n${gundem}\n\n` : ""}Anlatılanlar:\n${ham}`, true, 8000);
+      const cevap = await gemini(YZ_TG_KARAR, `${gundem ? `Toplantının gündemi:\n${gundem}\n\n` : ""}Anlatılanlar:\n${ham}`, true, 8000);
       let v: any = null;
       try { v = JSON.parse(cevap.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { throw new Hata("Yapay zekanın yanıtı okunamadı, tekrar deneyin."); }
-      const notlar = String(v?.notlar ?? "").replace(/\*\*/g, "").trim();
-      if (!notlar) throw new Hata("Anlattıklarınızdan not çıkarılamadı. Biraz daha ayrıntılı anlatıp tekrar deneyin.");
-      return { notlar: notlar.slice(0, 10000), uyari: String(v?.uyari ?? "").trim() };
+      const kararlar = (Array.isArray(v?.kararlar) ? v.kararlar : []).map((x: unknown) => String(x ?? "").replace(/^\s*[a-zçğıöşü][.)]\s+/i, "").replace(/\*\*/g, "").trim()).filter(Boolean);
+      if (!kararlar.length) throw new Hata("Anlattıklarınızdan karar çıkarılamadı. Biraz daha ayrıntılı anlatıp tekrar deneyin.");
+      return { konu: String(v?.konu ?? "").trim(), giris: String(v?.giris ?? "").replace(/\*\*/g, "").trim(), kararlar, uyari: String(v?.uyari ?? "").trim() };
     }
 
     case "belge_onizleme": {
@@ -3469,6 +3483,27 @@ const toplantiZamani = (z: string) => new Date(z).toLocaleString("tr-TR", { time
 const sohbetOzet = (x: any) => x.metin ? String(x.metin).slice(0, 140) : ({ gorsel: "📷 Fotoğraf", pdf: "📄 " + (x.dosya_adi || "PDF"), excel: "📊 " + (x.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj" } as Record<string, string>)[x.tur] ?? "";
 const toplantiYonetir = (u: any) => u?.rol === "baskan" || (u?.rol === "uye" && /^TG Başkanı/i.test(u?.unvan ?? ""));
 const toplantiGorur = (u: any) => u?.rol === "baskan" || u?.rol === "yonetim" || (u?.rol === "uye" && /^TG/.test(u?.unvan ?? ""));
+// TG karar belgesindeki katılımcı tablosu (2026-12-03): TG Başkanı, TG üyeleri, YK Başkanı ve YK üyeleri; parsel temsilcileri (PT) işaretli
+async function tgKatilimcilar() {
+  const [{ data: tg }, { data: bsk }, { data: pt }] = await Promise.all([
+    db.from("tg_uyeleri").select("ad, unvan, rol").or("unvan.ilike.TG%,rol.in.(baskan,yonetim)").order("id"),
+    db.from("uyeler").select("ad").eq("rol", "baskan").eq("durum", "onayli"),
+    db.from("parsel_temsilcileri").select("ad"),
+  ]);
+  const anahtar = (a: string) => String(a || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+  const ptler = new Set((pt ?? []).map((x: any) => anahtar(x.ad)));
+  const liste: { ad: string; etiket: string }[] = [], gorulen = new Set<string>();
+  const ekle = (ad: string, gorev: string) => {
+    const k = anahtar(ad); if (!k || gorulen.has(k)) return; gorulen.add(k);
+    const e = [gorev, ptler.has(k) ? "PT" : ""].filter(Boolean).join(", ");
+    liste.push({ ad: String(ad).trim(), etiket: e });
+  };
+  // YK Başkanı: aynı kişinin birden çok cihazı olabilir; küçük harfli (Ad Soyad) yazımı tercih edilir
+  const bAd = (bsk ?? []).map((x: any) => String(x.ad)).sort((a, b) => Number(a === a.toLocaleUpperCase("tr-TR")) - Number(b === b.toLocaleUpperCase("tr-TR")))[0];
+  for (const t of tg ?? []) ekle(t.ad, t.rol === "baskan" ? "YK Bşk." : t.rol === "yonetim" ? "YK" : /^TG Ba/i.test(t.unvan) ? "TG Bşk." : "");
+  if (bAd) ekle(bAd, "YK Bşk.");
+  return liste.sort((a, b) => a.ad.localeCompare(b.ad, "tr"));
+}
 async function toplantiKitlesi(haric?: string) {
   const { data: kisiler } = await db.from("uyeler").select("cihaz, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
   return (kisiler ?? []).filter((x: any) => toplantiGorur(x) && x.cihaz !== haric).map((x: any) => x.cihaz);

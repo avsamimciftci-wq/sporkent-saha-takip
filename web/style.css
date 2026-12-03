@@ -2248,3 +2248,13 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .yonetim-kutu.kutu-yktoplanti span, .yonetim-kutu.kutu-yksaha span { font-size: 30px; }
 .yk-wa { background: #1f8f4e; }
 .yk-ses a.kucuk-dugme { text-decoration: none; display: inline-flex; align-items: center; }
+/* TG kararı (2026-12-03) */
+.tg-karar-belge .tg-ust { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tg-kisiler { columns: 2; column-gap: 14px; margin: 0 0 10px; padding-left: 18px; font-size: 13.5px; text-align: left; }
+.tg-maddeler { list-style: none; padding-left: 10px; margin: 0 0 10px; }
+.tg-maddeler li { margin-bottom: 8px; }
+.tg-katilim { border: 1px solid #d8d8d8; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.tg-katilim legend { font-weight: 700; padding: 0 4px; }
+.tg-kisi { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 6px 0; }
+.tg-kisi input { width: 20px; height: 20px; }
+.tg-karar-belge, .tg-karar-belge p { text-align: left; }
