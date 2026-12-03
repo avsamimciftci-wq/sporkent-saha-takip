@@ -2089,7 +2089,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const zaman = new Date(temiz(g.zaman, 40));
       if (isNaN(zaman.getTime())) throw new Hata("Toplantının tarihini ve saatini seçin.");
       const baslik = temiz(g.baslik, 150) || "Temsilciler Grubu Toplantısı";
-      const meet = temiz(g.meet, 300);
+      // Sabit TG Google Meet bağlantısı (2026-12-03, kullanıcı isteği): boş bırakılırsa her toplantıda bu kullanılır
+      const meet = temiz(g.meet, 300) || TG_MEET;
       if (meet && !/^https:\/\/meet\.google\.com\/[A-Za-z0-9-]+([/?#][^\s]*)?$/.test(meet)) throw new Hata("Google Meet bağlantısı “https://meet.google.com/…” ile başlamalı.");
       const kayit = { zaman: zaman.toISOString(), baslik, gundem: temiz(g.gundem, 4000) || null, meet: meet || null, notlar: temiz(g.notlar, 10000) || null };
       const gelecek = zaman.getTime() > Date.now();
@@ -3581,6 +3582,7 @@ async function gunlukGecikme() {
 }
 
 // ---------- Temsilciler Grubu toplantıları (Google Meet) ----------
+const TG_MEET = "https://meet.google.com/azp-xsvb-vbz";
 const toplantiZamani = (z: string) => new Date(z).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 // TG toplantılarına YK Başkanı, YK üyeleri ve TG üyeleri katılır; Denetim Kurulu katılmaz
 // Toplantıyı girer, düzenler, not tutar, siler: YK Başkanı ve TG Başkanı (2026-11-30, kullanıcı isteği)
