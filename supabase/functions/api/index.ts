@@ -1947,9 +1947,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // TG Sohbeti (2026-12-01, kullanıcı isteği): TG üyeleri, YK Başkanı ve YK üyelerinin ortak grup sohbeti
     case "tgsohbet_liste": {
       if (!toplantiGorur(u)) throw new Hata("TG Sohbetini TG üyeleri, YK Başkanı ve YK üyeleri görür.", 403);
-      const { data, error } = await db.from("tg_sohbet").select("id, cihaz, ad, unvan, tur, metin, yol, dosya_adi, created_at, yanit_id, sure, duzenlendi_at, sabit_at, saklandi_at").order("id", { ascending: false }).limit(300);
+      const { data, error } = await db.from("tg_sohbet").select("id, cihaz, ad, unvan, tur, metin, yol, dosya_adi, created_at, yanit_id, sure, duzenlendi_at, sabit_at, saklandi_at, kalis_at").order("id", { ascending: false }).limit(300);
       if (error) throw error;
-      const liste = (data ?? []).reverse();
+      const liste = (data ?? []).reverse().filter((x: any) => x.tur !== "anket" || anketAcik(x));
       // Yanıtlanan mesajın kısa özeti (listede yoksa ayrıca okunur)
       const kaynak = new Map(liste.map((x: any) => [x.id, x]));
       const eksik = [...new Set(liste.map((x: any) => x.yanit_id).filter((i: any) => i && !kaynak.has(i)))];
@@ -1962,11 +1962,20 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: ok } = await db.from("tg_sohbet_okuma").select("son_id").eq("cihaz", u.cihaz).maybeSingle();
       const okunan = Number(ok?.son_id ?? 0), sonId = liste.at(-1)?.id ?? 0;
       if (g.okudum && sonId > okunan) await db.from("tg_sohbet_okuma").upsert({ cihaz: u.cihaz, son_id: sonId, updated_at: new Date().toISOString() });
+      // Açık toplantı anketleri (2026-12-03): sohbetin üstünde toplantı günü akşamına kadar sabit durur
+      const { data: aa } = await db.from("tg_sohbet").select("id, toplanti_id, kalis_at").eq("tur", "anket").gt("kalis_at", new Date().toISOString()).order("kalis_at").limit(3);
+      const { data: az } = aa?.length ? await db.from("tg_toplantilar").select("id, zaman").in("id", aa.map((x: any) => x.toplanti_id).filter(Boolean)) : { data: [] };
+      const zamanlar = new Map((az ?? []).map((x: any) => [x.id, x.zaman]));
+      const anketler = await anketOzetleri([...new Set([...liste.filter((x: any) => x.tur === "anket").map((x: any) => x.id), ...(aa ?? []).map((x: any) => x.id)])], u);
+      const acikAnketler = (aa ?? []).map((x: any) => ({ id: x.id, zaman: zamanlar.get(x.toplanti_id) ?? null, ...(anketler.get(x.id) ?? { evet: 0, hayir: 0, benim: null }), acik: true, kalis_at: x.kalis_at }));
       const { data: sb } = await db.from("tg_sohbet").select("id, ad, tur, metin, dosya_adi").not("sabit_at", "is", null).order("sabit_at", { ascending: false }).limit(1).maybeSingle();
-      return { okunan, sabitleyebilir: toplantiYonetir(u), sabit: sb ? { id: sb.id, ad: sb.ad, ozet: sohbetOzet(sb) } : null,
+      return { okunan, sabitleyebilir: toplantiYonetir(u), acik_anketler: acikAnketler, sabit: sb ? { id: sb.id, ad: sb.ad, ozet: sohbetOzet(sb) } : null,
         mesajlar: liste.map((x: any) => ({ id: x.id, ad: x.ad, unvan: x.unvan, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi, created_at: x.created_at, sure: x.sure ?? undefined,
           duzenlendi_at: x.duzenlendi_at ?? undefined, sabit: x.sabit_at ? true : undefined, saklandi: x.saklandi_at ? true : undefined,
-          url: x.yol ? harita.get(x.yol) ?? null : null, ben: x.cihaz === u.cihaz, silebilir: x.cihaz === u.cihaz || toplantiYonetir(u), yanit: x.yanit_id ? yanit(x.yanit_id) : undefined })) };
+          url: x.yol ? harita.get(x.yol) ?? null : null, ben: x.cihaz === u.cihaz, yanit: x.yanit_id ? yanit(x.yanit_id) : undefined,
+          // Toplantı anketi toplantı günü akşamına kadar kimse tarafından silinemez
+          silebilir: x.tur === "anket" ? anketAcik(x) ? false : toplantiYonetir(u) : x.cihaz === u.cihaz || toplantiYonetir(u),
+          anket: x.tur === "anket" ? { ...(anketler.get(x.id) ?? { evet: 0, hayir: 0, benim: null }), acik: anketAcik(x), kalis_at: x.kalis_at } : undefined })) };
     }
 
     case "tgsohbet_sayac": {
@@ -2037,9 +2046,37 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { okuyan, okumayan };
     }
 
+    // TG toplantı anketi (2026-12-03): kişi "Katılacağım" ya da "Katılamayacağım" der; aynı seçeneğe yeniden basınca oyu geri alır
+    case "tgsohbet_oy": {
+      if (!toplantiGorur(u)) throw new Hata("Ankete TG üyeleri, YK Başkanı ve YK üyeleri katılır.", 403);
+      const { data: m } = await db.from("tg_sohbet").select("id, tur, kalis_at").eq("id", Number(g.id)).maybeSingle();
+      if (!m || m.tur !== "anket") throw new Hata("Anket bulunamadı.", 404);
+      if (!anketAcik(m)) throw new Hata("Anket kapandı; toplantıya 15 dakikadan az kaldı.");
+      // Aynı kişinin iki telefonu olabilir: tek oy sayılır
+      await db.from("tg_anket_oy").delete().eq("mesaj_id", m.id).or(`cihaz.eq.${u.cihaz},ad.eq.${JSON.stringify(String(u.ad ?? ""))}`);
+      const secim = ["evet", "hayir"].includes(g.secim) ? g.secim : null;
+      if (secim) { const { error } = await db.from("tg_anket_oy").insert({ mesaj_id: m.id, cihaz: u.cihaz, ad: u.ad, secim }); if (error) throw error; }
+      return { tamam: true, anket: (await anketOzetleri([m.id], u)).get(m.id) };
+    }
+
+    case "tgsohbet_anket_oylar": {
+      if (!toplantiGorur(u)) throw new Hata("Anketi TG üyeleri, YK Başkanı ve YK üyeleri görür.", 403);
+      const { data: m } = await db.from("tg_sohbet").select("id, tur").eq("id", Number(g.id)).maybeSingle();
+      if (!m || m.tur !== "anket") throw new Hata("Anket bulunamadı.", 404);
+      const { data: oy } = await db.from("tg_anket_oy").select("ad, secim, updated_at").eq("mesaj_id", m.id).order("updated_at");
+      const { data: kisiler } = await db.from("uyeler").select("cihaz, ad, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
+      const sirala = (a: string[]) => [...new Set(a)].sort((x, y) => x.localeCompare(y, "tr"));
+      const evet = sirala((oy ?? []).filter((x: any) => x.secim === "evet").map((x: any) => x.ad)), hayir = sirala((oy ?? []).filter((x: any) => x.secim === "hayir").map((x: any) => x.ad));
+      const oyVeren = new Set([...evet, ...hayir]);
+      const bekleyen = sirala((kisiler ?? []).filter((x: any) => toplantiGorur(x) && !testCihaz(x.cihaz)).map((x: any) => x.ad)).filter((x) => !oyVeren.has(x));
+      return { evet, hayir, bekleyen };
+    }
+
     case "tgsohbet_sil": {
-      const { data: m } = await db.from("tg_sohbet").select("id, cihaz, yol").eq("id", Number(g.id)).maybeSingle();
+      const { data: m } = await db.from("tg_sohbet").select("id, cihaz, yol, tur, kalis_at").eq("id", Number(g.id)).maybeSingle();
       if (!m) throw new Hata("Mesaj bulunamadı.", 404);
+      if (m.tur === "anket" && anketAcik(m)) throw new Hata("Toplantı anketi toplantıdan 15 dakika öncesine kadar silinemez; o saatte kendiliğinden silinir.", 403);
+      if (m.tur === "anket" && !toplantiYonetir(u)) throw new Hata("Anketi YK Başkanı ve TG Başkanı siler.", 403);
       // YK Başkanı ve TG Başkanı (2026-12-03) her mesajı siler; diğerleri yalnız kendi mesajını
       if (m.cihaz !== u.cihaz && !toplantiYonetir(u)) throw new Hata("Yalnızca kendi mesajınızı silebilirsiniz.", 403);
       await db.from("tg_sohbet").delete().eq("id", m.id);
@@ -2063,12 +2100,29 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { error } = await db.from("tg_toplantilar").update({ ...kayit, updated_at: new Date().toISOString(), ...(degisti ? { hatirlatma_at: null, hatirlatma1_at: null } : {}) }).eq("id", x.id);
         if (error) throw error;
         if (degisti && gelecek) await bildir({ cihazlar: await toplantiKitlesi() }, "🎥 Toplantı saati değişti", `${baslik}: ${toplantiZamani(kayit.zaman)}`.slice(0, 180), { sayfa: "tg-toplanti" });
+        // Anket varsa yeni gün/saat yazılır, oylar sıfırlanır (kişiler yeni saate göre yeniden işaretler)
+        if (degisti) {
+          const { data: an } = await db.from("tg_sohbet").select("id").eq("toplanti_id", x.id).eq("tur", "anket");
+          for (const a of an ?? []) {
+            await db.from("tg_sohbet").update({ metin: anketMetni(kayit.zaman, true), kalis_at: anketKalis(kayit.zaman), duzenlendi_at: new Date().toISOString() }).eq("id", a.id);
+            await db.from("tg_anket_oy").delete().eq("mesaj_id", a.id);
+          }
+        }
         return { tamam: true };
       }
-      const { error } = await db.from("tg_toplantilar").insert({ ...kayit, ekleyen: u.ad });
+      const { data: yeni, error } = await db.from("tg_toplantilar").insert({ ...kayit, ekleyen: u.ad }).select("id").single();
       if (error) throw error;
-      if (gelecek) await bildir({ cihazlar: await toplantiKitlesi() }, "🎥 Yeni toplantı", `${baslik}: ${toplantiZamani(kayit.zaman)}. Gündemi görmek için dokunun.`.slice(0, 180), { sayfa: "tg-toplanti" });
-      return { tamam: true, bildirildi: gelecek };
+      if (!gelecek) return { tamam: true, bildirildi: false };
+      if (new Date(anketKalis(kayit.zaman)).getTime() <= Date.now()) {
+        await bildir({ cihazlar: await toplantiKitlesi() }, "🎥 Yeni TG toplantısı", `${baslik}: ${toplantiZamani(kayit.zaman)}`.slice(0, 180), { sayfa: "tg-toplanti" });
+        return { tamam: true, bildirildi: true };
+      }
+      // Yeni toplantı (2026-12-03): TG Sohbetine otomatik "katılacak mısınız?" anketi düşer; bildirim ankete götürür
+      const { error: ae } = await db.from("tg_sohbet").insert({ cihaz: "sistem", ad: "Sporkent Asistan", unvan: "Toplantı anketi", rol: "sistem", tur: "anket",
+        metin: anketMetni(kayit.zaman), toplanti_id: yeni.id, kalis_at: anketKalis(kayit.zaman) });
+      if (ae) console.error("anket", ae.message);
+      await bildir({ cihazlar: await toplantiKitlesi() }, "🎥 Yeni TG toplantısı", `${baslik}: ${toplantiZamani(kayit.zaman)}. Katılıp katılmayacağınızı TG Sohbetindeki ankette işaretleyin.`.slice(0, 180), { sayfa: ae ? "tg-toplanti" : "tg-sohbet" });
+      return { tamam: true, bildirildi: true };
     }
 
     case "tg_karar_belge_ekle": {
@@ -3531,7 +3585,23 @@ const toplantiZamani = (z: string) => new Date(z).toLocaleString("tr-TR", { time
 // TG toplantılarına YK Başkanı, YK üyeleri ve TG üyeleri katılır; Denetim Kurulu katılmaz
 // Toplantıyı girer, düzenler, not tutar, siler: YK Başkanı ve TG Başkanı (2026-11-30, kullanıcı isteği)
 // TG Sohbeti: mesajın kısa özeti (yanıt alıntısı ve sabit mesaj için)
-const sohbetOzet = (x: any) => x.metin ? String(x.metin).slice(0, 140) : ({ gorsel: "📷 Fotoğraf", pdf: "📄 " + (x.dosya_adi || "PDF"), excel: "📊 " + (x.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj", video: "🎬 Video" } as Record<string, string>)[x.tur] ?? "";
+const sohbetOzet = (x: any) => x.tur === "anket" ? "📊 Anket: Toplantıya katılacak mısınız?" : x.metin ? String(x.metin).slice(0, 140) : ({ gorsel: "📷 Fotoğraf", pdf: "📄 " + (x.dosya_adi || "PDF"), excel: "📊 " + (x.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj", video: "🎬 Video" } as Record<string, string>)[x.tur] ?? "";
+// TG toplantı anketi (2026-12-03): metin, kapanış (toplantıdan 15 dakika önce) ve oy özetleri
+const anketMetni = (z: string, degisti = false) => {
+  const d = new Date(z), tz = { timeZone: "Europe/Istanbul" } as const;
+  return `${degisti ? "Toplantının günü ya da saati değiştirildi; lütfen yeniden işaretleyin." : "Yeni bir TG toplantısı girişi yapılmıştır."}\n📅 ${d.toLocaleDateString("tr-TR", { ...tz, day: "numeric", month: "long", year: "numeric", weekday: "long" })}\n🕐 Saat ${d.toLocaleTimeString("tr-TR", { ...tz, hour: "2-digit", minute: "2-digit" })}`;
+};
+// Anket toplantı saatinden 15 dakika önce kalkar (2026-12-03, kullanıcı isteği)
+const anketKalis = (z: string) => new Date(new Date(z).getTime() - 15 * 60e3).toISOString();
+const anketAcik = (x: any) => !!x.kalis_at && new Date(x.kalis_at).getTime() > Date.now();
+async function anketOzetleri(idler: number[], u: any) {
+  const ozet = new Map<number, { evet: number; hayir: number; benim: string | null }>();
+  if (!idler.length) return ozet;
+  const { data } = await db.from("tg_anket_oy").select("mesaj_id, cihaz, ad, secim").in("mesaj_id", idler);
+  for (const id of idler) ozet.set(id, { evet: 0, hayir: 0, benim: null });
+  for (const x of data ?? []) { const o = ozet.get(x.mesaj_id)!; o[x.secim as "evet" | "hayir"]++; if (x.cihaz === u.cihaz || (u.ad && x.ad === u.ad)) o.benim = x.secim; }
+  return ozet;
+}
 const toplantiYonetir = (u: any) => u?.rol === "baskan" || (u?.rol === "uye" && /^TG Başkanı/i.test(u?.unvan ?? ""));
 const toplantiGorur = (u: any) => u?.rol === "baskan" || u?.rol === "yonetim" || (u?.rol === "uye" && /^TG/.test(u?.unvan ?? ""));
 // TG karar belgesindeki katılımcı tablosu (2026-12-03): TG Başkanı, TG üyeleri, YK Başkanı ve YK üyeleri; parsel temsilcileri (PT) işaretli
@@ -3583,8 +3653,11 @@ async function basvuruGecikme() {
 const SOHBET_SURESI = 48 * 3600e3;
 async function sohbetTemizle() {
   const sinir = new Date(Date.now() - SOHBET_SURESI).toISOString();
-  const { data } = await db.from("tg_sohbet").select("id, yol").lt("created_at", sinir).is("saklandi_at", null).is("sabit_at", null).limit(500);
-  if (!data?.length) return { silinen: 0 };
+  const { data } = await db.from("tg_sohbet").select("id, yol").lt("created_at", sinir).is("saklandi_at", null).is("sabit_at", null).or(`kalis_at.is.null,kalis_at.lt."${new Date().toISOString()}"`).limit(500);
+  // Toplantı anketi toplantıdan 15 dakika önce silinir (48 saat beklenmez)
+  const { data: an } = await db.from("tg_sohbet").select("id, yol").eq("tur", "anket").lt("kalis_at", new Date().toISOString()).limit(50);
+  if (an?.length) { await db.from("tg_sohbet").delete().in("id", an.map((x: any) => x.id)); }
+  if (!data?.length) return { silinen: an?.length ?? 0 };
   const yollar = data.map((x: any) => x.yol).filter(Boolean);
   if (yollar.length) await db.storage.from(BUCKET).remove(yollar).catch(() => {});
   await db.from("tg_sohbet").delete().in("id", data.map((x: any) => x.id));
