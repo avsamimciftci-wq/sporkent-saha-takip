@@ -207,6 +207,7 @@
   <!-- Yönetim işleri: iş programı ve müdür/şef görev takibi -->
   <main id="ekran-yonetimisleri" class="ekran" hidden>
     <div class="yonetim-kutular">
+      <button id="yktoplanti-ac" class="yonetim-kutu kutu-yktoplanti" hidden><span>🏛️</span>YK Toplantıları<small id="yktoplanti-sayi"></small></button>
       <button id="yksaha-ac" class="yonetim-kutu kutu-yksaha"><span>🛠️</span>YK Saha Takip<small id="yksaha-sayi"></small></button>
       <button id="gorevler-ac" class="yonetim-kutu kutu-gorev"><span>🚶</span>Devriye</button>
       <button id="kontrol-ac" class="yonetim-kutu kutu-kontrol"><span>✅</span>Günlük Kontrol</button>
@@ -334,6 +335,11 @@
 
   <main id="ekran-toplanti" class="ekran" hidden>
     <div id="toplanti"></div>
+  </main>
+
+  <!-- YK Toplantıları: YK Başkanı ve YK üyeleri; gündem, kararlar ve karar belgesi -->
+  <main id="ekran-yktoplanti" class="ekran" hidden>
+    <div id="yktoplanti"></div>
   </main>
 
   <!-- TG Sohbeti: TG üyeleri, YK Başkanı ve YK üyelerinin ortak grup sohbeti -->

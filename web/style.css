@@ -2226,3 +2226,25 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
   50% { outline-color: #555; box-shadow: 0 0 0 0 rgba(0,0,0,0), 0 0 4px 0 rgba(0,0,0,.2); }
 }
 @media (prefers-reduced-motion: reduce) { .ana-kutu.taziye-bildirim { animation: none; } }
+
+/* YK Toplantıları (2026-12-03) */
+.yonetim-kutu.kutu-yktoplanti { grid-column: 1 / -1; flex-direction: row; gap: 12px; padding: 10px 12px; background: linear-gradient(145deg, #8e2a4c, #5e1530); color: #fff; border: 1.5px solid #4a0f25; }
+.yonetim-kutu.kutu-yktoplanti span { font-size: 32px; }
+.yonetim-kutu.kutu-yktoplanti small { background: rgba(255,255,255,.2); color: #fff; }
+.yk-gundem { margin: 6px 0 0; padding-left: 22px; }
+.yk-karar-belge { background: #fff; color: #111; border: 1px solid #d8d8d8; border-radius: 10px; padding: 14px 16px; margin-top: 8px; font-family: "Times New Roman", Georgia, serif; font-size: 15px; line-height: 1.45; text-align: justify; }
+.yk-karar-belge p { margin: 0 0 10px; }
+.yk-karar-belge ol { margin: 0 0 10px; padding-left: 22px; }
+.yk-imzalar { display: flex; justify-content: space-between; gap: 8px; margin-top: 26px; text-align: center; font-weight: 700; font-size: 13.5px; }
+.yk-imzalar small { display: block; font-weight: 400; }
+.yk-karar-ust { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.yk-ses { background: #f3f0fb; border: 1px solid #d9d2f0; border-radius: 12px; padding: 12px; margin: 10px 0; display: grid; gap: 8px; }
+.yk-ses textarea { width: 100%; }
+.yk-mikrofon.dinliyor { background: #c0392b; animation: taziye-nabiz 1.4s ease-in-out infinite; }
+.yk-ara { font-style: italic; margin: 0; }
+.yk-karar-belge .yk-bas { text-align: left; }
+/* YK Toplantıları ve YK Saha Takip yan yana kare (2026-12-03) */
+.yonetim-kutu.kutu-yktoplanti, .yonetim-kutu.kutu-yksaha { grid-column: auto; flex-direction: column; gap: 4px; padding: 10px 6px; }
+.yonetim-kutu.kutu-yktoplanti span, .yonetim-kutu.kutu-yksaha span { font-size: 30px; }
+.yk-wa { background: #1f8f4e; }
+.yk-ses a.kucuk-dugme { text-decoration: none; display: inline-flex; align-items: center; }
