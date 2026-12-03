@@ -265,7 +265,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["tg", "toplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
+  const GERI_EKRANLARI = ["tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -291,7 +291,6 @@
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
-    if (ad !== "duyuru") taziyeBuAcilis = false; // Duyurular'dan çıkınca bir sonraki açılışta müzik yine çalar
     for (const e of document.querySelectorAll(".ekran")) e.hidden = e.id !== "ekran-" + ad;
     kullanimSay(ad);
     const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
@@ -1613,6 +1612,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "muhasebe-takip" || e.data.sayfa === "muhasebe-odeme") misTakipAc(null, e.data.sayfa === "muhasebe-odeme" ? "odeme" : null);
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
+        else if (e.data.sayfa === "yk-toplanti") { if (!$("#ekran-yktoplanti").hidden) ykToplantiAc(); else ykRozetYenile(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
         else if (e.data.sayfa === "program") { if (!$("#ekran-program").hidden) programAc(); }
         else if (e.data.sayfa === "faaliyet") { if (yonetici()) faaliyetAc(); }
@@ -1681,6 +1681,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin");
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
+    if (location.hash === "#yk-toplanti") return ykToplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
@@ -3346,7 +3347,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Sporkent 87 / Restoran Ödeme Tablosu: yenisi gelince öncekiler silinir (2026-12-01)
     const yenileNotu = b === "muhasebe" && !masraf && v.yonetir ? `<p class="ipucu tablo-yenile">♻️ Yeni tablo paylaştığınızda öncekiler herkesin ekranından kendiliğinden silinir; yalnız en son tablo görünür.</p>` : "";
     $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + yenileNotu + form;
-    if (b === "duyuru") taziyeOtomatik(v);
   }
   // ---------- PDF önizleme: ilk sayfa JPEG'e çizilir, sayfadaki en büyük yazı başlık sayılır ----------
   const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
@@ -3604,36 +3604,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       history.replaceState(null, "", "#ana"); anaAc(); yenile();
     } catch (err) { mesaj(err.message); t.disabled = false; t.textContent = "🖤 Duyurularda paylaş ve herkese bildir"; }
   });
-  // Taziye müziği: duyuru kartında çal / durdur; Duyurular ilk açılınca bir kez kendiliğinden çalmayı dener
-  var taziyeSes = null, taziyeBuAcilis = false; // goster() açılışta da çağırır: var ile erişilebilir olsun
-  function taziyeSesAl() {
-    if (!taziyeSes) { taziyeSes = new Audio("taziye.wav"); for (const o of ["play", "pause", "ended"]) taziyeSes.addEventListener(o, taziyeTuslar); }
-    return taziyeSes;
-  }
-  function taziyeTuslar() {
-    const cal = !!taziyeSes && !taziyeSes.paused;
-    for (const b of document.querySelectorAll("[data-taziye-ses]")) { b.textContent = cal ? "⏸ Müziği durdur" : "🎵 Taziye müziğini çal"; b.classList.toggle("caliyor", cal); }
-  }
-  // Müzik en çok 4 saniye çalar, son yarım saniyede sesi kısılarak durur (2026-12-02, kullanıcı isteği)
-  let taziyeSure = null;
-  function taziyeCal() {
-    const a = taziyeSesAl(); clearInterval(taziyeSure); a.currentTime = 0; a.volume = 1;
-    return a.play().then(() => { const bas = Date.now();
-      taziyeSure = setInterval(() => { const g = Date.now() - bas; if (g >= 4000) { clearInterval(taziyeSure); a.pause(); a.volume = 1; } else if (g > 3500) a.volume = Math.max(0, (4000 - g) / 500); }, 50);
-      return true; }, () => false);
-  }
-  function taziyeDurdur() { if (taziyeSes && !taziyeSes.paused) taziyeSes.pause(); }
-  function taziyeOtomatik(v) {
-    taziyeTuslar();
-    // Duyurular her açıldığında taziye varsa müzik 4 saniye çalar (2026-12-02, kullanıcı isteği); aynı açılışta yenilenince tekrar başlamaz
-    const t = (v.paylasimlar || []).find((p) => p.stil === "taziye" && !p.onay_bekliyor);
-    if (!t || taziyeBuAcilis) return;
-    taziyeBuAcilis = true;
-    taziyeCal().then((ok) => { if (ok) sakla.koy("sk_taziye_calindi", [...sakla.al("sk_taziye_calindi", []), t.id].slice(-20)); });
-  }
-  $("#duyuru").addEventListener("click", (e) => {
-    if (e.target.closest(".paylasim.taziye [data-resim]")) taziyeCal();
-  });
   $("#duyuru").addEventListener("click", async (e) => {
     const o = e.target.closest("[data-duyuru-onay]"); if (!o) return;
     const onay = o.dataset.onay === "1";
@@ -3746,7 +3716,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Ana sayfadaki Duyurular düğmesinde okunmamış duyuru sayısı (dakikada en çok bir kez sorulur)
   // Duyurular ve Restoran tuşunda henüz açıp görülmemiş paylaşım sayısı (sunucu bu telefona göre sayar)
   // Hesap Özeti: yeni yükleme açılıp görülene kadar 1. Rakamı olan tuş açılana kadar kırmızı yanıp söner.
-  const taziyeDenenen = new Set(); // aynı taziye müziği art arda birkaç kez başlamasın
   function duyuruRozeti() {
     for (const b of ["duyuru", "restoran", "muavin"]) {
       const kutu = $(`#ana-kutular [data-ac=${b}]`), k = kutu?.querySelector("small"); if (!k) continue;
@@ -3755,12 +3724,6 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       if (n) rozetYanar.add(kutu); else rozetYanar.delete(kutu);
     }
     kutuYanipSon();
-    // Görülmemiş taziye duyurusu: Duyurular tuşu siyah yanıp söner, taziye müziği bir kez 4 saniye çalar (2026-12-02, kullanıcı isteği)
-    const t = okunmamis.taziye || 0;
-    if (t && !taziyeDenenen.has(t) && !sakla.al("sk_taziye_calindi", []).includes(t)) {
-      taziyeDenenen.add(t);
-      taziyeCal().then((ok) => { if (ok) sakla.koy("sk_taziye_calindi", [...sakla.al("sk_taziye_calindi", []), t].slice(-20)); else taziyeDenenen.delete(t); });
-    }
   }
   // Duyurular açılınca hepsi okunmuş sayılır
   const duyuruGorulduIsaretle = (v) => { yenilikIsaretle((y) => y.tip === "duyuru"); if (v.paylasimlar[0]) sakla.koy("sk_duyuru_gorulen", v.paylasimlar[0].created_at); };
@@ -4057,12 +4020,15 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     $("#mistakip-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
+    $("#yktoplanti-ac").hidden = !ykGorur(); if (ykGorur()) ykRozetYenile();
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri"); kutuYanipSon();
     // İkili ızgarada tek kalan son tuş tam genişlik olsun (YK Saha Takip zaten tam genişlik)
-    const ikili = [...document.querySelectorAll("#ekran-yonetimisleri .yonetim-kutu")].filter((k) => !k.hidden && !k.classList.contains("kutu-yksaha") && !k.classList.contains("kutu-taziye"));
+    const ikili = [...document.querySelectorAll("#ekran-yonetimisleri .yonetim-kutu")].filter((k) => !k.hidden && !k.classList.contains("kutu-yksaha") && !k.classList.contains("kutu-yktoplanti"));
     ikili.forEach((k, i) => k.classList.toggle("tek-son", i === ikili.length - 1 && ikili.length % 2 === 1));
+    // YK Toplantıları ile YK Saha Takip en üstte yan yana kare; YK Toplantılarını görmeyende YK Saha Takip tam genişlik
+    $("#yksaha-ac").classList.toggle("tek-son", $("#yktoplanti-ac").hidden);
   }
   // İletişim açılınca siteyle bağlantı önceden kurulsun: dokununca daha çabuk açılır
   let siteHazir = false;
@@ -4989,6 +4955,266 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
         baslik: f.baslik.value, meet: f.meet.value.trim(), gundem: f.gundem.value, notlar: f.notlar.value });
       mesaj(r.bildirildi ? "Toplantı kaydedildi. YK üyelerine ve TG üyelerine bildirildi." : "Kaydedildi.");
       toplantiDuzen = null; await toplantiAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+  });
+
+  // ---------- YK Toplantıları (2026-12-03, kullanıcı isteği) ----------
+  // YK Başkanı toplantıyı (tarih, saat, gündem) girer; girince ve 30 dakika önce YK Başkanına ve YK üyelerine bildirim gider.
+  // Toplantı sonunda kararları sesli anlatır; yapay zeka (Gemini, ücretsiz) karar diline çevirir; karar ekteki YK karar şablonuyla Word belgesi olur.
+  // Dışarıdaki yapay zeka uygulamasına (Gemini / Claude) kopyalanan istek
+  const YK_DIS_KURAL = `Sen kooperatifler hukukunu iyi bilen, Yönetim Kurulu karar defteri yazan deneyimli bir kooperatif sekreterisin. Sporkent İşletme Kooperatifi Yönetim Kurulu adına yazıyorsun.
+Aşağıda YK Başkanının toplantı sonunda sesli anlattığı (konuşmadan yazıya çevrilmiş, dağınık olabilecek) kararlar var. Bunları Yönetim Kurulu karar metnine dönüştür:
+- Her ayrı karar için ayrı bir paragraf yaz; paragrafların arasında bir boş satır bırak. Resmi, ölçülü karar dili kullan ("Kooperatifimizin ... numaralı ortağı ...", "Ana sözleşmemizin ... maddesi gereğince ...").
+- Her paragraf kararı bildiren isim-fiil ve virgülle bitsin (ör. "... ortaklar cetveline kaydedilmesine," / "... ödenmesine,"). "Karar verilmiştir." YAZMA.
+- Kişi adlarında soyadını BÜYÜK harfle yaz. "üyeler" değil "ortaklar" de.
+- İsim, numara, tarih, tutar ve madde numaralarını AYNEN koru; olmayan hiçbir bilgi ekleme.
+- Yalnızca karar paragraflarını yaz; başlık, açıklama, madde işareti ya da başka bir şey ekleme.`;
+  let ykVeri = null, ykDuzen = null, ykKarar = null; // ykDuzen: null | "yeni" | id; ykKarar: karar girilen toplantının id'si
+  const ykGorur = () => ["baskan", "yonetim"].includes(oturum?.rol);
+  const ykMaddeler = (m) => String(m || "").split("\n").map((x) => x.replace(/^\s*(\d+[.)-]|[-•*])\s*/, "").trim()).filter(Boolean);
+  const ykParagraflar = (m) => String(m || "").split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
+  const ykTarih = (t) => t ? t.split("-").reverse().join("/") : "";
+  const ykYerelGun = (z) => { const d = new Date(z); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  async function ykToplantiAc() {
+    if (!ykGorur()) return anaAc();
+    if (location.hash !== "#yk-toplanti") history.replaceState(history.state, "", "#yk-toplanti");
+    goster("yktoplanti");
+    if (!ykVeri) $("#yktoplanti").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { ykVeri = await api("yk_toplanti_liste"); ykCiz(); ykRozet(); }
+    catch (e) { $("#yktoplanti").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  // Yönetim Kurulu ekranındaki tuşta yaklaşan toplantı yazar
+  function ykRozet() {
+    const yak = (ykVeri?.toplantilar || []).filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
+    const k = $("#yktoplanti-sayi"); if (k) k.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Toplantı şu an" : tKisa(yak.zaman)) : "";
+  }
+  async function ykRozetYenile() { try { ykVeri = await api("yk_toplanti_liste"); ykRozet(); } catch {} }
+  function ykFormu(t) {
+    const yerel = (z) => { const d = new Date(z); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+    return `<form class="kart toplanti-form" data-yk-form="${t?.id || ""}">
+      <h3>${t ? "✏️ Toplantıyı düzenle" : "➕ Yeni YK toplantısı"}</h3>
+      <label>Tarih ve saat<input type="datetime-local" name="zaman" required value="${t ? yerel(t.zaman) : ""}"></label>
+      <label>Gündem <small>(her madde ayrı satırda)</small><textarea name="gundem" rows="5" maxlength="4000">${kac(t?.gundem || "")}</textarea></label>
+      <label>Toplantı bağlantısı <small>(isteğe bağlı: WhatsApp grubu ya da Google Meet)</small><input name="meet" inputmode="url" value="${kac(t ? t.meet || "" : (ykVeri.toplantilar || []).find((x) => x.meet)?.meet || "")}"></label>
+      <p class="ipucu">WhatsApp ile yapmak için YK üyelerinin olduğu WhatsApp grubunun davet bağlantısını yapıştırın (grupta: grup adı › Davet bağlantısı › Bağlantıyı kopyala). Son girdiğiniz bağlantı sonraki toplantılarda kendiliğinden gelir.</p>
+      <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-yk-vazgec>Vazgeç</button></div>
+      ${t ? "" : `<p class="ipucu">Kaydedince size ve YK üyelerine bildirim gider; toplantıdan 30 dakika önce yeniden hatırlatılır.</p>`}
+    </form>`;
+  }
+  // Karar belgesinin ekrandaki görünümü (Word belgesiyle aynı düzen)
+  function ykKararGorunum(t) {
+    const g = ykMaddeler(t.karar_gundem), k = ykParagraflar(t.kararlar);
+    return `<div class="yk-karar-belge">
+      <p><b>Karar No</b>: ${kac(t.karar_no || "")}<br><b>Karar Tarihi</b>: ${kac(ykTarih(t.karar_tarihi))}<br><b>Başkan</b>: Samim ÇİFTÇİ<br><b>Başkan Vekili</b>: Hakan KOÇAN<br><b>Muhasip Üye</b>: Köksal YILMAZ</p>
+      <p>Yönetim kurulumuz Samim ÇİFTÇİ başkanlığında, başkanvekili Hakan KOÇAN ve muhasip üye Köksal YILMAZ’ın katılımı ile toplanmış olup aşağıdaki gündem maddelerini görüşmüşlerdir.</p>
+      <p class="yk-bas"><b>GÜNDEM MADDELERİ:</b></p><ol>${g.map((x) => `<li>${kac(x)}</li>`).join("")}</ol>
+      <p class="yk-bas"><b>GÜNDEM MADDELERİNİN GÖRÜŞÜLMESİ:</b></p>${k.map((x) => `<p>${kac(x)}</p>`).join("")}
+      <p>Karar verilmiştir.</p>
+      <div class="yk-imzalar"><span>Samim ÇİFTÇİ<small>Başkan</small></span><span>Hakan KOÇAN<small>Başkan Vekili</small></span><span>Köksal YILMAZ<small>Muhasip Üye</small></span></div>
+    </div>`;
+  }
+  const ykBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-yk-indir="${t.id}">📄 Word belgesini indir</button>${navigator.canShare ? `<button type="button" class="kucuk-dugme" data-yk-paylas="${t.id}">📤 Paylaş</button>` : ""}</div>`;
+  function ykKararFormu(t) {
+    const sonNo = Math.max(0, ...(ykVeri.toplantilar || []).map((x) => parseInt(x.karar_no, 10)).filter((n) => n > 0));
+    const ses = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    return `<form class="kart toplanti-form yk-karar-form" data-yk-karar-form="${t.id}">
+      <h3>⚖️ Yönetim Kurulu Kararı</h3>
+      <div class="yk-karar-ust"><label>Karar No<input name="karar_no" inputmode="numeric" maxlength="20" value="${kac(t.karar_no || (sonNo ? String(sonNo + 1) : ""))}"></label>
+        <label>Karar Tarihi<input type="date" name="karar_tarihi" value="${kac(t.karar_tarihi || ykYerelGun(t.zaman))}"></label></div>
+      <label>Gündem maddeleri <small>(her madde ayrı satırda)</small><textarea name="karar_gundem" rows="3" maxlength="4000">${kac(t.karar_gundem || ykMaddeler(t.gundem).join("\n"))}</textarea></label>
+      <div class="yk-ses">
+        <b>🎤 Kararları anlatın</b>
+        <p class="ipucu">${ses ? "Mikrofon tuşuna basıp alınan kararları konuşur gibi anlatın; söyledikleriniz aşağıya yazılır. Bitince yeniden basın." : "Klavyenizdeki 🎤 mikrofon tuşuna basıp alınan kararları anlatın; söyledikleriniz aşağıya yazılır."} Sonra <b>✨ Karar diline çevir</b>e basın.</p>
+        ${ses ? `<button type="button" class="ana-dugme yk-mikrofon" data-yk-mikrofon>🎤 Konuşmaya başla</button><p class="ipucu yk-ara" data-yk-ara hidden></p>` : ""}
+        <textarea name="ham" rows="5" maxlength="20000">${kac(t.ham || "")}</textarea>
+        <button type="button" class="ana-dugme yk-cevir" data-yk-cevir>✨ Karar diline çevir</button>
+        <p class="ipucu">Ya da kendi yapay zeka uygulamanızda çevirin: anlattıklarınız istekle birlikte kopyalanır, uygulama açılır; yapıştırıp gönderin, çıkan metni kopyalayıp aşağıdaki <b>Karar metni</b> kutusuna yapıştırın.</p>
+        <div class="toplanti-dugmeler"><a class="kucuk-dugme" data-yk-dis="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">♊ Gemini'de çevir</a><a class="kucuk-dugme" data-yk-dis="claude" href="https://claude.ai/new" target="_blank" rel="noopener">✳️ Claude'da çevir</a></div>
+        <p class="ipucu" data-yk-uyari hidden></p>
+      </div>
+      <label>Karar metni <small>(her karar ayrı paragraf; aralarında boş satır)</small><textarea name="kararlar" rows="10" maxlength="20000">${kac(t.kararlar || "")}</textarea></label>
+      <p class="ipucu">“Karar verilmiştir.” cümlesi, katılanlar ve imza yerleri belgeye kendiliğinden eklenir.</p>
+      <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-yk-vazgec>Vazgeç</button></div>
+    </form>`;
+  }
+  function ykKarti(t, ac) {
+    const d = tDurum(t), duz = ykVeri.yonetir, karar = !!t.kararlar;
+    return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
+      <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>Yönetim Kurulu Toplantısı</b>${karar ? `<small>⚖️ Karar ${t.karar_no ? "No " + kac(t.karar_no) : "yazıldı"}</small>` : ""}</summary>
+      ${d !== "gecmis" && t.meet ? (t.meet.includes("whatsapp") ? `<a class="ana-dugme toplanti-katil yk-wa" href="${kac(t.meet)}" target="_blank" rel="noopener">🟢 WhatsApp grubunu aç</a><p class="ipucu">Grup açılınca üstteki 📞 ya da 🎥 tuşuna basın; gruptaki herkes birlikte aranır.</p>` : `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>`) : ""}
+      <div class="toplanti-bolum"><b>📋 Gündem</b>${ykMaddeler(t.gundem).length ? `<ol class="yk-gundem">${ykMaddeler(t.gundem).map((x) => `<li>${kac(x)}</li>`).join("")}</ol>` : `<p><span class="ipucu">Gündem yazılmadı.</span></p>`}</div>
+      ${karar ? `<div class="toplanti-bolum not"><b>⚖️ Yönetim Kurulu Kararı</b>${ykKararGorunum(t)}${ykBelgeDugmeleri(t)}</div>` : d === "gecmis" ? `<p class="ipucu">Karar henüz yazılmadı.</p>` : ""}
+      ${duz ? `<div class="toplanti-dugmeler">
+        <button type="button" class="kucuk-dugme" data-yk-karar="${t.id}">⚖️ ${karar ? "Kararı düzenle" : "Kararları gir"}</button>
+        <button type="button" class="kucuk-dugme" data-yk-duzenle="${t.id}">✏️ Düzenle</button>
+        <button type="button" class="kucuk-dugme tehlike" data-yk-sil="${t.id}">🗑 Sil</button></div>` : ""}
+    </details>`;
+  }
+  function ykCiz() {
+    const v = ykVeri; if (!v) return;
+    ykSesDurdur();
+    const liste = v.toplantilar || [];
+    const gelen = liste.filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman));
+    const gecmis = liste.filter((t) => tDurum(t) === "gecmis");
+    const bul = (id) => liste.find((t) => t.id === id);
+    const form = v.yonetir && ykDuzen ? ykFormu(ykDuzen === "yeni" ? null : bul(ykDuzen)) : "";
+    const kart = (t, ac) => ykDuzen === t.id ? form : ykKarar === t.id && v.yonetir ? ykKararFormu(t) : ykKarti(t, ac);
+    $("#yktoplanti").innerHTML = `<h2 class="mis-sayfa-baslik">🏛️ YK Toplantıları</h2>
+      <p class="modul-alt">Yönetim Kurulu toplantıları: gündem, alınan kararlar ve karar belgesi. Yalnız YK Başkanı ve YK üyeleri görür.</p>
+      ${v.yonetir && !ykDuzen && !ykKarar ? `<button type="button" class="ana-dugme" data-yk-yeni>➕ Yeni YK toplantısı</button>` : ""}
+      ${ykDuzen === "yeni" ? form : ""}
+      <h3 class="toplanti-baslik">Yaklaşan toplantı${gelen.length > 1 ? "lar" : ""}</h3>
+      ${gelen.length ? gelen.map((t, i) => kart(t, i === 0)).join("") : `<p class="bos">Planlanmış toplantı yok.</p>`}
+      <h3 class="toplanti-baslik">Geçmiş toplantılar</h3>
+      ${gecmis.length ? gecmis.map((t, i) => kart(t, i === 0 && !gelen.length)).join("") : `<p class="bos">Henüz geçmiş toplantı yok.</p>`}`;
+    if (ykDuzen || ykKarar) setTimeout(() => $("#yktoplanti [data-yk-form], #yktoplanti [data-yk-karar-form]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+  // Sesli anlatım: tarayıcının konuşma tanıma özelliği (ücretsiz); konuşma durunca kendiliğinden yeniden başlar
+  let ykTanima = null, ykDinliyor = false;
+  function ykSesDurdur() { ykDinliyor = false; try { ykTanima?.stop(); } catch {} ykTanima = null; }
+  function ykSesBaslat(f) {
+    const T = window.SpeechRecognition || window.webkitSpeechRecognition; if (!T) return;
+    const tus = f.querySelector("[data-yk-mikrofon]"), ara = f.querySelector("[data-yk-ara]"), alan = f.ham;
+    const durum = () => { tus.textContent = ykDinliyor ? "⏹ Konuşmayı bitir" : "🎤 Konuşmaya başla"; tus.classList.toggle("dinliyor", ykDinliyor); if (!ykDinliyor) ara.hidden = true; };
+    ykDinliyor = true; durum();
+    const bas = () => {
+      const r = new T(); ykTanima = r; r.lang = "tr-TR"; r.continuous = true; r.interimResults = true;
+      r.onresult = (e) => {
+        let gecici = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const m = e.results[i][0].transcript.trim(); if (!m) continue;
+          if (e.results[i].isFinal) alan.value = (alan.value.trim() ? alan.value.trim() + " " : "") + m; else gecici += m + " ";
+        }
+        ara.textContent = gecici ? "… " + gecici : ""; ara.hidden = !gecici;
+      };
+      r.onerror = (e) => { if (["not-allowed", "service-not-allowed"].includes(e.error)) { ykDinliyor = false; durum(); mesaj("Mikrofon izni verilmedi. Klavyedeki 🎤 tuşuyla da anlatabilirsiniz."); } };
+      r.onend = () => { if (ykDinliyor && ykTanima === r) bas(); else durum(); };
+      try { r.start(); } catch { ykDinliyor = false; durum(); }
+    };
+    bas();
+  }
+  // ---- Word belgesi: şablon (yk-karar-sablon.json) doldurulur, tarayıcıda sıkıştırmasız zip olarak paketlenir ----
+  let ykSablon = null;
+  const xmlKac = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zipYap(dosyalar) {
+    const parcalar = [], merkez = []; let konum = 0; const enc = new TextEncoder();
+    for (const [ad, veri] of dosyalar) {
+      const a = enc.encode(ad), c = crc32(veri), y = new DataView(new ArrayBuffer(30));
+      y.setUint32(0, 0x04034b50, true); y.setUint16(4, 20, true); y.setUint16(8, 0, true); y.setUint16(12, 0x21, true);
+      y.setUint32(14, c, true); y.setUint32(18, veri.length, true); y.setUint32(22, veri.length, true); y.setUint16(26, a.length, true);
+      parcalar.push(new Uint8Array(y.buffer), a, veri);
+      const m = new DataView(new ArrayBuffer(46));
+      m.setUint32(0, 0x02014b50, true); m.setUint16(4, 20, true); m.setUint16(6, 20, true); m.setUint16(14, 0x21, true);
+      m.setUint32(16, c, true); m.setUint32(20, veri.length, true); m.setUint32(24, veri.length, true); m.setUint16(28, a.length, true); m.setUint32(42, konum, true);
+      merkez.push(new Uint8Array(m.buffer), a);
+      konum += 30 + a.length + veri.length;
+    }
+    const boy = merkez.reduce((s, x) => s + x.length, 0), son = new DataView(new ArrayBuffer(22));
+    son.setUint32(0, 0x06054b50, true); son.setUint16(8, dosyalar.length, true); son.setUint16(10, dosyalar.length, true); son.setUint32(12, boy, true); son.setUint32(16, konum, true);
+    return new Blob([...parcalar, ...merkez, new Uint8Array(son.buffer)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  }
+  async function ykBelge(t) {
+    if (!ykSablon) ykSablon = await (await fetch("yk-karar-sablon.json")).json();
+    const pBul = (s, im) => { const i = s.indexOf(im), a = s.lastIndexOf("<w:p ", i), b = s.indexOf("</w:p>", i) + 6; return [a, b]; };
+    let d = ykSablon["word/document.xml"].t;
+    d = d.replace("{{NO}}", xmlKac(t.karar_no || "")).replace("{{TARIH}}", xmlKac(ykTarih(t.karar_tarihi)));
+    let [a, b] = pBul(d, "{{GUNDEM}}"); const gp = d.slice(a, b);
+    d = d.slice(0, a) + (ykMaddeler(t.karar_gundem).map((x) => gp.replace("{{GUNDEM}}", xmlKac(x))).join("") || gp.replace("{{GUNDEM}}", "")) + d.slice(b);
+    [a, b] = pBul(d, "{{KARAR}}"); const kp = d.slice(a, b), bosB = d.indexOf("</w:p>", b) + 6, bos = d.slice(b, bosB);
+    d = d.slice(0, a) + ykParagraflar(t.kararlar).map((x) => kp.replace("{{KARAR}}", xmlKac(x))).join(bos) + bos + d.slice(bosB);
+    const enc = new TextEncoder();
+    const dosyalar = Object.entries(ykSablon).map(([ad, x]) => [ad, ad === "word/document.xml" ? enc.encode(d) : x.t !== undefined ? enc.encode(x.t) : Uint8Array.from(atob(x.b), (c) => c.charCodeAt(0))]);
+    dosyalar.sort((x, y) => (x[0] === "[Content_Types].xml" ? -1 : y[0] === "[Content_Types].xml" ? 1 : 0));
+    const ad = `YK Karar ${String(t.karar_no || "").replace(/[^\w-]/g, "") || "taslak"} - ${ykTarih(t.karar_tarihi).replace(/\//g, ".")}.docx`.replace(" - .docx", ".docx");
+    return new File([zipYap(dosyalar)], ad, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  }
+  $("#yktoplanti").addEventListener("click", async (e) => {
+    const bul = (id) => ykVeri.toplantilar.find((x) => x.id === Number(id));
+    if (e.target.closest("[data-yk-yeni]")) { ykDuzen = "yeni"; ykKarar = null; return ykCiz(); }
+    if (e.target.closest("[data-yk-vazgec]")) { ykDuzen = null; ykKarar = null; return ykCiz(); }
+    const dz = e.target.closest("[data-yk-duzenle]"); if (dz) { ykDuzen = Number(dz.dataset.ykDuzenle); ykKarar = null; return ykCiz(); }
+    const kr = e.target.closest("[data-yk-karar]"); if (kr) { ykKarar = Number(kr.dataset.ykKarar); ykDuzen = null; return ykCiz(); }
+    const dis = e.target.closest("[data-yk-dis]");
+    if (dis) {
+      const f = dis.closest("form"); ykSesDurdur();
+      if (!f.ham.value.trim()) { e.preventDefault(); return mesaj("Önce kararları anlatın ya da yazın."); }
+      const gun = f.karar_gundem.value.trim();
+      const istek = `${YK_DIS_KURAL}
+
+${gun ? `Toplantının gündemi:
+${gun}
+
+` : ""}YK Başkanının anlattıkları:
+${f.ham.value.trim()}`;
+      panoyaYaz(istek);
+      if (dis.dataset.ykDis === "claude") dis.href = "https://claude.ai/new?q=" + encodeURIComponent(istek);
+      const u = f.querySelector("[data-yk-uyari]"); u.hidden = false;
+      u.innerHTML = `📋 İstek kopyalandı, <b>${dis.dataset.ykDis === "claude" ? "Claude" : "Gemini"}</b> açılıyor. Yazı kutusuna <b>uzun basıp Yapıştır</b> deyin ve gönderin. Çıkan karar metnini <b>kopyalayın</b>, buraya dönüp <b>Karar metni</b> kutusuna yapıştırın.`;
+      return;
+    }
+    const mk = e.target.closest("[data-yk-mikrofon]"); if (mk) { if (ykDinliyor) { ykSesDurdur(); mk.textContent = "🎤 Konuşmaya başla"; mk.classList.remove("dinliyor"); e.target.closest("form").querySelector("[data-yk-ara]").hidden = true; } else ykSesBaslat(mk.closest("form")); return; }
+    const cv = e.target.closest("[data-yk-cevir]");
+    if (cv) {
+      const f = cv.closest("form"); ykSesDurdur();
+      const mt = f.querySelector("[data-yk-mikrofon]"); if (mt) { mt.textContent = "🎤 Konuşmaya başla"; mt.classList.remove("dinliyor"); }
+      if (!f.ham.value.trim()) return mesaj("Önce kararları anlatın ya da yazın.");
+      if (f.kararlar.value.trim() && !confirm("Karar metni yeniden yazılsın mı? Şu anki karar metni değişir.")) return;
+      cv.disabled = true; cv.textContent = "✨ Hazırlanıyor…";
+      try {
+        const r = await api("yk_karar_duzenle", { ham: f.ham.value, gundem: f.karar_gundem.value });
+        f.kararlar.value = r.kararlar.join("\n\n");
+        if (r.gundem?.length) f.karar_gundem.value = r.gundem.join("\n");
+        const u = f.querySelector("[data-yk-uyari]"); u.textContent = r.uyari ? "⚠️ " + r.uyari : ""; u.hidden = !r.uyari;
+        mesaj("Karar metni hazırlandı. Okuyup gerekirse düzeltin, sonra kaydedin.");
+        f.kararlar.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (err) {
+        // Yapay zeka kurulmamışsa ya da kota doluysa anlatılanlar olduğu gibi karar metnine aktarılır; elle düzenlenir
+        if (/kurulmadı|kota|yanıt vermedi/i.test(err.message || "")) {
+          f.kararlar.value = f.ham.value.trim().split(/\n\s*\n/).map((p) => { const x = p.replace(/\s+/g, " ").trim(); return x.charAt(0).toLocaleUpperCase("tr-TR") + x.slice(1); }).join("\n\n");
+          mesaj("Yapay zeka şu an kullanılamıyor; anlattıklarınız karar metnine olduğu gibi aktarıldı. Düzenleyip kaydedebilirsiniz.");
+        } else mesaj(err.message);
+      }
+      cv.disabled = false; cv.textContent = "✨ Karar diline çevir";
+      return;
+    }
+    const ind = e.target.closest("[data-yk-indir], [data-yk-paylas]");
+    if (ind) {
+      try {
+        const dosya = await ykBelge(bul(ind.dataset.ykIndir || ind.dataset.ykPaylas));
+        if (ind.dataset.ykPaylas) { try { await navigator.share({ files: [dosya], title: dosya.name }); } catch (err) { if (err?.name !== "AbortError") mesaj("Paylaşılamadı; indirip paylaşabilirsiniz."); } return; }
+        const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } catch { mesaj("Belge hazırlanamadı, tekrar deneyin."); }
+      return;
+    }
+    const s = e.target.closest("[data-yk-sil]"); if (!s) return;
+    const t = bul(s.dataset.ykSil);
+    if (!confirm(`${t ? tKisa(t.zaman) : "Bu"} tarihli YK toplantısı silinsin mi? Gündemi ve kararı da silinir.`)) return;
+    s.disabled = true;
+    try { await api("yk_toplanti_sil", { id: t.id }); mesaj("Toplantı silindi."); await ykToplantiAc(); }
+    catch (err) { mesaj(err.message); s.disabled = false; }
+  });
+  $("#yktoplanti").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    ykSesDurdur();
+    if (f.dataset.ykKararForm) {
+      d.disabled = true; d.textContent = "Kaydediliyor…";
+      try {
+        await api("yk_karar_kaydet", { id: Number(f.dataset.ykKararForm), karar_no: f.karar_no.value.trim(), karar_tarihi: f.karar_tarihi.value,
+          karar_gundem: f.karar_gundem.value, kararlar: f.kararlar.value, ham: f.ham.value });
+        mesaj("Karar kaydedildi. YK üyeleri de görebilir."); ykKarar = null; await ykToplantiAc();
+      } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+      return;
+    }
+    if (!f.zaman.value) return mesaj("Toplantının tarihini ve saatini seçin.");
+    d.disabled = true; d.textContent = "Kaydediliyor…";
+    try {
+      const r = await api("yk_toplanti_kaydet", { id: f.dataset.ykForm ? Number(f.dataset.ykForm) : undefined, zaman: new Date(f.zaman.value).toISOString(), gundem: f.gundem.value, meet: f.meet.value.trim() });
+      mesaj(r.bildirildi ? "Toplantı kaydedildi. Size ve YK üyelerine bildirildi." : "Kaydedildi.");
+      ykDuzen = null; await ykToplantiAc();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
   });
 
@@ -6209,6 +6435,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-takip"); misTakipAc(null, null); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#taziye-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#taziye"); taziyeAc(); });
+  $("#yktoplanti-ac").addEventListener("click", () => { ykDuzen = null; ykKarar = null; history.pushState({ yk: 1 }, "", "#yk-toplanti"); ykToplantiAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
   $("#program-ac").addEventListener("click", () => {
@@ -6343,6 +6570,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin");
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
+    if (location.hash === "#yk-toplanti") return ykToplantiAc();
     if (location.hash === "#temsilciler-grubu") return tgAc();
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
