@@ -4931,10 +4931,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     return `<div class="yk-karar-belge tg-karar-belge">
       <p class="tg-ust"><span><b>Karar No:</b> ${kac(t.karar_no || "")}</span><span><b>Tarihi:</b> ${kac(tgUzunTarih(t.karar_tarihi))}</span></p>
       ${t.karar_konu ? `<p class="yk-bas"><b>Konusu:</b> ${kac(t.karar_konu)}</p>` : ""}
-      <p class="yk-bas"><b>Toplantıya Katılan Üyeler:</b></p>
-      <ul class="tg-kisiler">${kisi.map((x) => `<li>${kac(tgKisiAdi(x))}${maz.has(x.ad) ? " <i>– Mazeretli</i>" : ""}</li>`).join("")}</ul>
       <p><b>Tavsiye Kararları:</b> ${kac(t.karar_giris || "")}</p>
       <ol class="tg-maddeler">${k.map((x, i) => `<li><u>${tgHarf(i)}.</u> ${kac(x)}</li>`).join("")}</ol>
+      <p class="yk-bas"><b>Toplantıya Katılan Üyeler ve İmzaları:</b></p>
+      <ul class="tg-kisiler">${kisi.map((x) => `<li>${kac(tgKisiAdi(x))}${maz.has(x.ad) ? " <i>– Mazeretli</i>" : ""}</li>`).join("")}</ul>
     </div>`;
   }
   const tgBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-indir="${t.id}">📄 Word belgesini indir</button>${navigator.canShare ? `<button type="button" class="kucuk-dugme" data-tg-paylas="${t.id}">📤 Paylaş</button>` : ""}</div>`;
@@ -4974,20 +4974,21 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const BOS = P("");
     const kisi = tgKisiler(t), maz = new Set(t.mazeretli || []), yari = Math.ceil(kisi.length / 2);
     const G = [3000, 1819, 3000, 1819], gri = `<w:shd w:val="clear" w:color="auto" w:fill="BFBFBF"/>`;
-    const H = (x, w, sh = "") => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${sh}</w:tcPr>${P(R(x), { jc: "left" })}</w:tc>`;
+    const H = (x, w, sh = "") => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${sh}<w:vAlign w:val="center"/></w:tcPr>${P(R(x), { jc: "left" })}</w:tc>`;
     const kenar = ["top", "left", "bottom", "right", "insideH", "insideV"].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join("");
-    let satirlar = `<w:tr>${["Adı Soyadı", "İmzası", "Adı Soyadı", "İmzası"].map((x, i) => H(x, G[i], gri)).join("")}</w:tr>`;
+    let satirlar = `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${["Adı Soyadı", "İmzası", "Adı Soyadı", "İmzası"].map((x, i) => H(x, G[i], gri)).join("")}</w:tr>`;
     for (let i = 0; i < yari; i++) {
       const a = kisi[i], b = kisi[i + yari];
-      satirlar += `<w:tr><w:trPr><w:trHeight w:val="400"/></w:trPr>${H(a ? tgKisiAdi(a) : "", G[0])}${H(a && maz.has(a.ad) ? "Mazeretli" : "", G[1])}${H(b ? tgKisiAdi(b) : "", G[2])}${H(b && maz.has(b.ad) ? "Mazeretli" : "", G[3])}</w:tr>`;
+      satirlar += `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="620"/></w:trPr>${H(a ? tgKisiAdi(a) : "", G[0])}${H(a && maz.has(a.ad) ? "Mazeretli" : "", G[1])}${H(b ? tgKisiAdi(b) : "", G[2])}${H(b && maz.has(b.ad) ? "Mazeretli" : "", G[3])}</w:tr>`;
     }
     const tablo = `<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblBorders>${kenar}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${G.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${satirlar}</w:tbl>`;
     const maddeler = ykParagraflar(t.kararlar).map((x, i) => P(R(tgHarf(i) + ".", { u: true }) + TAB + R(x), { after: 200, ind: `<w:ind w:left="720" w:hanging="360"/>` })).join("");
     const govde = BOS + BOS
       + P(R("Karar No: ", { b: true }) + R(t.karar_no || "") + TAB + R("Tarihi: ", { b: true }) + R(tgUzunTarih(t.karar_tarihi)), { tabs: `<w:tabs><w:tab w:val="left" w:pos="6000"/></w:tabs>`, jc: "left" })
       + BOS + (t.karar_konu ? P(R("Konusu: ", { b: true }) + R(t.karar_konu), { jc: "left" }) + BOS : "")
-      + P(R("Toplantıya Katılan Üyeler ve İmzaları:", { b: true }), { jc: "left", after: 80 }) + tablo + BOS
-      + P(R("Tavsiye Kararları: ", { b: true }) + R(t.karar_giris || ""), { after: 200 }) + maddeler;
+      + P(R("Tavsiye Kararları: ", { b: true }) + R(t.karar_giris || ""), { after: 200 }) + maddeler
+      // İmza tablosu kararların altında (2026-12-03, kullanıcı isteği): kararlar sonradan ıslak imzayla imzalanır
+      + BOS + P(R("Toplantıya Katılan Üyeler ve İmzaları:", { b: true }), { jc: "left", after: 80 }) + tablo;
     const d = bas + govde + son;
     const enc = new TextEncoder();
     // Logo sağ üstte, YK kararındaki gibi (2026-12-03, kullanıcı isteği)
