@@ -4906,33 +4906,100 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <label>Google Meet bağlantısı<input name="meet" inputmode="url" placeholder="https://meet.google.com/abc-defg-hij" value="${kac(t ? t.meet || "" : son)}"></label>
       <p class="ipucu">Haftalık toplantının bağlantısı genelde aynıdır; son girdiğiniz bağlantı kendiliğinden yazılır.</p>
       <label>Gündem<textarea name="gundem" rows="5" maxlength="4000" placeholder="1. …&#10;2. …">${kac(t?.gundem || "")}</textarea></label>
-      ${t ? toplantiSesBolumu() : ""}
       <label>Toplantı notu <small>(toplantıdan sonra)</small><textarea name="notlar" rows="6" maxlength="10000" placeholder="Konuşulanlar, alınan kararlar…">${kac(t?.notlar || "")}</textarea></label>
       <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-toplanti-vazgec>Vazgeç</button></div>
       ${t ? "" : `<p class="ipucu">Kaydedince YK Başkanı, YK üyeleri ve TG üyelerine bildirim gider; toplantıdan 1,5 saat önce ve 20 dakika önce iki kez hatırlatma gider (20 dakika öncekine dokununca Meet açılır).</p>`}
     </form>`;
   }
-  // TG toplantı notu (2026-12-03): YK toplantılarındaki gibi sesli anlatılır, yapay zeka (Gemini, ücretsiz) toplantı notu diline çevirir
-  function toplantiSesBolumu() {
+  // ---------- TG kararları (2026-12-03, kullanıcı isteği): örnek "TG Karar No 16" biçiminde, sol üstte Sporkent logolu Word belgesi.
+  // Kararlar YK kararları gibi sesli anlatılır, yapay zeka (Gemini, ücretsiz) karar diline çevirir. İmza tablosunda o günkü TG üyeleri
+  // (TG Başkanı, TG üyeleri, YK Başkanı, YK üyeleri; parsel temsilcileri PT) yer alır; liste karar kaydedilince sabitlenir.
+  let tgKarar = null;
+  const tgHarf = (i) => "abcçdefgğhıijklmnoöprsştuüvyz"[i] || String(i + 1);
+  const tgKisiler = (t) => (t.katilimcilar?.length ? t.katilimcilar : toplantiVeri?.katilimcilar) || [];
+  const tgKisiAdi = (k) => k.ad + (k.etiket ? ` (${k.etiket})` : "");
+  const tgUzunTarih = (g) => g ? new Date(g + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "";
+  function tgKararGorunum(t) {
+    const k = ykParagraflar(t.kararlar), kisi = tgKisiler(t), maz = new Set(t.mazeretli || []);
+    return `<div class="yk-karar-belge tg-karar-belge">
+      <p class="tg-ust"><span><b>Karar No:</b> ${kac(t.karar_no || "")}</span><span><b>Tarihi:</b> ${kac(tgUzunTarih(t.karar_tarihi))}</span></p>
+      ${t.karar_konu ? `<p class="yk-bas"><b>Konusu:</b> ${kac(t.karar_konu)}</p>` : ""}
+      <p class="yk-bas"><b>Toplantıya Katılan Üyeler:</b></p>
+      <ul class="tg-kisiler">${kisi.map((x) => `<li>${kac(tgKisiAdi(x))}${maz.has(x.ad) ? " <i>– Mazeretli</i>" : ""}</li>`).join("")}</ul>
+      <p><b>Tavsiye Kararları:</b> ${kac(t.karar_giris || "")}</p>
+      <ol class="tg-maddeler">${k.map((x, i) => `<li><u>${tgHarf(i)}.</u> ${kac(x)}</li>`).join("")}</ol>
+    </div>`;
+  }
+  const tgBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-indir="${t.id}">📄 Word belgesini indir</button>${navigator.canShare ? `<button type="button" class="kucuk-dugme" data-tg-paylas="${t.id}">📤 Paylaş</button>` : ""}</div>`;
+  function tgKararFormu(t) {
+    const sonNo = Math.max(0, ...(toplantiVeri.toplantilar || []).map((x) => parseInt(x.karar_no, 10)).filter((n) => n > 0));
     const ses = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-    return `<div class="yk-ses">
-        <b>🎤 Toplantıda konuşulanları anlatın</b>
-        <p class="ipucu">${ses ? "Mikrofon tuşuna basıp konuşulanları ve alınan kararları konuşur gibi anlatın; söyledikleriniz aşağıya yazılır. Bitince yeniden basın." : "Klavyenizdeki 🎤 mikrofon tuşuna basıp konuşulanları anlatın; söyledikleriniz aşağıya yazılır."} Sonra <b>✨ Toplantı notuna çevir</b>e basın.</p>
+    const maz = new Set(t.mazeretli || []);
+    return `<form class="kart toplanti-form yk-karar-form" data-tg-karar-form="${t.id}">
+      <h3>⚖️ Temsilciler Grubu Kararı</h3>
+      <div class="yk-karar-ust"><label>Karar No<input name="karar_no" inputmode="numeric" maxlength="20" value="${kac(t.karar_no || (sonNo ? String(sonNo + 1) : ""))}"></label>
+        <label>Tarihi<input type="date" name="karar_tarihi" value="${kac(t.karar_tarihi || ykYerelGun(t.zaman))}"></label></div>
+      <div class="yk-ses">
+        <b>🎤 Kararları anlatın</b>
+        <p class="ipucu">${ses ? "Mikrofon tuşuna basıp alınan tavsiye kararlarını konuşur gibi anlatın; söyledikleriniz aşağıya yazılır. Bitince yeniden basın." : "Klavyenizdeki 🎤 mikrofon tuşuna basıp alınan kararları anlatın; söyledikleriniz aşağıya yazılır."} Sonra <b>✨ Karar diline çevir</b>e basın.</p>
         ${ses ? `<button type="button" class="ana-dugme yk-mikrofon" data-yk-mikrofon>🎤 Konuşmaya başla</button><p class="ipucu yk-ara" data-yk-ara hidden></p>` : ""}
-        <textarea name="ham" rows="4" maxlength="20000"></textarea>
-        <button type="button" class="ana-dugme yk-cevir" data-tg-cevir>✨ Toplantı notuna çevir</button>
+        <textarea name="ham" rows="5" maxlength="20000">${kac(t.ham || "")}</textarea>
+        <button type="button" class="ana-dugme yk-cevir" data-tg-cevir>✨ Karar diline çevir</button>
         <p class="ipucu" data-yk-uyari hidden></p>
-      </div>`;
+      </div>
+      <label>Konusu<input name="karar_konu" maxlength="500" value="${kac(t.karar_konu || "")}"></label>
+      <label>Giriş <small>(Tavsiye Kararları: …)</small><textarea name="karar_giris" rows="3" maxlength="3000">${kac(t.karar_giris || "")}</textarea></label>
+      <label>Kararlar <small>(her karar ayrı paragraf, aralarında boş satır; a., b., c. kendiliğinden eklenir)</small><textarea name="kararlar" rows="9" maxlength="20000">${kac(t.kararlar || "")}</textarea></label>
+      <fieldset class="tg-katilim"><legend>Katılmayanları işaretleyin <small>(belgede “Mazeretli” yazar)</small></legend>
+        ${tgKisiler(t).map((x) => `<label class="tg-kisi"><input type="checkbox" name="mazeretli" value="${kac(x.ad)}" ${maz.has(x.ad) ? "checked" : ""}> ${kac(tgKisiAdi(x))}</label>`).join("")}
+      </fieldset>
+      <div class="toplanti-form-dugmeler"><button type="submit" class="ana-dugme">💾 Kaydet</button><button type="button" class="ikincil" data-tg-vazgec>Vazgeç</button></div>
+    </form>`;
+  }
+  // Word belgesi: YK karar şablonunun logolu üst bilgisi ve biçemleri kullanılır, gövde örnek TG kararına göre kurulur
+  async function tgBelge(t) {
+    if (!ykSablon) ykSablon = await (await fetch("yk-karar-sablon.json")).json();
+    const yk = ykSablon["word/document.xml"].t, bas = yk.slice(0, yk.indexOf("<w:body>") + 8), son = yk.slice(yk.indexOf("<w:sectPr"));
+    const F = `<w:rFonts w:ascii="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>`;
+    const R = (x, o = {}) => `<w:r><w:rPr>${F}${o.b ? "<w:b/><w:bCs/>" : ""}${o.u ? `<w:u w:val="single"/>` : ""}<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${xmlKac(x)}</w:t></w:r>`;
+    const TAB = `<w:r><w:rPr>${F}<w:sz w:val="24"/></w:rPr><w:tab/></w:r>`;
+    const P = (r, o = {}) => `<w:p><w:pPr>${o.tabs || ""}<w:spacing w:after="${o.after || 0}" w:line="240" w:lineRule="auto"/>${o.ind || ""}<w:jc w:val="${o.jc || "both"}"/></w:pPr>${r}</w:p>`;
+    const BOS = P("");
+    const kisi = tgKisiler(t), maz = new Set(t.mazeretli || []), yari = Math.ceil(kisi.length / 2);
+    const G = [3000, 1819, 3000, 1819], gri = `<w:shd w:val="clear" w:color="auto" w:fill="BFBFBF"/>`;
+    const H = (x, w, sh = "") => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${sh}</w:tcPr>${P(R(x), { jc: "left" })}</w:tc>`;
+    const kenar = ["top", "left", "bottom", "right", "insideH", "insideV"].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join("");
+    let satirlar = `<w:tr>${["Adı Soyadı", "İmzası", "Adı Soyadı", "İmzası"].map((x, i) => H(x, G[i], gri)).join("")}</w:tr>`;
+    for (let i = 0; i < yari; i++) {
+      const a = kisi[i], b = kisi[i + yari];
+      satirlar += `<w:tr><w:trPr><w:trHeight w:val="400"/></w:trPr>${H(a ? tgKisiAdi(a) : "", G[0])}${H(a && maz.has(a.ad) ? "Mazeretli" : "", G[1])}${H(b ? tgKisiAdi(b) : "", G[2])}${H(b && maz.has(b.ad) ? "Mazeretli" : "", G[3])}</w:tr>`;
+    }
+    const tablo = `<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblBorders>${kenar}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${G.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${satirlar}</w:tbl>`;
+    const maddeler = ykParagraflar(t.kararlar).map((x, i) => P(R(tgHarf(i) + ".", { u: true }) + TAB + R(x), { after: 200, ind: `<w:ind w:left="720" w:hanging="360"/>` })).join("");
+    const govde = BOS + BOS
+      + P(R("Karar No: ", { b: true }) + R(t.karar_no || "") + TAB + R("Tarihi: ", { b: true }) + R(tgUzunTarih(t.karar_tarihi)), { tabs: `<w:tabs><w:tab w:val="left" w:pos="6000"/></w:tabs>`, jc: "left" })
+      + BOS + (t.karar_konu ? P(R("Konusu: ", { b: true }) + R(t.karar_konu), { jc: "left" }) + BOS : "")
+      + P(R("Toplantıya Katılan Üyeler ve İmzaları:", { b: true }), { jc: "left", after: 80 }) + tablo + BOS
+      + P(R("Tavsiye Kararları: ", { b: true }) + R(t.karar_giris || ""), { after: 200 }) + maddeler;
+    const d = bas + govde + son;
+    const enc = new TextEncoder();
+    // TG kararında logo sol üstte (YK kararında sağ üstte)
+    const ust = ykSablon["word/header1.xml"].t.replace('<w:jc w:val="right"/>', '<w:jc w:val="left"/>');
+    const dosyalar = Object.entries(ykSablon).map(([ad, x]) => [ad, ad === "word/document.xml" ? enc.encode(d) : ad === "word/header1.xml" ? enc.encode(ust) : x.t !== undefined ? enc.encode(x.t) : Uint8Array.from(atob(x.b), (c) => c.charCodeAt(0))]);
+    dosyalar.sort((x, y) => (x[0] === "[Content_Types].xml" ? -1 : y[0] === "[Content_Types].xml" ? 1 : 0));
+    const ad = `TG Karar No ${String(t.karar_no || "").replace(/[^\w-]/g, "") || "taslak"} - ${ykTarih(t.karar_tarihi).replace(/\//g, ".")}.docx`.replace(" - .docx", ".docx");
+    return new File([zipYap(dosyalar)], ad, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
   function toplantiKarti(t, ac) {
     const d = tDurum(t), duz = toplantiVeri.ekleyebilir;
     return `<details class="kart toplanti-kart toplanti-${d}" ${ac ? "open" : ""}>
-      <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>${kac(t.baslik)}</b>${d === "gecmis" && t.notlar ? `<small>📝 Not var</small>` : ""}</summary>
+      <summary><span class="toplanti-tarih">${d === "simdi" ? "🔴 Şu an · " : ""}${kac(tZaman(t.zaman))}</span><b>${kac(t.baslik)}</b>${t.kararlar ? `<small>⚖️ Karar${t.karar_no ? " No " + kac(t.karar_no) : ""}</small>` : d === "gecmis" && t.notlar ? `<small>📝 Not var</small>` : ""}</summary>
       ${d !== "gecmis" && t.meet ? `<a class="ana-dugme toplanti-katil" href="${kac(t.meet)}" target="_blank" rel="noopener">🎥 Toplantıya katıl</a>` : ""}
       ${d !== "gecmis" && !t.meet ? `<p class="ipucu">Toplantı bağlantısı henüz eklenmedi.</p>` : ""}
       <div class="toplanti-bolum"><b>📋 Gündem</b><p>${t.gundem ? cokSatir(t.gundem) : `<span class="ipucu">Gündem yazılmadı.</span>`}</p></div>
       ${t.notlar || d === "gecmis" ? `<div class="toplanti-bolum not"><b>📝 Toplantı notu</b><p>${t.notlar ? cokSatir(t.notlar) : `<span class="ipucu">Not yazılmadı.</span>`}</p></div>` : ""}
-      ${duz ? `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-toplanti-duzenle="${t.id}">✏️ ${d === "gecmis" && !t.notlar ? "Not ekle / düzenle" : "Düzenle"}</button><button type="button" class="kucuk-dugme tehlike" data-toplanti-sil="${t.id}">🗑 Sil</button></div>` : ""}
+      ${t.kararlar ? `<div class="toplanti-bolum"><b>⚖️ TG Kararı${t.karar_no ? " No " + kac(t.karar_no) : ""}</b>${tgKararGorunum(t)}${tgBelgeDugmeleri(t)}</div>` : ""}
+      ${duz ? `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-karar="${t.id}">⚖️ ${t.kararlar ? "Kararı düzenle" : "Kararları gir"}</button><button type="button" class="kucuk-dugme" data-toplanti-duzenle="${t.id}">✏️ ${d === "gecmis" && !t.notlar ? "Not ekle / düzenle" : "Düzenle"}</button><button type="button" class="kucuk-dugme tehlike" data-toplanti-sil="${t.id}">🗑 Sil</button></div>` : ""}
     </details>`;
   }
   function toplantiCiz() {
@@ -4940,42 +5007,58 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     const liste = v.toplantilar || [];
     const gelen = liste.filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman));
     const gecmis = liste.filter((t) => tDurum(t) === "gecmis");
-    const form = v.ekleyebilir && toplantiDuzen ? toplantiFormu(toplantiDuzen === "yeni" ? null : liste.find((t) => t.id === toplantiDuzen)) : "";
+    const form = v.ekleyebilir && toplantiDuzen ? toplantiFormu(toplantiDuzen === "yeni" ? null : liste.find((t) => t.id === toplantiDuzen))
+      : v.ekleyebilir && tgKarar && liste.some((t) => t.id === tgKarar) ? tgKararFormu(liste.find((t) => t.id === tgKarar)) : "";
+    const formMu = (t) => toplantiDuzen === t.id || (!toplantiDuzen && tgKarar === t.id);
     $("#toplanti").innerHTML = `
       <p class="modul-alt">Temsilciler Grubu'nun Google Meet toplantıları: gündem, katılma bağlantısı ve toplantı notları. YK Başkanı ve YK üyeleri de katılır.</p>
       ${v.ekleyebilir && !toplantiDuzen ? `<button type="button" class="ana-dugme" data-toplanti-yeni>➕ Yeni toplantı ekle</button>` : ""}
       ${toplantiDuzen === "yeni" ? form : ""}
       <h3 class="toplanti-baslik">Yaklaşan toplantı${gelen.length > 1 ? "lar" : ""}</h3>
-      ${gelen.length ? gelen.map((t, i) => toplantiDuzen === t.id ? form : toplantiKarti(t, i === 0)).join("") : `<p class="bos">Planlanmış toplantı yok.</p>`}
+      ${gelen.length ? gelen.map((t, i) => formMu(t) ? form : toplantiKarti(t, i === 0)).join("") : `<p class="bos">Planlanmış toplantı yok.</p>`}
       <h3 class="toplanti-baslik">Geçmiş toplantılar</h3>
-      ${gecmis.length ? gecmis.map((t) => toplantiDuzen === t.id ? form : toplantiKarti(t, false)).join("") : `<p class="bos">Henüz geçmiş toplantı yok.</p>`}`;
-    if (toplantiDuzen) setTimeout(() => $("#toplanti [data-toplanti-form]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      ${gecmis.length ? gecmis.map((t) => formMu(t) ? form : toplantiKarti(t, false)).join("") : `<p class="bos">Henüz geçmiş toplantı yok.</p>`}`;
+    if (toplantiDuzen || tgKarar) setTimeout(() => $("#toplanti [data-toplanti-form], #toplanti [data-tg-karar-form]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
   $("#toplanti").addEventListener("click", async (e) => {
-    if (e.target.closest("[data-toplanti-yeni]")) { toplantiDuzen = "yeni"; return toplantiCiz(); }
-    if (e.target.closest("[data-toplanti-vazgec]")) { ykSesDurdur(); toplantiDuzen = null; return toplantiCiz(); }
+    if (e.target.closest("[data-toplanti-yeni]")) { toplantiDuzen = "yeni"; tgKarar = null; return toplantiCiz(); }
+    if (e.target.closest("[data-toplanti-vazgec], [data-tg-vazgec]")) { ykSesDurdur(); toplantiDuzen = null; tgKarar = null; return toplantiCiz(); }
+    const tk = e.target.closest("[data-tg-karar]"); if (tk) { ykSesDurdur(); tgKarar = Number(tk.dataset.tgKarar); toplantiDuzen = null; return toplantiCiz(); }
+    const ind = e.target.closest("[data-tg-indir], [data-tg-paylas]");
+    if (ind) {
+      try {
+        const dosya = await tgBelge(toplantiVeri.toplantilar.find((x) => x.id === Number(ind.dataset.tgIndir || ind.dataset.tgPaylas)));
+        if (ind.dataset.tgPaylas) { try { await navigator.share({ files: [dosya], title: dosya.name }); } catch (err) { if (err?.name !== "AbortError") mesaj("Paylaşılamadı; indirip paylaşabilirsiniz."); } return; }
+        const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } catch { mesaj("Belge hazırlanamadı, tekrar deneyin."); }
+      return;
+    }
     const mk = e.target.closest("[data-yk-mikrofon]");
     if (mk) { if (ykDinliyor) { ykSesDurdur(); mk.textContent = "🎤 Konuşmaya başla"; mk.classList.remove("dinliyor"); mk.closest("form").querySelector("[data-yk-ara]").hidden = true; } else ykSesBaslat(mk.closest("form")); return; }
     const cv = e.target.closest("[data-tg-cevir]");
     if (cv) {
       const f = cv.closest("form"); ykSesDurdur();
       const mt = f.querySelector("[data-yk-mikrofon]"); if (mt) { mt.textContent = "🎤 Konuşmaya başla"; mt.classList.remove("dinliyor"); }
-      if (!f.ham.value.trim()) return mesaj("Önce konuşulanları anlatın ya da yazın.");
-      if (f.notlar.value.trim() && !confirm("Toplantı notu yeniden yazılsın mı? Şu anki not değişir.")) return;
+      if (!f.ham.value.trim()) return mesaj("Önce kararları anlatın ya da yazın.");
+      if (f.kararlar.value.trim() && !confirm("Karar metni yeniden yazılsın mı? Şu anki karar metni değişir.")) return;
+      const t = toplantiVeri.toplantilar.find((x) => x.id === Number(f.dataset.tgKararForm));
       cv.disabled = true; cv.textContent = "✨ Hazırlanıyor…";
       try {
-        const r = await api("toplanti_not_duzenle", { ham: f.ham.value, gundem: f.gundem.value });
-        f.notlar.value = r.notlar;
+        const r = await api("tg_karar_duzenle", { ham: f.ham.value, gundem: t?.gundem || "" });
+        f.kararlar.value = r.kararlar.join("\n\n");
+        if (r.konu) f.karar_konu.value = r.konu;
+        if (r.giris) f.karar_giris.value = r.giris;
         const u = f.querySelector("[data-yk-uyari]"); u.textContent = r.uyari ? "⚠️ " + r.uyari : ""; u.hidden = !r.uyari;
-        mesaj("Toplantı notu hazırlandı. Okuyup gerekirse düzeltin, sonra kaydedin.");
-        f.notlar.scrollIntoView({ behavior: "smooth", block: "center" });
+        mesaj("Karar metni hazırlandı. Okuyup gerekirse düzeltin, sonra kaydedin.");
+        f.karar_konu.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
         if (/kurulmadı|kota|yanıt vermedi/i.test(err.message || "")) {
-          f.notlar.value = f.ham.value.trim();
-          mesaj("Yapay zeka şu an kullanılamıyor; anlattıklarınız nota olduğu gibi aktarıldı. Düzenleyip kaydedebilirsiniz.");
+          f.kararlar.value = f.ham.value.trim().split(/\n\s*\n/).map((p) => { const x = p.replace(/\s+/g, " ").trim(); return x.charAt(0).toLocaleUpperCase("tr-TR") + x.slice(1); }).join("\n\n");
+          mesaj("Yapay zeka şu an kullanılamıyor; anlattıklarınız karar metnine olduğu gibi aktarıldı. Düzenleyip kaydedebilirsiniz.");
         } else mesaj(err.message);
       }
-      cv.disabled = false; cv.textContent = "✨ Toplantı notuna çevir";
+      cv.disabled = false; cv.textContent = "✨ Karar diline çevir";
       return;
     }
     const dz = e.target.closest("[data-toplanti-duzenle]");
@@ -4990,6 +5073,19 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   $("#toplanti").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
+    if (f.dataset.tgKararForm) {
+      ykSesDurdur();
+      if (!f.kararlar.value.trim()) return mesaj("Karar metni boş. Kararları anlatıp ✨ Karar diline çevir'e basın ya da yazın.");
+      d.disabled = true; d.textContent = "Kaydediliyor…";
+      try {
+        await api("tg_karar_kaydet", { id: Number(f.dataset.tgKararForm), karar_no: f.karar_no.value.trim(), karar_tarihi: f.karar_tarihi.value,
+          karar_konu: f.karar_konu.value, karar_giris: f.karar_giris.value, kararlar: f.kararlar.value, ham: f.ham.value,
+          mazeretli: [...f.querySelectorAll("[name=mazeretli]:checked")].map((x) => x.value) });
+        mesaj("TG kararı kaydedildi. Word belgesini kartın içinden indirebilirsiniz.");
+        tgKarar = null; await toplantiAc();
+      } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+      return;
+    }
     if (!f.zaman.value) return mesaj("Toplantının tarihini ve saatini seçin.");
     ykSesDurdur();
     d.disabled = true; d.textContent = "Kaydediliyor…";
