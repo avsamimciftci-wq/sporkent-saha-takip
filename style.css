@@ -2310,3 +2310,6 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .wa-as-sec b { color: #54656f; margin-left: 2px; }
 .wa-as-sec.secili { background: #d9fdd3; border-color: #00a884; font-weight: 700; }
 .wa-as-oylar { flex: 0 0 auto; padding: 7px 12px; color: #008069; font-weight: 700; }
+.tg-baskan-imza { display: flex; flex-direction: column; align-items: center; width: 50%; margin: 14px 0 0 auto; text-align: center; font-size: 14px; }
+.tg-baskan-imza small { margin-top: 34px; padding-top: 2px; border-top: 1px dotted #888; min-width: 120px; color: #666; }
+.tg-karar-belge p.tg-yonetmelik { margin: 16px 0 0; font-size: 11.5px; font-style: italic; color: #666; line-height: 1.35; }

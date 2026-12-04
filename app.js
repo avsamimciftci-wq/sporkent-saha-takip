@@ -4975,6 +4975,13 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   const tgHarf = (i) => "abcçdefgğhıijklmnoöprsştuüvyz"[i] || String(i + 1);
   const tgKisiler = (t) => (t.katilimcilar?.length ? t.katilimcilar : toplantiVeri?.katilimcilar) || [];
   const tgKisiAdi = (k) => k.ad + (k.etiket ? ` (${k.etiket})` : "");
+  // Kooperatif çalışma yönetmeliği hükmü ve TG Başkanı imza yeri her kararın altında (2026-12-04, kullanıcı isteği)
+  const TG_YONETMELIK = "Sporkent Çalışma Yönetmeliği gereğince; “Toplantının elektronik ortamda yapılması halinde tutanak sadece başkan tarafından imzalanarak deftere yapıştırılır. Grup üyeleri ilk fiziki toplantılarında bu tutanağı imzalar.”";
+  const tgBaskanAdi = (t) => {
+    const b = tgKisiler(t).find((x) => /TG Bşk/.test(x.etiket || ""));
+    const ad = (b?.ad || "Ali Özkaya").trim().split(/\s+/);
+    return ad.length > 1 ? [...ad.slice(0, -1), ad.at(-1).toLocaleUpperCase("tr-TR")].join(" ") : ad[0];
+  };
   const tgUzunTarih = (g) => g ? new Date(g + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "";
   function tgKararGorunum(t) {
     const k = ykParagraflar(t.kararlar), kisi = tgKisiler(t), maz = new Set(t.mazeretli || []);
@@ -4985,6 +4992,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       <ol class="tg-maddeler">${k.map((x, i) => `<li><u>${tgHarf(i)}.</u> ${kac(x)}</li>`).join("")}</ol>
       <p class="yk-bas"><b>Toplantıya Katılan Üyeler ve İmzaları:</b></p>
       <ul class="tg-kisiler">${kisi.map((x) => `<li>${kac(tgKisiAdi(x))}${maz.has(x.ad) ? " <i>– Mazeretli</i>" : ""}</li>`).join("")}</ul>
+      <div class="tg-baskan-imza"><b>TG Başkanı</b><span>${kac(tgBaskanAdi(t))}</span><small>İmza</small></div>
+      <p class="tg-yonetmelik">${kac(TG_YONETMELIK)}</p>
     </div>`;
   }
   const tgBelgeDugmeleri = (t) => `<div class="toplanti-dugmeler"><button type="button" class="kucuk-dugme" data-tg-indir="${t.id}">📄 Word belgesini indir</button></div>`;
@@ -5018,10 +5027,11 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     if (!ykSablon) ykSablon = await (await fetch("yk-karar-sablon.json")).json();
     const yk = ykSablon["word/document.xml"].t, bas = yk.slice(0, yk.indexOf("<w:body>") + 8), son = yk.slice(yk.indexOf("<w:sectPr"));
     const F = `<w:rFonts w:ascii="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>`;
-    const R = (x, o = {}) => `<w:r><w:rPr>${F}${o.b ? "<w:b/><w:bCs/>" : ""}${o.u ? `<w:u w:val="single"/>` : ""}<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${xmlKac(x)}</w:t></w:r>`;
+    const R = (x, o = {}) => `<w:r><w:rPr>${F}${o.b ? "<w:b/><w:bCs/>" : ""}${o.i ? "<w:i/><w:iCs/>" : ""}${o.u ? `<w:u w:val="single"/>` : ""}<w:sz w:val="${o.sz || 24}"/><w:szCs w:val="${o.sz || 24}"/></w:rPr><w:t xml:space="preserve">${xmlKac(x)}</w:t></w:r>`;
     const TAB = `<w:r><w:rPr>${F}<w:sz w:val="24"/></w:rPr><w:tab/></w:r>`;
-    const P = (r, o = {}) => `<w:p><w:pPr>${o.tabs || ""}<w:spacing w:after="${o.after || 0}" w:line="240" w:lineRule="auto"/>${o.ind || ""}<w:jc w:val="${o.jc || "both"}"/></w:pPr>${r}</w:p>`;
+    const P = (r, o = {}) => `<w:p><w:pPr>${o.keep ? "<w:keepNext/><w:keepLines/>" : ""}${o.tabs || ""}<w:spacing w:after="${o.after || 0}" w:line="240" w:lineRule="auto"/>${o.ind || ""}<w:jc w:val="${o.jc || "both"}"/></w:pPr>${r}</w:p>`;
     const BOS = P("");
+    const KB = P("", { keep: true }), SAG = { jc: "center", keep: true, ind: `<w:ind w:left="5600"/>` };
     const kisi = tgKisiler(t), maz = new Set(t.mazeretli || []), yari = Math.ceil(kisi.length / 2);
     const G = [3000, 1819, 3000, 1819], gri = `<w:shd w:val="clear" w:color="auto" w:fill="BFBFBF"/>`;
     const H = (x, w, sh = "") => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${sh}<w:vAlign w:val="center"/></w:tcPr>${P(R(x), { jc: "left" })}</w:tc>`;
@@ -5038,7 +5048,11 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
       + BOS + (t.karar_konu ? P(R("Konusu: ", { b: true }) + R(t.karar_konu), { jc: "left" }) + BOS : "")
       + P(R("Tavsiye Kararları: ", { b: true }) + R(t.karar_giris || ""), { after: 200 }) + maddeler
       // İmza tablosu kararların altında (2026-12-03, kullanıcı isteği): kararlar sonradan ıslak imzayla imzalanır
-      + BOS + P(R("Toplantıya Katılan Üyeler ve İmzaları:", { b: true }), { jc: "left", after: 80 }) + tablo;
+      + BOS + P(R("Toplantıya Katılan Üyeler ve İmzaları:", { b: true }), { jc: "left", after: 80 }) + tablo
+      // TG Başkanı imza yeri ve yönetmelik hükmü (2026-12-04, kullanıcı isteği)
+      + KB + P(R("TG Başkanı", { b: true }), SAG) + P(R(tgBaskanAdi(t)), SAG)
+      + KB + KB + P(R("İmza", { sz: 20 }), { ...SAG, keep: false })
+      + BOS + P(R(TG_YONETMELIK, { i: true, sz: 16 }), { jc: "both" });
     const d = bas + govde + son;
     const enc = new TextEncoder();
     // Logo sağ üstte, YK kararındaki gibi (2026-12-03, kullanıcı isteği)
