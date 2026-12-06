@@ -613,19 +613,23 @@ async function smsTalebi(cihaz: string) {
   return data;
 }
 // Yeni talep: aynı telefonun eski doğrulanmamış talepleri silinir; muhasebe ve YK Başkanına bildirim gider
-async function smsTalepAc(u: { cihaz: string; ad: string; ortak_no: number; telefon: string; eslesti?: boolean }, amac: "kayit" | "hesap") {
+// yalnizBaskan: YK Başkanının özel davetiyle gelen kişi; talep yalnız YK Başkanına düşer, muhasebe görmez
+async function smsTalepAc(u: { cihaz: string; ad: string; ortak_no: number | null; telefon: string; eslesti?: boolean }, amac: "kayit" | "hesap", yalnizBaskan = false) {
   await db.from("sms_dogrulama").delete().eq("cihaz", u.cihaz).is("dogrulandi_at", null);
-  const { error } = await db.from("sms_dogrulama").insert({ cihaz: u.cihaz, ortak_no: u.ortak_no, ad: u.ad, telefon: u.telefon, amac, eslesti: u.eslesti !== false });
+  const { error } = await db.from("sms_dogrulama").insert({ cihaz: u.cihaz, ortak_no: u.ortak_no, ad: u.ad, telefon: u.telefon, amac, eslesti: u.eslesti !== false, yalniz_baskan: yalnizBaskan });
   if (error) throw error;
   if (!testCihaz(u.cihaz)) {
-    await bildir(SMS_GONDEREN, amac === "kayit" ? "📩 Programa katılmak isteyen ortak" : "📩 Hesap Özeti için kod isteniyor",
-      `${u.ortak_no} No'lu Ortak (${u.ad}) ${amac === "kayit" ? "programa katılmak istiyor" : "hesap özetini açmak istiyor"}. Kooperatifte kayıtlı telefonuna giriş kodunu SMS ile gönderin.`,
+    await bildir(yalnizBaskan ? ["baskan"] : SMS_GONDEREN, !u.ortak_no ? "👑 Davetiniz kabul edildi" : amac === "kayit" ? "📩 Programa katılmak isteyen ortak" : "📩 Hesap Özeti için kod isteniyor",
+      !u.ortak_no ? `Özel davet gönderdiğiniz ${u.ad} (${u.telefon}) programa katılmak istiyor. Giriş kodunu SMS ile gönderin.`
+        : `${u.ortak_no} No'lu Ortak (${u.ad}) ${amac === "kayit" ? "programa katılmak istiyor" : "hesap özetini açmak istiyor"}. Kooperatifte kayıtlı telefonuna giriş kodunu SMS ile gönderin.`,
       { sayfa: "smskod" });
   }
 }
-async function smsBekleyenSay() {
-  const { count } = await db.from("sms_dogrulama").select("id", { count: "exact", head: true }).is("dogrulandi_at", null).is("kod_ozet", null)
+async function smsBekleyenSay(rol?: string) {
+  let q = db.from("sms_dogrulama").select("id", { count: "exact", head: true }).is("dogrulandi_at", null).is("kod_ozet", null)
     .gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString());
+  if (rol !== "baskan") q = q.eq("yalniz_baskan", false); // YK Başkanının özel davetleri muhasebede görünmez
+  const { count } = await q;
   return count ?? 0;
 }
 // Ortağın ekranında gösterilecek durum
@@ -1152,9 +1156,72 @@ async function davetKoduDogrula(no: number, kod: string) {
   return d.id as number;
 }
 
+// ---------- YK Başkanına özel davet (2026-12-06, kullanıcı isteği) ----------
+// 8 karakterli kod (karışan harfler yok). Link: ?bd=KOD. iPhone'da ana ekran uygulaması linki göremediği için kod mesajda da yazar.
+const BDAVET_GUN = 14, BDAVET_HARF = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const bDavetNorm = (k: unknown) => String(k ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+const bDavetOzeti = (kod: string) => rehberOzeti(`bdavet:${kod}`);
+// Geçerli özel davet (kullanılmamış ya da aynı telefonun kullandığı, süresi geçmemiş, iptal edilmemiş)
+async function bDavetBul(kodHam: unknown, cihaz: string) {
+  const kod = bDavetNorm(kodHam); if (kod.length !== 8) return null;
+  const { data } = await db.from("baskan_davetleri").select("*").eq("kod_ozet", await bDavetOzeti(kod)).maybeSingle();
+  if (!data || data.iptal_at || Date.parse(data.son_tarih) < Date.now()) return null;
+  if (data.kullanildi_at && data.kullanan_cihaz !== cihaz) return null;
+  return data;
+}
+
 // Ortak kaydı: şifre ve davet kodu yok. Ad soyad, ortaklık numarası ve cep telefonu; telefon kooperatif kayıtlarıyla
 // eşleşirse hemen girer, eşleşmezse YK Başkanı onaylayınca girer. (Davet kodu yazılırsa yine geçerlidir.)
+// Türkiye numarası: 0532 123 45 67 biçiminde saklanır; yurt dışı numarası (+49 …) olduğu gibi
+function telefonCoz(g: unknown): string {
+  const ham = temiz(g, 30);
+  let tel = ham.replace(/\D/g, "");
+  if (tel.startsWith("90") && tel.length === 12) tel = tel.slice(2);
+  else if (tel.startsWith("0") && tel.length === 11) tel = tel.slice(1);
+  if (/^[2-5]\d{9}$/.test(tel)) return `0${tel.slice(0, 3)} ${tel.slice(3, 6)} ${tel.slice(6, 8)} ${tel.slice(8)}`;
+  if (/^(\+|00)/.test(ham) && tel.replace(/^00/, "").length >= 9 && tel.length <= 15) return "+" + tel.replace(/^00/, "");
+  throw new Hata("Cep telefonu numaranızı doğru yazın (örn. 0532 123 45 67; yurt dışı ise +49 … ile).");
+}
+
+// YK Başkanının özel davetiyle gelen, ortak olmayan kişi: ortak numarası yoktur, ortak yakınının gördüğünü görür.
+// Giriş kodunu yalnız YK Başkanı gönderir (muhasebe görmez).
+const DAVETLI_UNVAN = "Davetli (Ortak Yakını)";
+async function davetliKayit(g: any) {
+  const ad = temiz(g.ad_soyad, 80).replace(/\s+/g, " ").trim();
+  const cihaz = cihazAl(g.cihaz);
+  if (ad.split(" ").length < 2) throw new Hata("Adınızı ve soyadınızı birlikte yazın.");
+  if (!cihaz) throw new Hata("Cihaz bilgisi gerekli.");
+  const telefon = telefonCoz(g.telefon);
+  const ozelDavet = await bDavetBul(g.baskan_davet, cihaz);
+  if (!ozelDavet) throw new Hata("Özel davet kodunuz geçersiz ya da süresi dolmuş. YK Başkanından yeni davet isteyin.", 403);
+  const { data: kodlular } = await db.from("tg_uyeleri").select("ad, unvan");
+  const kodlu = (kodlular ?? []).find((t: any) => adNorm(t.ad) === adNorm(ad));
+  if (kodlu) throw new Hata(`${kodlu.unvan} olduğunuzdan size verilen şahsi kodunuz ile giriş yapmak zorundasınız. Size gönderilen TG / YK giriş bağlantısını kullanın.`, 403);
+  const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
+  const ayni = var_ && var_.durum === "onayli" && var_.rol === "uye" && !var_.ortak_no && var_.unvan === DAVETLI_UNVAN && var_.ad === ad && var_.telefon === telefon;
+  if (!ayni) {
+    const { count } = await db.from("uyeler").select("cihaz", { count: "exact", head: true }).eq("durum", "onayli");
+    if ((count ?? 0) >= MAKS_UYE) throw new Hata("Grup dolu. YK Başkanıyla görüşün.", 403);
+  }
+  const durum = ayni ? "onayli" : "bekliyor";
+  const anahtar = var_?.anahtar ?? anahtarUret();
+  const { error } = await db.from("uyeler").upsert({
+    cihaz, anahtar, ad, rol: "uye", durum, unvan: DAVETLI_UNVAN, ortak_no: null, telefon, ortak_adi: null,
+    onay_at: ayni ? var_.onay_at : null, son_gorulme: new Date().toISOString(),
+    davetli_at: var_?.davetli_at ?? new Date().toISOString(), dogrulama: ayni ? null : "sms",
+  });
+  if (error) throw error;
+  await db.from("abonelikler").update({ rol: "uye" }).eq("cihaz", cihaz);
+  if (!ayni) {
+    const t = await smsTalebi(cihaz);
+    if (!t || t.suresi_doldu || t.ortak_no || !t.yalniz_baskan || t.telefon !== telefon) await smsTalepAc({ cihaz, ad, ortak_no: null, telefon, eslesti: true }, "kayit", true);
+  }
+  if (!ozelDavet.kullanildi_at) await db.from("baskan_davetleri").update({ kullanildi_at: new Date().toISOString(), kullanan_cihaz: cihaz, kullanan_ad: ad }).eq("id", ozelDavet.id);
+  return { rol: "uye", durum, anahtar, ad, unvan: DAVETLI_UNVAN, vapid: VAPID_PUBLIC || null, sms: !ayni || undefined, sms_baskan: !ayni || undefined };
+}
+
 async function ortakKayit(g: any) {
+  if (g.davetli === true || g.davetli === "true") return await davetliKayit(g);
   // Ortağın yakını (eşi, çocuğu, damadı, misafiri…): kendi adını, ortağın adını ve numarasını, kendi telefonunu yazar.
   // Uygulamada kendi adıyla görünür; ortağın adı ortak_adi'da saklanır (eski sürüm yalnızca ortağın adını gönderir: "Ortak Adı (yakını)")
   const yakinlik = g.yakin === true || g.yakin === "true";
@@ -1163,19 +1230,11 @@ async function ortakKayit(g: any) {
   if (yakinlik && g.yakin_ad !== undefined && kendiAd.split(" ").length < 2) throw new Hata("Kendi adınızı ve soyadınızı birlikte yazın.");
   const ad = yakinlik ? (kendiAd || `${yazilanAd} (yakını)`) : yazilanAd;
   const no = Number(temiz(g.ortak_no, 6));
-  const ham = temiz(g.telefon, 30);
-  let tel = ham.replace(/\D/g, "");
   const cihaz = cihazAl(g.cihaz);
   if (yazilanAd.split(" ").length < 2) throw new Hata(yakinlik ? "Ortağın adını ve soyadını birlikte yazın." : "Adınızı ve soyadınızı birlikte yazın.");
   if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata(yakinlik ? "Ortağın ortaklık numarasını doğru yazın." : "Ortaklık numaranızı doğru yazın.");
   if (!cihaz) throw new Hata("Cihaz bilgisi gerekli.");
-  // Türkiye numarası: 0532 123 45 67 biçiminde saklanır; yurt dışı numarası (+49 …) olduğu gibi
-  let telefon: string;
-  if (tel.startsWith("90") && tel.length === 12) tel = tel.slice(2);
-  else if (tel.startsWith("0") && tel.length === 11) tel = tel.slice(1);
-  if (/^[2-5]\d{9}$/.test(tel)) telefon = `0${tel.slice(0, 3)} ${tel.slice(3, 6)} ${tel.slice(6, 8)} ${tel.slice(8)}`;
-  else if (/^(\+|00)/.test(ham) && tel.replace(/^00/, "").length >= 9 && tel.length <= 15) telefon = "+" + tel.replace(/^00/, "");
-  else throw new Hata("Cep telefonu numaranızı doğru yazın (örn. 0532 123 45 67; yurt dışı ise +49 … ile).");
+  const telefon = telefonCoz(g.telefon);
 
   // Kişisel kodu olan (TG/YK) kişi düz ortak olarak kayıt olamaz: kendi koduyla girmeli.
   // Yazdığı ad ya da ortak listesinde bu numaradaki ad, kişisel kod listesindeki bir adla eşleşirse engellenir.
@@ -1186,6 +1245,9 @@ async function ortakKayit(g: any) {
   if (!kodlu && listede && !yakinlik) {
     for (const t of kodlular ?? []) if (await rehberOzeti(adNorm(t.ad)) === listede.ad_ozet) { kodlu = t; break; }
   }
+  // YK Başkanının özel daveti: yalnız ortak kaydında geçerli; SMS kodu talebi yalnız YK Başkanına gider
+  const ozelDavet = !yakinlik && g.baskan_davet ? await bDavetBul(g.baskan_davet, cihaz) : null;
+  if (!yakinlik && g.baskan_davet && !ozelDavet) throw new Hata("Özel davet kodunuz geçersiz ya da süresi dolmuş. YK Başkanından yeni davet isteyin.", 403);
   if (kodlu) throw new Hata(`${kodlu.unvan} olduğunuzdan size verilen şahsi kodunuz ile giriş yapmak zorundasınız. Size gönderilen TG / YK giriş bağlantısını kullanın.`, 403);
 
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
@@ -1227,8 +1289,9 @@ async function ortakKayit(g: any) {
   if (smsBekler) {
     // Aynı telefonla aynı bilgiler yeniden yazıldıysa ve kod zaten istendiyse yeni talep açılmaz
     const t = await smsTalebi(cihaz);
-    if (!t || t.suresi_doldu || t.ortak_no !== no) await smsTalepAc({ cihaz, ad, ortak_no: no, telefon, eslesti: uyuyor }, "kayit");
+    if (!t || t.suresi_doldu || t.ortak_no !== no || !!t.yalniz_baskan !== !!ozelDavet) await smsTalepAc({ cihaz, ad, ortak_no: no, telefon, eslesti: uyuyor }, "kayit", !!ozelDavet);
   }
+  if (ozelDavet && !ozelDavet.kullanildi_at) await db.from("baskan_davetleri").update({ kullanildi_at: new Date().toISOString(), kullanan_cihaz: cihaz, kullanan_ad: ad }).eq("id", ozelDavet.id);
   if ((durum === "bekliyor" || yeniOnay) && !testCihaz(cihaz)) {
     // Bu ortak numarasıyla zaten girmiş telefonlar uyarılır (başkası onun yerine katılmasın)
     const { data: mevcutlar } = await db.from("uyeler").select("cihaz").eq("ortak_no", no).eq("durum", "onayli").neq("cihaz", cihaz);
@@ -1250,7 +1313,7 @@ async function ortakKayit(g: any) {
       else await bildir(["baskan"], yakinlik ? "Onay bekleyen ortak yakını" : "Onay bekleyen ortak", govde, { sayfa: "uyeler" });
     }
   }
-  return { rol: "uye", durum, anahtar, ad, unvan, vapid: VAPID_PUBLIC || null, sms: smsBekler || undefined };
+  return { rol: "uye", durum, anahtar, ad, unvan, vapid: VAPID_PUBLIC || null, sms: smsBekler || undefined, sms_baskan: smsBekler && !!ozelDavet ? true : undefined };
 }
 
 // Telefonu gizli anahtarıyla tanı
@@ -1328,8 +1391,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // Kullanım raporu: uygulamayı ana ekrana ekleyen ve her açılış (durum açılışta bir kez sorulur)
       if (g.kurulu === true && !(u as any).kurulu) await db.from("uyeler").update({ kurulu: true, kurulu_at: new Date().toISOString() }).eq("cihaz", u.cihaz);
       if (g.acilis === true) await db.rpc("kullanim_say", { p_cihaz: u.cihaz, p_bolum: "acilis" });
-      const sms = u.durum === "bekliyor" && (u as any).dogrulama === "sms" ? smsDurumu(await smsTalebi(u.cihaz)) : undefined;
-      return { rol, durum: u.durum, ad: u.ad, unvan: (u as any).unvan ?? null, temsilci, sms };
+      const smsT = u.durum === "bekliyor" && (u as any).dogrulama === "sms" ? await smsTalebi(u.cihaz) : null;
+      const sms = u.durum === "bekliyor" && (u as any).dogrulama === "sms" ? smsDurumu(smsT) : undefined;
+      return { rol, durum: u.durum, ad: u.ad, unvan: (u as any).unvan ?? null, temsilci, sms, sms_baskan: smsT?.yalniz_baskan ? true : undefined };
     }
 
     case "liste": {
@@ -1414,7 +1478,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { kayitlar: await fotoUrlleri(kayitlar), rol, unvan: (u as any).unvan ?? null, bekleyen, ykUyeler, varsayilan_sure, cevapKisiler, parsel, bekleyenYakinlar,
         yenilikler: await yenilikBul(u, rol).catch(() => []),
         okunmamis: await okunmamisSay(u).catch(() => null),
-        sms_bekleyen: SMS_GONDEREN.includes(rol) ? await smsBekleyenSay() : undefined,
+        sms_bekleyen: SMS_GONDEREN.includes(rol) ? await smsBekleyenSay(rol) : undefined,
         hesap_ozeti: rol !== "uye" || !(u as any).ortak_no ? (await hesapNolari(u).catch(() => ({ nolar: [] }))).nolar.length > 0 : undefined,
         // Hesap Özeti tuşundaki "yeni" rakamı: son yüklemenin zamanı (telefon, en son açtığı yüklemeyle karşılaştırır)
         muavin_son: (await db.from("muavinler").select("yuklendi_at").limit(1).maybeSingle()).data?.yuklendi_at ?? null,
@@ -3037,10 +3101,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- SMS ile doğrulama ----------
     case "sms_bekleyenler": {
       if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve YK Başkanı gönderir.", 403);
-      const { data, error } = await db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at")
+      // YK Başkanının özel davetiyle gelenler yalnız YK Başkanında görünür
+      let q1 = db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at, yalniz_baskan")
         .is("dogrulandi_at", null).gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("created_at", { ascending: false });
+      let q2 = db.from("sms_dogrulama").select("ortak_no, ad, amac, gonderen, dogrulandi_at, yalniz_baskan").not("dogrulandi_at", "is", null).order("dogrulandi_at", { ascending: false }).limit(15);
+      if (rol !== "baskan") { q1 = q1.eq("yalniz_baskan", false); q2 = q2.eq("yalniz_baskan", false); }
+      const { data, error } = await q1;
       if (error) throw error;
-      const { data: son } = await db.from("sms_dogrulama").select("ortak_no, ad, amac, gonderen, dogrulandi_at").not("dogrulandi_at", "is", null).order("dogrulandi_at", { ascending: false }).limit(15);
+      const { data: son } = await q2;
       return {
         bekleyenler: (data ?? []).map(({ kod_ozet, cihaz: _c, ...x }: any) => ({ ...x, gonderildi: !!kod_ozet, suresi_doldu: !!x.son && Date.parse(x.son) < Date.now(), kilitli: x.deneme >= SMS_DENEME })),
         dogrulananlar: son ?? [],
@@ -3050,7 +3118,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "sms_kod_uret": {
       if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve YK Başkanı gönderir.", 403);
       const { data: t } = await db.from("sms_dogrulama").select("*").eq("id", Number(g.id)).is("dogrulandi_at", null).maybeSingle();
-      if (!t) throw new Hata("Talep bulunamadı ya da zaten doğrulandı.");
+      if (!t || (t.yalniz_baskan && rol !== "baskan")) throw new Hata("Talep bulunamadı ya da zaten doğrulandı.");
       // Her basışta yeni kod: öncekiler geçersiz olur
       const kod = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
       const { error } = await db.from("sms_dogrulama").update({ kod_ozet: await smsKodOzeti(t.id, kod), son: new Date(Date.now() + SMS_SURE_SAAT * 3600e3).toISOString(),
@@ -3062,8 +3130,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "sms_reddet": {
       if (!SMS_GONDEREN.includes(rol)) throw new Hata("Yetkiniz yok.", 403);
-      const { data: t } = await db.from("sms_dogrulama").select("id, cihaz, amac").eq("id", Number(g.id)).is("dogrulandi_at", null).maybeSingle();
-      if (!t) throw new Hata("Talep bulunamadı.");
+      const { data: t } = await db.from("sms_dogrulama").select("id, cihaz, amac, yalniz_baskan").eq("id", Number(g.id)).is("dogrulandi_at", null).maybeSingle();
+      if (!t || (t.yalniz_baskan && rol !== "baskan")) throw new Hata("Talep bulunamadı.");
       await db.from("sms_dogrulama").delete().eq("id", t.id);
       // Kayıt talebi reddedilince bekleyen telefon silinir (gerçek ortak yeniden başvurabilir)
       if (t.amac === "kayit") await db.from("uyeler").delete().eq("cihaz", t.cihaz).eq("durum", "bekliyor");
@@ -3083,8 +3151,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // Kod gelmediyse ya da süresi dolduysa muhasebeye yeniden haber verilir (saatte bir)
       const t = await smsTalebi(u.cihaz);
       if (!t) throw new Hata("Bekleyen bir doğrulama talebiniz yok.");
-      if (!t.suresi_doldu && t.deneme < SMS_DENEME && Date.now() - Date.parse(t.created_at) < 3600e3) throw new Hata("Talebiniz muhasebeye iletildi. Bir saat içinde kod gelmezse yeniden isteyebilirsiniz.");
-      await smsTalepAc({ cihaz: u.cihaz, ad: u.ad, ortak_no: t.ortak_no, telefon: t.telefon, eslesti: t.eslesti }, t.amac);
+      if (!t.suresi_doldu && t.deneme < SMS_DENEME && Date.now() - Date.parse(t.created_at) < 3600e3) throw new Hata(`Talebiniz ${t.yalniz_baskan ? "YK Başkanına" : "muhasebeye"} iletildi. Bir saat içinde kod gelmezse yeniden isteyebilirsiniz.`);
+      await smsTalepAc({ cihaz: u.cihaz, ad: u.ad, ortak_no: t.ortak_no, telefon: t.telefon, eslesti: t.eslesti }, t.amac, !!t.yalniz_baskan);
       return { durum: "istendi" };
     }
 
@@ -3106,7 +3174,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       let yeniOnay = false;
       if (t.amac === "kayit" && u.durum === "bekliyor") { guncel.durum = "onayli"; guncel.onay_at = simdi; yeniOnay = true; }
       await db.from("uyeler").update(guncel).eq("cihaz", u.cihaz);
-      if (yeniOnay && !testCihaz(u.cihaz)) await katildiBildir(u.ad, `${t.ortak_no} No'lu Ortak`);
+      if (yeniOnay && !testCihaz(u.cihaz)) await katildiBildir(u.ad, t.ortak_no ? `${t.ortak_no} No'lu Ortak` : "YK Başkanının davetlisi");
       return { durum: yeniOnay ? "onayli" : u.durum, dogrulandi: true };
     }
 
@@ -3266,6 +3334,28 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       await db.from("servis_guzergah").update({ aktif: false }).eq("aktif", true);
       const { error } = await db.from("servis_guzergah").insert({ cizgi, duraklar, sure_sn, mesafe_m, kaydeden: u.ad });
       if (error) throw error;
+      return { tamam: true };
+    }
+
+    // YK Başkanına özel davet: oluştur, listele, iptal et
+    case "baskan_davet_olustur": {
+      yonetici();
+      let kod = "";
+      const r = crypto.getRandomValues(new Uint8Array(8));
+      for (const b of r) kod += BDAVET_HARF[b % BDAVET_HARF.length];
+      const { error } = await db.from("baskan_davetleri").insert({ kod_ozet: await bDavetOzeti(kod), alici: temiz(g.alici, 80) || null, olusturan: u.ad,
+        son_tarih: new Date(Date.now() + BDAVET_GUN * 864e5).toISOString() });
+      if (error) throw error;
+      return { kod, gun: BDAVET_GUN };
+    }
+    case "baskan_davetleri": {
+      yonetici();
+      const { data } = await db.from("baskan_davetleri").select("id, alici, son_tarih, iptal_at, kullanildi_at, kullanan_ad, created_at").order("created_at", { ascending: false }).limit(20);
+      return { davetler: data ?? [] };
+    }
+    case "baskan_davet_iptal": {
+      yonetici();
+      await db.from("baskan_davetleri").update({ iptal_at: new Date().toISOString() }).eq("id", Number(g.id)).is("kullanildi_at", null);
       return { tamam: true };
     }
 
