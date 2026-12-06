@@ -84,6 +84,7 @@
   // ---------- Yanıp sönen tuşlar (2026-11-30, kullanıcı isteği): bildirim gelen her bölümün tuşu, bölüm açılana kadar
   // kırmızı yanıp söner. Bildirimi servis çalışanı (sw.js) "yeniler" kaydına yazar; bölüm açılınca silinir. ----------
   const rozetYanar = new Set();
+  let sahaGeciken = 0, ykGeciken = 0; // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
   let yeniler = {};
   const YK = "#ana-kutular [data-ac=yonetim]", TGK = "#ana-kutular [data-ac=tg]";
   // sayfa → hangi ekran açılınca söner (e), hangi tuşlar yanar (k)
@@ -642,7 +643,15 @@
     $("#liste").innerHTML = gorunen.length ? gorunen.map(satirHtml).join("") : `<p class="bos">${filtre === "tamam" ? "Henüz yapılan iş yok." : filtre === "onay" ? "Onay bekleyen kayıt yok." : "Henüz yapılmayan iş yok. 👍"}</p>`;
     if (!$("#ekran-yksaha").hidden) ykSahaCiz();
     const ykAcik = kayitlar.filter((k) => k.gizli && k.durum !== "tamam").length;
-    $("#yksaha-sayi").textContent = ykAcik ? `${ykAcik} iş yapılmadı` : "";
+    // Süresi geçen iş varsa ana ekrandaki Saha Takip tuşu ve Yönetim Kurulu içindeki YK Saha Takip tuşu (ve onu açan Yönetim Kurulu tuşu)
+    // kırmızı yanıp söner; iş yapılana ya da süresi uzatılana kadar sürer (2026-12-06, kullanıcı isteği)
+    const gecikmeGorur = kapatabilir() || kayitOnaylar();
+    sahaGeciken = gecikmeGorur ? kayitlar.filter((k) => genelde(k) && gecikti(k)).length : 0;
+    ykGeciken = gecikmeGorur ? kayitlar.filter((k) => k.gizli && gecikti(k)).length : 0;
+    const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK);
+    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykGeciken], [ykAnaKutu, ykGeciken]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    kutuYanipSon();
+    $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : ykAcik ? `${ykAcik} iş yapılmadı` : "";
     // Alt menüdeki Yönetim Kurulu düğmesinde yapılmayan iş emri sayısı
     const rozet = $("#yk-rozet");
     rozet.textContent = ykAcik > 99 ? "99+" : String(ykAcik);
@@ -4152,6 +4161,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     // Onayımı bekleyen kayıt (parsel temsilcisi / yönetim) varsa Saha Takip düğmesinde yazsın
     // Temsilcinin onayına düşen kayıtlar "Saha Takip Onayları" tuşunda yazar; Saha Takip tuşunda tekrar yazmaz
     const onayimda = kayitlar.filter((k) => benOnaylarim(k) && !(parsel?.temsilcilik && k.temsilci_id)).length;
+    if (sahaGeciken) $("#ana-kutular [data-ac=saha] small").textContent = `⚠ ${sahaGeciken} iş süresi içinde yapılmadı`;
     if (onayimda) $("#ana-kutular [data-ac=saha] small").textContent = `⏳ ${onayimda} kayıt onayınızı bekliyor`;
     kutulariSigdir();
   }
