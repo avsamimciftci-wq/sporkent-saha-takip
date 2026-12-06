@@ -131,6 +131,7 @@
       <h1>Nasıl giriş yapacaksınız?</h1>
       <button id="sec-ortak" class="secim-dugme secim-ortak" type="button"><span>🏠</span><b>Kooperatif Ortağıyım</b><small>Kendi ortaklık numaramla kayıt oluyorum</small></button>
       <button id="sec-yakin" class="secim-dugme secim-yakin" type="button"><span>👨‍👩‍👧</span><b>Ortağın Yakınıyım</b><small>Ortağın eşi, çocuğu, damadı, gelini, misafiri…</small></button>
+      <button id="sec-davet" class="metin-dugme sec-tg" type="button">👑 Ortak değilim, <b>YK Başkanından özel davet kodu aldım</b></button>
       <button id="sec-tg" class="metin-dugme sec-tg" type="button">🔑 Temsilciler Grubu (TG) ya da Yönetim Kurulu üyesiyseniz <b>buraya dokunun</b></button>
     </section>
 
@@ -151,6 +152,12 @@
         <input name="telefon" type="tel" autocomplete="tel" required maxlength="20" placeholder="0532 123 45 67">
         <small id="tel-ipucu" class="ipucu"></small>
       </label>
+      <button id="bd-ac" class="metin-dugme" type="button">👑 Ortak değilim, YK Başkanından özel davet kodu aldım</button>
+      <label id="bd-kutu" hidden><span>👑 Özel davet kodu</span>
+        <input name="baskan_davet" autocapitalize="characters" autocomplete="off" maxlength="10" placeholder="Örn. K7M4P2QX">
+        <small class="ipucu">YK Başkanının size gönderdiği mesajdaki 8 haneli kod. SMS giriş kodunuzu YK Başkanı gönderir.</small>
+      </label>
+      <button id="bd-vazgec" class="metin-dugme" type="button" hidden>← Ortağım, ortak kaydına dön</button>
       <p class="kvkk">🔒 Bilgileriniz yalnızca kooperatif içi iletişim için kullanılır. <a href="aydinlatma.html">Aydınlatma metni</a></p>
       <label class="okudum-kutu"><input type="checkbox" name="aydinlatma" required> <span><a href="aydinlatma.html">Aydınlatma metnini</a> okudum.</span></label>
       <button class="ana-dugme" type="submit">Kayıt ol</button>

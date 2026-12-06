@@ -2313,3 +2313,16 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .tg-baskan-imza { display: flex; flex-direction: column; align-items: center; width: 50%; margin: 14px 0 0 auto; text-align: center; font-size: 14px; }
 .tg-baskan-imza small { margin-top: 34px; padding-top: 2px; border-top: 1px dotted #888; min-width: 120px; color: #666; }
 .tg-karar-belge p.tg-yonetmelik { margin: 16px 0 0; font-size: 11.5px; font-style: italic; color: #666; line-height: 1.35; }
+/* YK Başkanına özel davet */
+.bd-kutu { border-color: #b08900; background: #fff8e1; color: #3e2f00; }
+.bd-form { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+.bd-form input { font: inherit; padding: 10px 12px; border: 1px solid #d9c27a; border-radius: 10px; background: #fff; color: #222; }
+.bd-yeni { margin-top: 10px; padding: 10px; border-radius: 10px; background: #fff; border: 1px dashed #b08900; }
+.bd-kod { letter-spacing: 2px; font-size: 18px; }
+.bd-liste-baslik { display: block; margin: 12px 0 4px; font-size: 14px; }
+.bd-liste { list-style: none; margin: 0; padding: 0; }
+.bd-liste li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid #ecdca6; }
+.bd-liste li span { display: flex; flex-direction: column; min-width: 0; }
+.bd-liste small { color: #6b5a1e; }
+.sms-ozel { margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #fff3c4; color: #5a4300; font-size: 14px; font-weight: 600; }
+#bd-ac { margin: 2px 0 6px; font-size: 14px; }
