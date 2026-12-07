@@ -1391,9 +1391,13 @@ Köksal YILMAZ
   // iPhone ana ekran uygulaması Safari'nin hafızasını görmez; orada seçim ekranı çıkar.
   if (/[?&](tg|giris=tg)/.test(location.search)) sakla.koy("sk_tg", 1);
   // YK Başkanının özel daveti (?bd=KOD): ortak kaydı açılır, SMS kodu talebi yalnız YK Başkanına gider (2026-12-06)
-  let davetliForm = false, davetliElle = false; // özel davetle (ortak olmayan) kayıt formu
+  let davetliForm = false, davetliElle = false;
+  const DAVET_GOREV_ADI = { davetli: "Davetli", restoran: "Restoran Yetkilisi", animator: "Animatör" }; // özel davetle (ortak olmayan) kayıt formu
   const bdLinki = location.search.match(/[?&]bd=([A-Za-z0-9]{8})(?![A-Za-z0-9])/);
   if (bdLinki) { sakla.koy("sk_baskan_davet", bdLinki[1].toUpperCase()); sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); sakla.koy("sk_ortak_linki", 1); }
+  // Davetin görevi (?davet=restoran / animator / davetli): ana ekrandan açılan uygulama da bunu bilir (manifest-davet-*.json)
+  const davetLinki = location.search.match(/[?&]davet=(davetli|restoran|animator)(?![A-Za-z])/);
+  if (davetLinki || bdLinki) { sakla.koy("sk_davet_gorev", davetLinki ? davetLinki[1] : "davetli"); sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); sakla.koy("sk_ortak_linki", 1); }
   if (/[?&]giris=ortaklar\b/.test(location.search)) { sakla.sil("sk_tg"); sakla.koy("sk_ortak_linki", 1); }
   else if (/[?&]giris=ortak\b/.test(location.search)) sakla.koy("sk_tg", 0);
   else if (/[?&](tg|giris=tg)/.test(location.search)) sakla.sil("sk_ortak_linki");
@@ -1446,15 +1450,19 @@ Köksal YILMAZ
     $("#tel-ipucu").textContent = yakin
       ? "Kendi cep telefonunuzu yazın. Yurt dışı numarası ise başına + koyun (örn. +49 …)."
       : "Kooperatifte kayıtlı cep telefonunuzu yazın. Başka bir numara yazarsanız kaydınız yönetimin onayına gider. Yurt dışı numarası ise başına + koyun (örn. +49 …).";
-    davetliForm = !yakin && (!!sakla.al("sk_baskan_davet") || davetliElle);
+    davetliForm = !yakin && (!!sakla.al("sk_davet_gorev") || !!sakla.al("sk_baskan_davet") || davetliElle);
+    const linkle = !!sakla.al("sk_davet_gorev");
     const fm = $("#kayit-form");
-    $("#bd-kutu").hidden = !davetliForm; $("#bd-ac").hidden = yakin || davetliForm; $("#bd-vazgec").hidden = !davetliElle || !!bd;
-    fm.ortak_no.closest("label").hidden = davetliForm; fm.ortak_no.required = !davetliForm; fm.baskan_davet.required = davetliForm;
+    $("#bd-kutu").hidden = true; $("#bd-ac").hidden = true; $("#bd-vazgec").hidden = !davetliElle || linkle;
+    fm.ortak_no.closest("label").hidden = davetliForm; fm.ortak_no.required = !davetliForm;
     $("#mod-degistir").hidden = davetliForm;
     if (davetliForm) {
-      $("#kayit-baslik").textContent = "Özel davetle kayıt";
-      $("#kayit-aciklama").innerHTML = "👑 <b>YK Başkanının özel davetiyle</b> katılıyorsunuz. Adınızı, soyadınızı ve cep telefonunuzu yazıp “Kayıt ol”a basın; ortaklık numarası gerekmez. YK Başkanı <b>telefonunuza SMS ile 6 haneli giriş kodu</b> gönderir. Kodu girince uygulama açılır.";
-      $("#tel-ipucu").textContent = "Kendi cep telefonunuzu yazın; giriş kodu bu numaraya gelir. Yurt dışı numarası ise başına + koyun (örn. +49 …).";
+      const gorevAdi = DAVET_GOREV_ADI[sakla.al("sk_davet_gorev")];
+      $("#kayit-baslik").textContent = "Kayıt";
+      $("#kayit-aciklama").innerHTML = `${gorevAdi ? `<span class="davet-gorev">Görevi: <b>${gorevAdi}</b></span>` : ""}Adınızı soyadınızı ve cep telefonunuzu yazın. Giriş kodunu YK Başkanı SMS ile gönderir.`;
+      $("#tel-ipucu").textContent = "";
+    }
+    { const k = $("#kayit-form .kvkk"); if (k) k.hidden = davetliForm;
     }
     $("#mod-degistir").innerHTML = yakin ? "⚠️ <b>Ortağın kendisi misiniz?</b> Bu form ortağın yakını (eşi, çocuğu, misafiri…) içindir. Ortaksanız <b>buraya dokunup</b> “Ortak kaydı” yapın." : "👨‍👩‍👧 Ortağın yakınıysanız (eşi, çocuğu, misafiri…) <b>buraya dokunun</b>";
   }
@@ -1513,7 +1521,6 @@ Köksal YILMAZ
     if (gizliDokunus >= 5) { gizliDokunus = 0; sakla.koy("sk_tg", 1); girisEkrani(true); window.scrollTo(0, 0); }
   });
   $("#kayda-don").addEventListener("click", () => { sakla.sil("sk_tg"); girisEkrani(null); window.scrollTo(0, 0); });
-  $("#sec-davet").addEventListener("click", () => { davetliElle = true; sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); girisEkrani(false); window.scrollTo(0, 0); $("#kayit-form").ad_soyad.focus(); });
   $("#sec-ortak").addEventListener("click", () => { sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); girisEkrani(false); window.scrollTo(0, 0); });
   $("#sec-tg").addEventListener("click", () => { sakla.koy("sk_tg", 1); sakla.koy("sk_yakin", 0); girisEkrani(true); window.scrollTo(0, 0); });
   $("#sec-yakin").addEventListener("click", () => { sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 1); girisEkrani(false); window.scrollTo(0, 0); });
@@ -1856,9 +1863,15 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <section class="davet-bolum">
         <div class="tg-link-kutu bd-kutu">
           <b>👑 YK Başkanına özel davet</b>
-          <small>Kooperatif ortağı olmayan dilediğiniz kişiye özel bir davet linki gönderin. Ortaklık numarası sorulmaz; kişi uygulamada <b>ortak yakınının gördüklerini</b> görür. Bu linkle kayıt olanın <b>SMS giriş kodu talebi yalnız size</b> gelir; muhasebe görmez ve karışmaz (Yönetim Kurulu → 📩 SMS Giriş Kodları). Her link tek kişi içindir, 14 gün geçerlidir.</small>
+          <small>Dilediğiniz kişiye özel davet linki gönderin: görevini seçin, adını ve cep telefonunu yazın. Kişiye yalnız adı soyadı ve telefonu sorulur. <b>SMS giriş kodu talebi yalnız size</b> gelir (Yönetim Kurulu → 📩 SMS Giriş Kodları); muhasebe görmez. Her link tek kişi içindir, 14 gün geçerlidir.</small>
           <form class="bd-form" data-bd-form>
-            <input name="alici" maxlength="80" placeholder="Kime? (isteğe bağlı, örn. Ahmet Yılmaz)" aria-label="Davet edilen kişi">
+            <select name="gorev" aria-label="Davet edilen kişinin görevi">
+              <option value="davetli">Görevi: Davetli (ortak yakını gibi)</option>
+              <option value="restoran">Görevi: Restoran Yetkilisi</option>
+              <option value="animator">Görevi: Animatör</option>
+            </select>
+            <input name="alici" maxlength="80" required placeholder="Adı soyadı (örn. Ahmet Yılmaz)" aria-label="Davet edilen kişinin adı soyadı">
+            <input name="telefon" type="tel" maxlength="20" required placeholder="Cep telefonu (örn. 0532 123 45 67)" aria-label="Davet edilen kişinin cep telefonu">
             <button type="submit" class="ana-dugme">👑 Özel davet linki oluştur</button>
           </form>
           <div data-bd-sonuc></div>
@@ -2038,16 +2051,15 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   // ---------- YK Başkanına özel davet (2026-12-06, kullanıcı isteği) ----------
   // Link ?bd=KOD; iPhone'da ana ekran uygulaması linki göremediği için kod mesajda ayrıca yazar
-  const bdLink = (kod) => `${SITE_ADRESI}?bd=${kod}`;
-  const bdMetni = (kod, alici) => `${alici ? `Sayın ${alici},` : "Merhaba,"}
+  const bdLink = (kod, gorev = "davetli") => `${SITE_ADRESI}?bd=${kod}&davet=${gorev}`;
+  const bdMetni = (kod, alici, tel, gorev = "davetli") => `${alici ? `Sayın ${alici},` : "Merhaba,"}
 
-Sizi SPORKENT ASİSTAN uygulamasına davet ediyorum. Bu davet size özeldir, kimseyle paylaşmayın.
+Sizi SPORKENT ASİSTAN uygulamasına${gorev !== "davetli" && DAVET_GOREV_ADI[gorev] ? ` ${DAVET_GOREV_ADI[gorev]} olarak` : ""} davet ediyorum. Bu davet size özeldir, kimseyle paylaşmayın.
 
-1. Bu bağlantıya dokunun: ${bdLink(kod)}
+1. Bu bağlantıya dokunun: ${bdLink(kod, gorev)}
 2. Açılan sayfada "📲 Ana Ekrana Ekle" düğmesine basın. (iPhone'da bu düğme yerine adımlar çıkar; ekrandaki adımları izleyin.)
 3. Telefonunuzun ana ekranındaki Sporkent Asistan simgesinden uygulamayı açın ve "Bildirimleri Aç"a dokunun.
-4. Adınızı soyadınızı ve cep telefonunuzu yazıp "Kayıt ol"a basın. (Ortaklık numarası sorulmaz.)
-   Uygulama "Nasıl giriş yapacaksınız?" diye sorarsa ya da özel davet kodu sorarsa "👑 Ortak değilim, YK Başkanından özel davet kodu aldım"a dokunup şu kodu yazın: ${kod}
+4. Adınızı soyadınızı ve cep telefonunuzu${tel ? ` (${tel})` : ""} yazıp "Kayıt ol"a basın.
 
 Kayıt olunca telefonunuza SMS ile 6 haneli giriş kodu göndereceğim; kodu uygulamaya yazınca uygulama açılır. Bu davet 14 gün geçerlidir.
 
@@ -2059,17 +2071,17 @@ Sporkent İşletme Kooperatifi YK Başkanı`;
     const k = $("[data-bd-liste]"); if (!k) return;
     const so = $("[data-bd-sonuc]");
     if (so) so.innerHTML = bdSon ? `<div class="bd-yeni">
-        <div class="davet-satir"><span>Link</span><b>${kac(bdLink(bdSon.kod).replace(/^https:\/\//, ""))}</b></div>
+        <div class="davet-satir"><span>Link</span><b>${kac(bdLink(bdSon.kod, bdSon.gorev).replace(/^https:\/\//, ""))}</b></div>
         <div class="davet-satir"><span>Kod</span><b class="bd-kod">${kac(bdSon.kod)}</b></div>
-        <details class="davet-onizle"><summary>Gidecek mesajı göster</summary><pre>${kac(bdMetni(bdSon.kod, bdSon.alici))}</pre></details>
+        <details class="davet-onizle"><summary>Gidecek mesajı göster</summary><pre>${kac(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}</pre></details>
         <div class="davet-tel">
-          <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici))}" target="_blank" rel="noopener">WhatsApp</a>
-          <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici))}">SMS</a>
+          <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}">SMS</a>
           <button type="button" class="davet-dugme kopya" data-bd-kopya>📋 Kopyala</button></div></div>` : "";
     try {
       const r = await api("baskan_davetleri");
       k.innerHTML = r.davetler.length ? `<b class="bd-liste-baslik">Gönderdiğiniz özel davetler</b><ul class="bd-liste">${r.davetler.map((d) => `<li>
-          <span><b>${kac(d.alici || "İsimsiz davet")}</b><small>${bdDurum(d)}</small></span>
+          <span><b>${kac(d.alici || "İsimsiz davet")}</b>${DAVET_GOREV_ADI[d.gorev] ? `<small>Görevi: ${DAVET_GOREV_ADI[d.gorev]}</small>` : ""}${d.telefon ? `<small>📞 ${kac(d.telefon)}</small>` : ""}<small>${bdDurum(d)}</small></span>
           ${!d.kullanildi_at && !d.iptal_at && Date.parse(d.son_tarih) > Date.now() ? `<button type="button" class="kucuk-dugme tehlike" data-bd-iptal="${d.id}">İptal</button>` : ""}</li>`).join("")}</ul>` : "";
     } catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
@@ -2078,16 +2090,16 @@ Sporkent İşletme Kooperatifi YK Başkanı`;
     e.preventDefault();
     const d = f.querySelector("button[type=submit]"); d.disabled = true;
     try {
-      const alici = f.alici.value.trim();
-      const r = await api("baskan_davet_olustur", { alici });
-      bdSon = { kod: r.kod, alici }; f.reset();
+      const alici = f.alici.value.trim(), telefon = f.telefon.value.trim(), gorev = f.gorev.value;
+      const r = await api("baskan_davet_olustur", { alici, telefon, gorev });
+      bdSon = { kod: r.kod, alici, telefon, gorev }; f.reset();
       await bdListeCiz(); mesaj("Özel davet linki hazır. WhatsApp ya da SMS ile gönderin.");
     } catch (err) { mesaj(err.message); }
     d.disabled = false;
   });
   document.addEventListener("click", async (e) => {
     if (e.target.closest("[data-bd-kopya]") && bdSon) {
-      try { await navigator.clipboard.writeText(bdMetni(bdSon.kod, bdSon.alici)); mesaj("Özel davet mesajı kopyalandı."); }
+      try { await navigator.clipboard.writeText(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev)); mesaj("Özel davet mesajı kopyalandı."); }
       catch { mesaj("Kopyalanamadı; WhatsApp ya da SMS düğmesini kullanın."); }
       return;
     }
