@@ -84,7 +84,16 @@
   // ---------- Yanıp sönen tuşlar (2026-11-30, kullanıcı isteği): bildirim gelen her bölümün tuşu, bölüm açılana kadar
   // kırmızı yanıp söner. Bildirimi servis çalışanı (sw.js) "yeniler" kaydına yazar; bölüm açılınca silinir. ----------
   const rozetYanar = new Set();
-  let sahaGeciken = 0, ykGeciken = 0; // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
+  let sahaGeciken = 0, ykGeciken = 0;
+  // Kodu gönderilmemiş SMS talebi varsa (YK Başkanı / muhasebe) SMS Giriş Kodları tuşu ve Yönetim Kurulu tuşu
+  // kod gönderilene kadar kırmızı yanıp söner (2026-12-07, kullanıcı isteği)
+  const smsYanar = () => (["muhasebe", "baskan"].includes(oturum?.rol) ? smsBekleyen : 0);
+  function smsRozet() {
+    const n = smsYanar();
+    for (const el of [$("#smskod-ac")]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    const yk = $(YK); if (yk) { if (n || ykGeciken) rozetYanar.add(yk); else rozetYanar.delete(yk); }
+    kutuYanipSon();
+  } // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
   let yeniler = {};
   const YK = "#ana-kutular [data-ac=yonetim]", TGK = "#ana-kutular [data-ac=tg]";
   // sayfa → hangi ekran açılınca söner (e), hangi tuşlar yanar (k)
@@ -348,6 +357,7 @@
       sunucuYenilik = r.yenilikler || [];
       if (r.okunmamis) { okunmamis = r.okunmamis; if (!$("#ekran-ana").hidden) duyuruRozeti(); }
       if (typeof r.sms_bekleyen === "number" && r.sms_bekleyen !== smsBekleyen) { smsBekleyen = r.sms_bekleyen; if (!$("#ekran-ana").hidden) anaAc(); }
+      smsRozet();
       if (r.muavin_son !== undefined && r.muavin_son !== muavinSon) { muavinSon = r.muavin_son; sakla.koy("sk_muavin_son", muavinSon); if (!$("#ekran-ana").hidden) duyuruRozeti(); }
       if (typeof r.hesap_ozeti === "boolean" && r.hesap_ozeti !== hesapOzetiVar) { hesapOzetiVar = r.hesap_ozeti; sakla.koy("sk_hesap_ozeti", hesapOzetiVar); if (!$("#ekran-ana").hidden) anaAc(); }
       listeCiz();
@@ -649,7 +659,7 @@
     sahaGeciken = gecikmeGorur ? kayitlar.filter((k) => genelde(k) && gecikti(k)).length : 0;
     ykGeciken = gecikmeGorur ? kayitlar.filter((k) => k.gizli && gecikti(k)).length : 0;
     const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK);
-    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykGeciken], [ykAnaKutu, ykGeciken]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykGeciken], [ykAnaKutu, ykGeciken + smsYanar()]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     kutuYanipSon();
     $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : ykAcik ? `${ykAcik} iş yapılmadı` : "";
     // Alt menüdeki Yönetim Kurulu düğmesinde yapılmayan iş emri sayısı
@@ -4072,7 +4082,7 @@ ${TG_ADRESI}`;
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
     $("#yktoplanti-ac").hidden = !ykGorur(); if (ykGorur()) ykRozetYenile();
-    $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} ortak bekliyor` : "";
+    $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} kişi bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri"); kutuYanipSon();
     // İkili ızgarada tek kalan son tuş tam genişlik olsun (YK Saha Takip zaten tam genişlik)
