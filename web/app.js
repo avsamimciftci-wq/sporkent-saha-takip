@@ -1861,35 +1861,29 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
       <div data-bolum="davet" hidden>
       <section class="davet-bolum">
+        <h2>🔗 Kurulum linkleri</h2>
+        ${sadeLinkKarti("🏠 Ortaklar ve ortak yakınları", UYGULAMA_ADRESI, genelDavetMetni)}
+        ${sadeLinkKarti("🏅 TG ve YK üyeleri", TG_ADRESI, tgLinkMetni)}
         <div class="tg-link-kutu bd-kutu">
-          <b>👑 YK Başkanına özel davet</b>
-          <small>Dilediğiniz kişiye özel davet linki gönderin: görevini seçin, adını ve cep telefonunu yazın. Kişiye yalnız adı soyadı ve telefonu sorulur. <b>SMS giriş kodu talebi yalnız size</b> gelir (Yönetim Kurulu → 📩 SMS Giriş Kodları); muhasebe görmez. Her link tek kişi içindir, 14 gün geçerlidir.</small>
+          <b>👑 Özel davet</b>
           <form class="bd-form" data-bd-form>
-            <select name="gorev" aria-label="Davet edilen kişinin görevi">
-              <option value="davetli">Görevi: Davetli (ortak yakını gibi)</option>
+            <select name="gorev" aria-label="Görevi">
+              <option value="davetli">Görevi: Davetli</option>
               <option value="restoran">Görevi: Restoran Yetkilisi</option>
               <option value="animator">Görevi: Animatör</option>
             </select>
-            <input name="alici" maxlength="80" required placeholder="Adı soyadı (örn. Ahmet Yılmaz)" aria-label="Davet edilen kişinin adı soyadı">
-            <input name="telefon" type="tel" maxlength="20" required placeholder="Cep telefonu (örn. 0532 123 45 67)" aria-label="Davet edilen kişinin cep telefonu">
-            <button type="submit" class="ana-dugme">👑 Özel davet linki oluştur</button>
+            <input name="alici" maxlength="80" required placeholder="Adı soyadı" aria-label="Adı soyadı">
+            <input name="telefon" type="tel" maxlength="20" required placeholder="Cep telefonu" aria-label="Cep telefonu">
+            <button type="submit" class="ana-dugme">👑 Link oluştur</button>
           </form>
           <div data-bd-sonuc></div>
           <div data-bd-liste></div>
         </div>
-        <h2>📨 Bütün ortakları davet edin</h2>
-        <div class="tg-link-kutu">
-          <b>🏠 Ortaklar ve ortak yakınları için tek link</b>
-          <div class="tg-link">${kac(UYGULAMA_ADRESI.replace(/^https:\/\//, ""))}</div>
-          <small>Bu mesajı sitenin WhatsApp gruplarına bir kez gönderin. Linki açan kişi “Kooperatif Ortağıyım” ya da “Ortağın Yakınıyım”ı seçer; TG / YK / görevli girişi bu linkte görünmez. Ortak adını, ortak numarasını ve cep telefonunu yazar. Bilgileri kooperatif kayıtlarıyla eşleşen ortağa muhasebe (ya da siz) <b>SMS ile giriş kodu</b> gönderir; kodu girince katılır (Yönetim Kurulu → 📩 SMS Giriş Kodları). Eşleşmeyeni parselinin temsilcisi onaylar; temsilcisi olmayan parsellerin başvurusu “Onay Bekleyenler”e düşer. Mesajda tanıtım ve kurulum videolarının linkleri de vardır.</small>
-          <details class="davet-onizle"><summary>Gidecek mesajı göster</summary><pre>${kac(genelDavetMetni)}</pre></details>
-          <div class="davet-tel">
-            <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(genelDavetMetni)}" target="_blank" rel="noopener">WhatsApp</a>
-            <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(genelDavetMetni)}">SMS</a>
-            <button type="button" class="davet-dugme kopya genel-davet-kopyala">📋 Kopyala</button></div>
-        </div>
-        ${videoKutusu(false)}
-        <p class="ipucu">🔑 YK, TG ve DK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi bu linki kullanmaz: onlar kendi linkleri ve size ait <b>kişisel kod / giriş kodu</b> ile, SMS kodu beklemeden doğrudan girer (Kişisel Kodlar ve Ayarlar ve Veri Girişi → Giriş kodları).</p>
+        <h2>🎬 Tanıtım videoları</h2>
+        ${sadeLinkKarti("🎬 Tanıtım videosu", videoLink("tanitim"), videoMetni("tanitim"))}
+        ${sadeLinkKarti("📲 Kurulum videosu", videoLink("kurulum"), videoMetni("kurulum"))}
+        ${sadeLinkKarti("🎬 Tanıtım videosu (TG / YK)", videoLink("tanitim", true), videoMetni("tanitim", true))}
+        ${sadeLinkKarti("📲 Kurulum videosu (TG / YK)", videoLink("kurulum", true), videoMetni("kurulum", true))}
       </section>
       </div>
 
@@ -1973,17 +1967,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <div data-bolum="kisisel" hidden>
       <h2>Kişisel kodlar: YK ve TG (${tg.length})</h2>
       <p class="ipucu">Her biri kendi adını ve kişisel kodunu yazar; onay beklemeden girer. Yönetim kurulu ve TG üyesi için ortak kod kapalıdır.</p>
-      <div class="tg-link-kutu">
-        <b>🏅 TG ve YK üyelerine özel davet linki</b>
-        <div class="tg-link">${kac(TG_ADRESI.replace(/^https:\/\//, ""))}</div>
-        <small>Bu link açılınca ortak kaydı yerine doğrudan <b>şahsi kodla giriş</b> ekranı gelir. Linki gönderin; kişi adını ve aşağıdaki şahsi kodunu yazarak girer.</small>
-        <pre hidden>${kac(tgLinkMetni)}</pre>
-        <div class="davet-tel">
-          <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(tgLinkMetni)}" target="_blank" rel="noopener">WhatsApp</a>
-          <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(tgLinkMetni)}">SMS</a>
-          <button type="button" class="davet-dugme kopya tg-link-kopyala">📋 Kopyala</button></div>
-      </div>
-      ${videoKutusu(true)}
+      ${sadeLinkKarti("🏅 TG ve YK üyeleri kurulum linki", TG_ADRESI, tgLinkMetni)}
       <details class="ortak-liste" open>
         <summary>📋 Kişisel kodları göster</summary>
         <table><thead><tr><th>Ad</th><th>Kod</th><th>Durum</th></tr></thead><tbody>
@@ -2052,19 +2036,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // ---------- YK Başkanına özel davet (2026-12-06, kullanıcı isteği) ----------
   // Link ?bd=KOD; iPhone'da ana ekran uygulaması linki göremediği için kod mesajda ayrıca yazar
   const bdLink = (kod, gorev = "davetli") => `${SITE_ADRESI}?bd=${kod}&davet=${gorev}`;
-  const bdMetni = (kod, alici, tel, gorev = "davetli") => `${alici ? `Sayın ${alici},` : "Merhaba,"}
+  const bdMetni = (kod, alici, tel, gorev = "davetli") => `${alici ? `Sayın ${alici},
+` : ""}Sporkent Asistan kurulum linkiniz (Görevi: ${DAVET_GOREV_ADI[gorev] || "Davetli"}):
+${bdLink(kod, gorev)}
 
-Sizi SPORKENT ASİSTAN uygulamasına${gorev !== "davetli" && DAVET_GOREV_ADI[gorev] ? ` ${DAVET_GOREV_ADI[gorev]} olarak` : ""} davet ediyorum. Bu davet size özeldir, kimseyle paylaşmayın.
-
-1. Bu bağlantıya dokunun: ${bdLink(kod, gorev)}
-2. Açılan sayfada "📲 Ana Ekrana Ekle" düğmesine basın. (iPhone'da bu düğme yerine adımlar çıkar; ekrandaki adımları izleyin.)
-3. Telefonunuzun ana ekranındaki Sporkent Asistan simgesinden uygulamayı açın ve "Bildirimleri Aç"a dokunun.
-4. Adınızı soyadınızı ve cep telefonunuzu${tel ? ` (${tel})` : ""} yazıp "Kayıt ol"a basın.
-
-Kayıt olunca telefonunuza SMS ile 6 haneli giriş kodu göndereceğim; kodu uygulamaya yazınca uygulama açılır. Bu davet 14 gün geçerlidir.
-
-${oturum?.ad || ""}
-Sporkent İşletme Kooperatifi YK Başkanı`;
+${oturum?.ad || ""}, YK Başkanı`;
   let bdSon = null; // son oluşturulan davet
   const bdDurum = (d) => d.kullanildi_at ? `✅ Kullanıldı${d.kullanan_ad ? ` · ${kac(d.kullanan_ad)}` : ""}` : d.iptal_at ? "⛔ İptal edildi" : Date.parse(d.son_tarih) < Date.now() ? "⌛ Süresi doldu" : `⏳ Bekliyor · ${tarihSaat(d.son_tarih).slice(0, 10)} tarihine kadar`;
   async function bdListeCiz() {
@@ -2072,8 +2048,6 @@ Sporkent İşletme Kooperatifi YK Başkanı`;
     const so = $("[data-bd-sonuc]");
     if (so) so.innerHTML = bdSon ? `<div class="bd-yeni">
         <div class="davet-satir"><span>Link</span><b>${kac(bdLink(bdSon.kod, bdSon.gorev).replace(/^https:\/\//, ""))}</b></div>
-        <div class="davet-satir"><span>Kod</span><b class="bd-kod">${kac(bdSon.kod)}</b></div>
-        <details class="davet-onizle"><summary>Gidecek mesajı göster</summary><pre>${kac(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}</pre></details>
         <div class="davet-tel">
           <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}" target="_blank" rel="noopener">WhatsApp</a>
           <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}">SMS</a>
@@ -2210,34 +2184,25 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   // Kurulum ve tanıtım videoları: link açılınca telefona uygun video oynar (iPhone / Android)
   const SITE_ADRESI = "https://avsamimciftci-wq.github.io/sporkent-saha-takip/";
   const videoLink = (v, tg) => `${SITE_ADRESI}video.html?v=${v}${tg ? "&tg=1" : ""}`;
-  const genelDavetMetni = `Sayın Ortağımız,
-
-SPORKENT ASİSTAN programı kullanıma açıldı. Kooperatifin duyurularını anında alabilir, sitedeki sorunları telefonunuzdan fotoğrafla bildirebilir, yapılan işleri ve notlarını görebilirsiniz. Aidat bilgilerinizi, parsel temsilcinizi, servis saatlerini ve güzergâhını, sokak numaralarını ve iletişim bilgilerini de tek yerden izleyebilirsiniz.
-
-🎬 Programın tanıtım videosu (3,5 dk):
-${videoLink("tanitim")}
-
-📲 Programın kurulum videosu (1 dk):
-${videoLink("kurulum")}
-
-Katılmak için:
-1. Bu bağlantıya dokunun: ${UYGULAMA_ADRESI}
-2. Açılan sayfada "📲 Ana Ekrana Ekle" düğmesine basın. (iPhone'da bu düğme yerine adımlar çıkar; ekrandaki adımları izleyin.)
-3. Telefonunuzun ana ekranındaki Sporkent Asistan simgesinden programı açın.
-4. "Bildirimleri Aç" düğmesine dokunun, çıkan soruya "İzin Ver" deyin. Bildirimler açılmadan program kullanılamaz; duyurular ve yapılan işler size bildirimle gelir.
-5. Ortaksanız "Kooperatif Ortağıyım"ı, ortağın eşi, çocuğu, damadı, gelini ya da misafiriyseniz "Ortağın Yakınıyım"ı seçin. Bilgileri yazıp "Kayıt ol"a basın.
-
-Bilgileriniz kooperatifteki kaydınızla eşleşirse muhasebe, kooperatifte kayıtlı telefonunuza SMS ile 6 haneli bir giriş kodu gönderir; kodu programa yazınca program açılır. Muhasebe kodları mesai saatleri içinde gönderir. Kooperatif bu kodu sizden asla istemez, kimseyle paylaşmayın. Eşleşmezse kaydınızı parselinizin temsilcisi (temsilci yoksa Yönetim Kurulu) onaylar; onaylanınca program kendiliğinden açılır.
-
-Ortak yakınları ortağın adı ve numarasıyla, kendi cep telefonlarını yazarak başvurur; bu kayıtları parsel temsilcisi onaylar. Ortağın kendisi "Ortağın Yakınıyım"ı değil, "Kooperatif Ortağıyım"ı seçmelidir.
-
-Sporkent İşletme Kooperatifi Yönetim Kurulu`;
+  const genelDavetMetni = `Sporkent Asistan kurulum linki (ortaklar ve ortak yakınları):
+${UYGULAMA_ADRESI}`;
   // Yalnızca video linkini göndermek için: WhatsApp / SMS / Kopyala
-  const videoMetni = (v, tg) => v === "tanitim"
-    ? `Sporkent Asistan programının tanıtım videosu (3,5 dk):
-${videoLink("tanitim", tg)}`
-    : `Sporkent Asistan programının kurulum videosu (1 dk). Telefonunuza uygun video (Android / iPhone) kendiliğinden açılır:
-${videoLink("kurulum", tg)}`;
+  const videoMetni = (v, tg) => `Sporkent Asistan ${v === "tanitim" ? "tanıtım" : "kurulum"} videosu:
+${videoLink(v, tg)}`;
+  // Sade link kartı: başlık, link, WhatsApp / SMS / Kopyala
+  const sadeLinkKarti = (baslik, url, metin) => `<div class="tg-link-kutu link-karti">
+      <b>${baslik}</b>
+      <div class="tg-link">${kac(url.replace(/^https:\/\//, ""))}</div>
+      <div class="davet-tel">
+        <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(metin)}" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(metin)}">SMS</a>
+        <button type="button" class="davet-dugme kopya" data-link-kopya="${encodeURIComponent(metin)}">📋 Kopyala</button></div>
+    </div>`;
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-link-kopya]"); if (!b) return;
+    try { await navigator.clipboard.writeText(decodeURIComponent(b.dataset.linkKopya)); mesaj("Link kopyalandı."); }
+    catch { mesaj("Kopyalanamadı; WhatsApp ya da SMS düğmesini kullanın."); }
+  });
   const videoKutusu = (tg) => `<div class="tg-link-kutu video-kutu">
       <b>🎬 Video linkleri${tg ? " (TG / YK)" : ""}</b>
       <small>Gerektiğinde yalnızca bu linki gönderin; kişi linke dokununca video telefonunda açılır. Kurulum videosunda telefonuna uygun olanı (Android / iPhone) kendiliğinden gelir.${tg ? " Videonun altındaki düğme şahsi kodla giriş ekranını açar." : ""}</small>
@@ -2306,26 +2271,8 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // TG / YK üyesine davet: TG giriş linki + şahsi kod
   const TG_ADRESI = "https://tinyurl.com/sporkent-asistan-tg";
-  const tgLinkMetni = `Sayın TG / YK Üyemiz,
-
-SPORKENT ASİSTAN programına size özel giriş bağlantısı:
-
-${TG_ADRESI}
-
-🎬 Programın tanıtım videosu (3,5 dk):
-${videoLink("tanitim", true)}
-
-📲 Programın kurulum videosu (1 dk):
-${videoLink("kurulum", true)}
-
-1. Yukarıdaki giriş bağlantısına dokunun, açılan sayfada "📲 Ana Ekrana Ekle" düğmesine basın. (iPhone'da bu düğme yerine adımlar çıkar; ekrandaki adımları izleyin.)
-2. Telefonunuzun ana ekranındaki Sporkent Asistan simgesinden programı açın.
-3. "Bildirimleri Aç" düğmesine dokunun, çıkan soruya "İzin Ver" deyin. Bildirimler açılmadan program kullanılamaz.
-4. "Şahsi kodla giriş" ekranı açılır. Adınızı ve size verilen şahsi kodunuzu (harfleriyle birlikte) yazıp "Giriş yap"a basın. Onay beklemeden girersiniz.
-
-(iPhone'da program açılınca bu ekran yerine "Nasıl giriş yapacaksınız?" ekranı gelirse, en üstteki Sporkent logosuna art arda 5 kez dokunun; şahsi kodla giriş ekranı açılır.)
-
-Sporkent İşletme Kooperatifi Yönetim Kurulu`;
+  const tgLinkMetni = `Sporkent Asistan kurulum linki (TG ve YK üyeleri):
+${TG_ADRESI}`;
 
   $("#yonetim").addEventListener("click", async (e) => {
     if (!e.target.closest(".tg-link-kopyala")) return;
