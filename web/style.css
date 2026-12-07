@@ -2326,3 +2326,7 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .bd-liste small { color: #6b5a1e; }
 .sms-ozel { margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #fff3c4; color: #5a4300; font-size: 14px; font-weight: 600; }
 #bd-ac { margin: 2px 0 6px; font-size: 14px; }
+
+/* YK Başkanının özel davetiyle gelen (ortak olmayan) kişi */
+.kayit-ust .davet-gorev { display: block; font-size: 1.15em; color: #1f4e3d; margin-bottom: 6px; }
+.bd-form select { font: inherit; padding: 10px 12px; border: 1px solid #d9c27a; border-radius: 10px; background: #fff; color: #222; }
