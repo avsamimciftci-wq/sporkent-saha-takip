@@ -4160,21 +4160,22 @@ ${TG_ADRESI}`;
     // TG Başkanı ve TG üyeleri (2026-12-01, kullanıcı isteği): YK gibi tek bir Temsilciler Grubu tuşu; TG tuşları onun içinde.
     // Denetim Kurulu üyelerinde tuşlar eskisi gibi ana ekranda.
     const tgUyesi = oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || "");
-    $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi() || tgUyesi;
-    $("#ana-kutular [data-ac=toplanti]").hidden = true;
+    // TG Başkanı ve TG üyeleri (2026-12-09, kullanıcı isteği): Temsilciler Grubu tuşunun içindekiler ana ekranda; o tuş yok
+    $("#ana-kutular [data-ac=masraf]").hidden = !tgGibi();
+    $("#ana-kutular [data-ac=toplanti]").hidden = !tgUyesi;
     // Tuşta yaklaşan toplantının günü yazsın
     if (toplantiGorur()) api("toplanti_liste").then((v) => { if (!toplantiDuzen) toplantiVeri = gorunum(v); toplantiRozeti(); }).catch(() => {});
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator", "muhasebe"].includes(oturum?.rol);
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
     const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
-    $("#ana-kutular [data-ac=tg]").hidden = !(ykGorunum || tgUyesi);
+    $("#ana-kutular [data-ac=tg]").hidden = !ykGorunum;
     $("#ana-kutular [data-ac=tgsohbet]").hidden = !(ykGorunum || tgUyesi);
     if (ykGorunum || tgUyesi) sohbetSayac();
     $("#ana-kutular [data-ac=belgeler]").hidden = true;
     // TG Üyeleri: TG üyelerinde var, Denetim Kurulu üyelerinde yok
-    $("#ana-kutular [data-ac=tguyeleri]").hidden = true;
-    for (const k of ["genelkurul", "butce", "anasozlesme", "yonetmelik"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !belgeGorur() || ykGorunum || tgUyesi;
+    $("#ana-kutular [data-ac=tguyeleri]").hidden = !tgUyesi;
+    for (const k of ["genelkurul", "butce", "anasozlesme", "yonetmelik"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !belgeGorur() || ykGorunum;
     $("#ana-kutular [data-ac=muavin]").hidden = !(muavinOrtagi() || hesapOzetiVar);
     $("#ana-kutular [data-ac=rapor]").hidden = !yonetici();
     $("#ana-kutular [data-ac=uyeler] small").textContent = yonetici() && bekleyenSayisi ? `${bekleyenSayisi} onay bekliyor` : "";
@@ -4210,10 +4211,13 @@ ${TG_ADRESI}`;
     const tgKutu = $("#ana-kutular [data-ac=tg]"); if (!tgKutu.hidden) pk.after(tgKutu);
     // Parsel tuşu olmayan YK'da Temsilciler Grubu, TG'de TG Üyeleri onun yerinde: Yönetim Kurulu'nun hemen altında, tam genişlik
     const tguKutu = $("#ana-kutular [data-ac=tguyeleri]");
-    const yerine = pkYok ? (!tgKutu.hidden ? tgKutu : !tguKutu.hidden ? tguKutu : null) : null;
+    const yerine = pkYok && !tgUyesi ? (!tgKutu.hidden ? tgKutu : !tguKutu.hidden ? tguKutu : null) : null;
     for (const k of [tgKutu, tguKutu]) if (k !== yerine) k.classList.remove("sabit-tam", "tam");
     if (yerine) { (ykVar ? ykKutu : ykIl).after(yerine); yerine.classList.add("sabit-tam", "tam"); }
     const skKutu = $("#ana-kutular [data-ac=tgsohbet]");
+    // TG'de Yönetim Kurulu'nun altında yan yana TG Üyeleri ve TG Sohbeti, ardından TG Toplantıları
+    for (const k of [tguKutu, skKutu]) k.classList.toggle("tg-cift", tgUyesi);
+    if (tgUyesi) { (ykVar ? ykKutu : ykIl).after(tguKutu); tguKutu.after(skKutu); skKutu.after($("#ana-kutular [data-ac=toplanti]")); }
     if (!tgKutu.hidden) {
       tgKutu.after(skKutu);
       // TG tam genişlikse yarıma iner; Parsel Temsilcileri yarımsa tam genişliğe çıkar ki TG ile TG Sohbeti aynı satırda olsun
