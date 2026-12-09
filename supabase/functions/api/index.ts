@@ -41,10 +41,12 @@ const ROLLER: Rol[] = ["baskan", "mudur", "sef", "yonetim", "muhasebe", "uye"];
 const KAPATABILIR: Rol[] = ["baskan", "mudur", "sef"];
 // Yönetim işleri: YK Başkanı ve yönetim kurulu girer; yalnızca bu dört görev görür, bildirim de yalnızca onlara gider
 // YK iş emrini verenler: YK Başkanı, yönetim kurulu, muhasebe, müdür (şef veremez, yalnızca görür ve kapatır)
-const YONETIM_ISI_GIREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur", "sef"];
-const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur", "sef"];
+// Muhasebe Saha Takip ve YK Saha Takip'i görmez (2026-12-09, kullanıcı isteği)
+const YONETIM_ISI_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
+const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
 // Muhasebe bölümü: yalnızca yönetim görür; muhasebe ve YK Başkanı paylaşır
-const MUHASEBE_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe"];
+// Müdür de görür (2026-12-09, kullanıcı isteği): muhasebe tuşlarıyla ilgili bildirimler YK Başkanı, YK üyeleri, muhasebe ve müdüre gider
+const MUHASEBE_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur"];
 const MUHASEBE_PAYLASAN: Rol[] = ["muhasebe"]; // yalnızca muhasebeci paylaşır
 const MUHASEBE_SILEN: Rol[] = ["baskan", "muhasebe"]; // YK Başkanı uygun görmediğini silebilir
 // "Aylık Masraflar Listesi": her ayın ilk günü muhasebe paylaşır (bir önceki ayın masrafları); başlığıyla tanınır
@@ -575,6 +577,8 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return { hedef: 0, basarili: 0 };
   let q = db.from("abonelikler").select("endpoint, abonelik, rol");
   if (Array.isArray(hedef)) q = q.in("rol", hedef);
+  // Saha Takip bildirimleri (kayıt) herkese gider, muhasebeye gitmez (2026-12-09, kullanıcı isteği)
+  else if (hedef === "hepsi" && ek.kayitId) q = q.or("rol.is.null,rol.neq.muhasebe");
   else if (hedef !== "hepsi" && "cihazlar" in hedef) { if (!hedef.cihazlar.length) return { hedef: 0, basarili: 0 }; q = q.in("cihaz", hedef.cihazlar); }
   else if (hedef !== "hepsi") q = q.eq("cihaz", hedef.cihaz);
   if (ek.haric) q = q.neq("cihaz", ek.haric);
@@ -603,6 +607,8 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
 // ---------- SMS ile doğrulama (ortak kaydı ve Hesap Özeti) ----------
 // Muhasebe ya da YK Başkanı, programın ürettiği kodu ortağın kooperatifte kayıtlı telefonuna kendi telefonundan SMS ile gönderir.
 const SMS_GONDEREN: Rol[] = ["muhasebe", "baskan"];
+// Müdür SMS Giriş Kodları listesini görür ama kod göndermez; bildirimi almaz (2026-12-09, kullanıcı isteği)
+const SMS_GOREN: Rol[] = ["muhasebe", "baskan", "mudur"];
 const SMS_SURE_SAAT = 48, SMS_DENEME = 5;
 const smsKodOzeti = (id: number, kod: string) => rehberOzeti(`sms:${id}:${kod}`);
 // Bu telefonun bekleyen (henüz doğrulanmamış, süresi geçmemiş) talebi
@@ -776,7 +782,7 @@ async function listeyleKarsilastir(r: any, ad: string, telefon: string) {
 // Muhasebe İletişim Programı'nın her ortak için çıkardığı faiz dökümü. Yükleme: muhasebe ve YK Başkanı (bilgisayardan, kodla).
 // Görme: YK Başkanı, YK ve muhasebe hepsini; ortak yalnızca kendisininkini (adı, numarası ve telefonu resmi listeyle eşleşirse).
 const MUAVIN_YUKLEYEN: Rol[] = ["baskan", "muhasebe"];
-const MUAVIN_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe"];
+const MUAVIN_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur"];
 const muavinYakinMi = (u: any) => /Yakını/.test(u?.unvan ?? "");
 // Ortağın kendisi mi, bilgileri resmi listeyle birebir örtüşüyor mu
 async function muavinHakki(u: any): Promise<{ hak: boolean; neden?: string; dogrulama?: boolean }> {
@@ -984,7 +990,7 @@ async function muavinYukleme(g: any, ip: string) {
       const r = await bildir({ cihazlar }, "📒 Hesap özetiniz güncellendi", "Hesap dökümünüze ana sayfadaki Hesap Özeti tuşundan bakabilirsiniz.", { sayfa: "muavin" });
       bildirilen = r.basarili ?? 0;
     }
-    if (k.bilgisayar) await bildir(["baskan", "muhasebe"], "📒 Hesap özetleri güncellendi", `${n} ortağın hesap özeti Muhasebe-İletişim'den gönderildi.`, { sayfa: "muavinler" }).catch(() => {});
+    await bildir(MUAVIN_GOREN, "📒 Hesap özetleri güncellendi", `${n} ortağın hesap özeti ${k.bilgisayar ? "Muhasebe-İletişim'den gönderildi" : "yüklendi"}.`, { sayfa: "muavinler" }).catch(() => {});
     return { adet: n, bildirilen };
   }
   throw new Hata("Bilinmeyen işlem.");
@@ -1499,7 +1505,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         }
       }
       const varsayilan_sure = rol === "baskan" || rol === "yonetim" ? await varsayilanSure() : undefined;
-      return { kayitlar: await fotoUrlleri(kayitlar), rol, unvan: (u as any).unvan ?? null, bekleyen, ykUyeler, varsayilan_sure, cevapKisiler, parsel, bekleyenYakinlar,
+      return { kayitlar: rol === "muhasebe" ? [] : await fotoUrlleri(kayitlar), rol, unvan: (u as any).unvan ?? null, bekleyen, ykUyeler, varsayilan_sure, cevapKisiler, parsel, bekleyenYakinlar,
         yenilikler: await yenilikBul(u, rol).catch(() => []),
         okunmamis: await okunmamisSay(u).catch(() => null),
         sms_bekleyen: SMS_GONDEREN.includes(rol) ? await smsBekleyenSay(rol) : undefined,
@@ -1538,7 +1544,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "yeni": {
       // Müdür, şef ve muhasebe Saha Takip'e kayıt girmez; yalnızca Yönetim Kurulu bölümünden iş emri verebilir.
-      if (["mudur", "sef", "muhasebe"].includes(rol) && !g.gizli) throw new Hata(`${({ mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" } as Record<string, string>)[rol]} Saha Takip'e kayıt giremez; Yönetim Kurulu bölümünden iş emri verebilir.`, 403);
+      if (rol === "muhasebe") throw new Hata("Muhasebe Saha Takip'e kayıt giremez.", 403);
+      if (["mudur", "sef"].includes(rol) && !g.gizli) throw new Hata(`${({ mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" } as Record<string, string>)[rol]} Saha Takip'e kayıt giremez; Yönetim Kurulu bölümünden iş emri verebilir.`, 403);
       // Ortağın kaydı önce parsel temsilcisinin onayına düşer
       const temsilci = rol === "uye" && (u as any).ortak_no ? await temsilciBul((u as any).ortak_no) : null;
       const kayit = {
@@ -2788,11 +2795,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!MIS_ISARETLEYEN.includes(rol)) throw new Hata("İşleri yalnız muhasebe ve müdür “yapıldı” diye işaretler.", 403);
       if (!ayGecerli(g.ay)) throw new Hata("Ay geçersiz.");
       const kod = temiz(g.kod, 40);
-      const { data: k } = await db.from("muhasebe_kalemleri").select("kod").eq("kod", kod).maybeSingle();
+      const { data: k } = await db.from("muhasebe_kalemleri").select("kod, ad").eq("kod", kod).maybeSingle();
       if (!k) throw new Hata("Kalem bulunamadı.");
       const simdi = new Date().toISOString();
       const { error } = await db.from("muhasebe_is_takip").upsert({ ay: String(g.ay), kalem: kod, yapildi_at: g.yapildi ? simdi : null, yapan: g.yapildi ? u.ad : null, updated_at: simdi });
       if (error) throw error;
+      // Yapıldı işareti YK Başkanı, YK üyeleri, muhasebe ve müdüre bildirilir (2026-12-09, kullanıcı isteği)
+      if (g.yapildi) await duyur(MIS_GOREN, `✅ Yapıldı: ${k.ad}`.slice(0, 80), `${u.ad} Muhasebe Rutin İşler'de işaretledi.`, { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
       return { tamam: true };
     }
 
@@ -2809,6 +2818,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { error } = await db.from("muhasebe_kalemleri").insert({ kod: "k" + crypto.randomUUID().slice(0, 8), tur: "rutin", ad, sira: (s?.[0]?.sira ?? 0) + 1,
           gun: tarih ? Number(tarih.slice(8, 10)) : null, ayin_sonu: false });
         if (error) throw error;
+        await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${tarih ? ` · her ayın ${Number(tarih.slice(8, 10))}'i` : ""}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
         return { tamam: true };
       }
       if (!ad) throw new Hata(tur === "odeme" ? "Ödemenin adını yazın." : "İşi yazın.");
@@ -3175,7 +3185,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- SMS ile doğrulama ----------
     case "sms_bekleyenler": {
-      if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve YK Başkanı gönderir.", 403);
+      if (!SMS_GOREN.includes(rol)) throw new Hata("SMS Giriş Kodlarını muhasebe, YK Başkanı ve müdür görür.", 403);
       // YK Başkanının özel davetiyle gelenler yalnız YK Başkanında görünür
       let q1 = db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at, yalniz_baskan")
         .is("dogrulandi_at", null).gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("created_at", { ascending: false });
@@ -3184,7 +3194,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data, error } = await q1;
       if (error) throw error;
       const { data: son } = await q2;
-      return {
+      return { gonderebilir: SMS_GONDEREN.includes(rol),
         bekleyenler: (data ?? []).map(({ kod_ozet, cihaz: _c, ...x }: any) => ({ ...x, gonderildi: !!kod_ozet, suresi_doldu: !!x.son && Date.parse(x.son) < Date.now(), kilitli: x.deneme >= SMS_DENEME })),
         dogrulananlar: son ?? [],
       };
@@ -3697,7 +3707,20 @@ function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemle
   }).sort((a, b) => a.son_gun.localeCompare(b.son_gun));
 }
 // Her sabah 09.00: yarın son günü olan ve yapıldı işaretlenmemiş ödemeler için muhasebeye ve YK'ya hatırlatma
+async function misGecikmeBildir() {
+  const dun = sonGun(new Date(), -1), ay = dun.slice(0, 7), kalemler = await misKalemleri();
+  const gecen = misOdemeleri(ay, kalemler).filter((o) => o.son_gun === dun);
+  if (!gecen.length) return { rutin_gecikme: 0 };
+  const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at").eq("ay", ay).in("kalem", gecen.map((o) => o.kod));
+  const yapildi = new Set((data ?? []).filter((x: any) => x.yapildi_at).map((x: any) => x.kalem));
+  const yapilmayan = gecen.filter((o) => !yapildi.has(o.kod));
+  if (!yapilmayan.length) return { rutin_gecikme: 0 };
+  await bildir(MIS_GOREN, yapilmayan.length === 1 ? `⚠ Süresinde yapılmadı: ${yapilmayan[0].ad}`.slice(0, 80) : `⚠ ${yapilmayan.length} rutin iş süresinde yapılmadı`,
+    `${yapilmayan.map((o) => `• ${o.ad}`).join("\n")}\nSon gün dündü; Muhasebe Rutin İşler'de “yapıldı” işaretlenmedi.`.slice(0, 400), { sayfa: "muhasebe-rutin" });
+  return { rutin_gecikme: yapilmayan.length };
+}
 async function misOdemeHatirlat() {
+  await misGecikmeBildir().catch(() => {});
   const bugun = sonGun(new Date(), 0), kalemler = await misKalemleri();
   const aylar = [0, 1, 2].map((n) => sonGun(new Date(), 0).slice(0, 7)).map((a, n) => { const [y, m] = a.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); });
   const yaklasan = aylar.flatMap((ay) => misOdemeleri(ay, kalemler).filter((o) => o.hatirlatma === bugun).map((o) => ({ ...o, ay })));
@@ -3738,7 +3761,7 @@ async function gunlukGecikme() {
   await misOdemeHatirlat().catch(() => {});
   // Ayın 1'i sabahı: muhasebeye "bugün Aylık Masraflar Listesi'ni paylaşın" hatırlatması
   await masrafDurumu(MASRAF_ALT.bolum).then((m) => m.bugun_gunu && !m.paylasildi_at
-    ? bildir(["muhasebe"], `📋 Bugün Aylık Masraflar Listesi günü`, `${m.liste_ayi} ayının masraflar listesini Muhasebe bölümünde paylaşmayı unutmayın.`, { sayfa: "muhasebe" }) : null).catch(() => {});
+    ? bildir(MUHASEBE_GOREN, `📋 Bugün Aylık Masraflar Listesi günü`, `${m.liste_ayi} ayının masraflar listesi bugün muhasebe tarafından paylaşılmalı.`, { sayfa: "muhasebe" }) : null).catch(() => {});
   await eskiUyeleriSil().catch(() => {});
   await eskiDevriyeSil().catch(() => {});
   await eskiVideolariSil().catch(() => {});

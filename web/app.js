@@ -90,7 +90,7 @@
   const smsYanar = () => (["muhasebe", "baskan"].includes(oturum?.rol) ? smsBekleyen : 0);
   function smsRozet() {
     const n = smsYanar();
-    for (const el of [$("#smskod-ac")]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    for (const el of [$("#smskod-ac"), $("#ana-kutular [data-ac=msms]")]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     const yk = $(YK); if (yk) { if (n || ykGeciken) rozetYanar.add(yk); else rozetYanar.delete(yk); }
     kutuYanipSon();
   } // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
@@ -101,9 +101,9 @@
     duyuru: { e: ["duyuru"], k: ["#ana-kutular [data-ac=duyuru]"] },
     restoran: { e: ["restoran"], k: ["#ana-kutular [data-ac=restoran]"] },
     muavin: { e: ["muavin"], k: ["#ana-kutular [data-ac=muavin]"] },
-    muavinler: { e: ["muavinler"], k: [YK, "#muhasebe-ac", "#muavinler-ac"] },
+    muavinler: { e: ["muavinler"], k: [YK, "#muhasebe-ac", "#muavinler-ac", "#ana-kutular [data-ac=mmuavin]"] },
     // Masraf listesi YK'da hem Yönetim Kurulu hem Temsilciler Grubu tuşunun içinde: ikisi de yanar
-    masraf: { e: ["masraf"], k: ["#ana-kutular [data-ac=masraf]", YK, TGK, "[data-tg-ac=masraf]", "#m-masraf-ac"] },
+    masraf: { e: ["masraf"], k: ["#ana-kutular [data-ac=masraf]", YK, TGK, "[data-tg-ac=masraf]", "#m-masraf-ac", "#ana-kutular [data-ac=mmasraf]"] },
     "tg-sohbet": { e: ["tgsohbet"], k: ["#ana-kutular [data-ac=tgsohbet]"] },
     "tg-toplanti": { e: ["toplanti"], k: ["#ana-kutular [data-ac=toplanti]", TGK, "[data-tg-ac=toplanti]"] },
     "genel-kurul": { e: [], k: ["#ana-kutular [data-ac=genelkurul]", TGK, "[data-tg-ac=genelkurul]"] },
@@ -112,9 +112,9 @@
     "calisma-yonetmeligi": { e: [], k: ["#ana-kutular [data-ac=yonetmelik]", TGK, "[data-tg-ac=yonetmelik]"] },
     belgeler: { e: [], k: ["#ana-kutular [data-ac=genelkurul]", "#ana-kutular [data-ac=butce]", TGK, "[data-tg-ac=genelkurul]", "[data-tg-ac=butce]"] },
     aidat: { e: ["aidat"], k: ["#ana-kutular [data-ac=aidat]"] },
-    muhasebe: { e: ["muhasebe"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#m-restoran-ac"] },
+    muhasebe: { e: ["muhasebe"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#m-restoran-ac", "#ana-kutular [data-ac=msporkent]", "#ana-kutular [data-ac=mrestoran]"] },
     program: { e: ["program"], k: [YK, "#program-ac"] },
-    smskod: { e: ["smskod"], k: [YK, "#smskod-ac"] },
+    smskod: { e: ["smskod"], k: [YK, "#smskod-ac", "#ana-kutular [data-ac=msms]"] },
     faaliyet: { e: ["faaliyet"], k: [YK, "#faaliyet-ac"] },
     uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
     kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac"] },
@@ -124,9 +124,9 @@
     gorevler: { e: ["gorevler:gunluk"], k: [YK, "#gorevler-ac"] },
     "gorevler-kontrol": { e: ["gorevler:kontrol"], k: [YK, "#kontrol-ac"] },
     "gorevler-haftalik": { e: ["gorevler:haftalik"], k: [YK, "#haftalik-ac"] },
-    "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
-    "muhasebe-rutin": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
-    "muhasebe-takip": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
+    "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
+    "muhasebe-rutin": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
+    "muhasebe-takip": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
     parsel: { e: ["parsel"], k: ["#ana-kutular [data-ac=parsel]"] },
     yakinlar: { e: ["yakinlar"], k: ["#ana-kutular [data-ac=yakinlar]"] },
   };
@@ -3285,7 +3285,7 @@ ${TG_ADRESI}`;
     duyuru: { ornekMetin: "Örn. Cumartesi günü saat 10.00'da sitede ilaçlama yapılacaktır.", ornekAciklama: "Örn. Genel Kurul daveti", bos: "Henüz duyuru yok." },
     muhasebe: { ornekMetin: "Örn. Kasım ayı gelir-gider tablosu hazırlandı.", ornekAciklama: "Örn. Kasım ayı mizanı", bos: "Henüz paylaşım yok." },
   };
-  const MUHASEBE_GOREN = ["baskan", "yonetim", "muhasebe"];
+  const MUHASEBE_GOREN = ["baskan", "yonetim", "muhasebe", "mudur"];
   const MASRAF_BASLIK = "Aylık Masraflar Listesi";
   // Muhasebe alt tuşları: Sporkent 87 ve Restoran (her birinin ayrı paylaşımları ve masraf listesi)
   let muhasebeAlt = "sporkent";
@@ -4079,7 +4079,7 @@ ${TG_ADRESI}`;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
     $("#mistakip-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
-    $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
+    $("#smskod-ac").hidden = !["muhasebe", "baskan", "mudur"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
     $("#yktoplanti-ac").hidden = !ykGorur(); if (ykGorur()) ykRozetYenile();
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} kişi bekliyor` : "";
@@ -4119,7 +4119,11 @@ ${TG_ADRESI}`;
     goster("ana");
     $("#ana-hitap").textContent = hitap();
     $("#ana-ad").textContent = oturum?.ad || "";
-    $("#ana-kutular [data-ac=yonetim]").hidden = !programGorur();
+    // Muhasebe (2026-12-09, kullanıcı isteği): Yönetim Kurulu tuşu YK üyelerinin kartlarını açar; muhasebe tuşları ana ekranda;
+    // Saha Takip ve Parsel Temsilcileri yok
+    const muhasebeci = oturum?.rol === "muhasebe";
+    $("#ana-kutular [data-ac=yonetim]").hidden = !programGorur() || muhasebeci;
+    for (const k of ["msporkent", "mrestoran", "mmasraf", "mrutin", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
     // Plaka girişi talebi: yalnızca ortaklar (ve ortak yakınları)
     // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı
     $("#ana-kutular [data-ac=plaka]").hidden = !(ortakMi() || ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi());
@@ -4142,7 +4146,9 @@ ${TG_ADRESI}`;
     // YK Başkanı, YK üyeleri, TG Başkanı ve TG üyelerinde Parsel Temsilcileri tuşu yok (2026-11-30, kullanıcı isteği:
     // parsel temsilcileri aynı zamanda TG üyesi; onlara TG Üyeleri'nden ulaşılır)
     const pkYok = ["baskan", "yonetim"].includes(oturum?.rol) || (oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || ""));
-    if (pkYok) pk.hidden = true;
+    if (pkYok || muhasebeci) pk.hidden = true;
+    $("#ana-kutular [data-ac=saha]").hidden = muhasebeci;
+    if (muhasebeci) ko.hidden = true;
     pk.querySelector(".parsel-yazi b").textContent = hepsiniGorur ? "Parsel Temsilcileri" : "Parsel Temsilcisi";
     const pt = ortakMi() ? parsel.temsilci : parsel?.temsilcilik?.[0] || benTemsilci || parsel?.temsilciler?.[0];
     $("#ana-parsel-foto").innerHTML = pt?.resim_url ? `<img src="${kac(pt.resim_url)}" alt="">` : "👤";
@@ -4159,7 +4165,7 @@ ${TG_ADRESI}`;
     // Tuşta yaklaşan toplantının günü yazsın
     if (toplantiGorur()) api("toplanti_liste").then((v) => { if (!toplantiDuzen) toplantiVeri = gorunum(v); toplantiRozeti(); }).catch(() => {});
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
-    $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator"].includes(oturum?.rol);
+    $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator", "muhasebe"].includes(oturum?.rol);
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
     const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
     $("#ana-kutular [data-ac=tg]").hidden = !(ykGorunum || tgUyesi);
@@ -4223,6 +4229,7 @@ ${TG_ADRESI}`;
       if (k) k.textContent = r && !r.hidden && r.textContent ? r.textContent : "";
     }
     // Muhasebe ve YK Başkanı: SMS kodu bekleyen ortak varsa Yönetim Kurulu tuşunda yazar
+    if (smsBekleyen && muhasebeci) $("#ana-kutular [data-ac=msms] small").textContent = `${smsBekleyen} kişi bekliyor`;
     if (smsBekleyen && ["muhasebe", "baskan"].includes(oturum?.rol)) { const k = $("#ana-kutular [data-ac=yonetim] small"); if (k) k.textContent = `📩 ${smsBekleyen} SMS kodu bekliyor`; }
     // Onayımı bekleyen kayıt (parsel temsilcisi / yönetim) varsa Saha Takip düğmesinde yazsın
     // Temsilcinin onayına düşen kayıtlar "Saha Takip Onayları" tuşunda yazar; Saha Takip tuşunda tekrar yazmaz
@@ -4236,6 +4243,8 @@ ${TG_ADRESI}`;
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
+    // Muhasebenin ana ekrandaki tuşları, Yönetim Kurulu panelindeki aynı tuşu açar (geri tuşu ana ekrana döner)
+    if (b.dataset.tik) return $(b.dataset.tik).click();
     history.pushState({ ana: 1 }, "", "#" + MODUL_ADRES[b.dataset.ac]);
     MODUL_AC[b.dataset.ac]();
   });
@@ -4265,7 +4274,7 @@ ${TG_ADRESI}`;
   // ---------- Muavin: ortak yalnızca kendisininkini; YK Başkanı, YK ve muhasebe hepsini görür ----------
   // Ortağın kendisi (yakını değil). Bilgilerinin resmi listeyle örtüşüp örtüşmediğine sunucu karar verir.
   const muavinOrtagi = () => ortakMi() && oturum?.rol === "uye" && !/Yakını/.test(oturum?.unvan || "");
-  const MUAVIN_GOREN = ["baskan", "yonetim", "muhasebe"];
+  const MUAVIN_GOREN = ["baskan", "yonetim", "muhasebe", "mudur"];
   const tlYaz = (n) => n === null || n === undefined || n === "" ? "—" : `${Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`;
   const bakiyeYaz = (n) => n === null || n === undefined || n === "" ? "—" : Number(n) === 0 ? "0,00 ₺" : `${tlYaz(Math.abs(Number(n)))} ${Number(n) > 0 ? "borç" : "alacak"}`;
   // PDF adresi kısa süreli; gelince dokunulacak bağlantı olur (telefon açılır pencereyi engellemesin)
@@ -6292,7 +6301,7 @@ ${f.ham.value.trim()}`;
   // Muhasebe ve YK Başkanı: kod bekleyen ortaklar; tek tuşla kod üretilir, telefonun mesaj uygulaması hazır metinle açılır
   let smsVeri = null;
   async function smsKodlariAc() {
-    if (!["muhasebe", "baskan"].includes(oturum?.rol)) return anaAc();
+    if (!["muhasebe", "baskan", "mudur"].includes(oturum?.rol)) return anaAc();
     if (location.hash !== "#smskod") history.replaceState(history.state, "", "#smskod");
     goster("smskod");
     if (!smsVeri) $("#smskod").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -6304,7 +6313,8 @@ ${f.ham.value.trim()}`;
     const v = smsVeri;
     $("#smskod").innerHTML = `
       <button class="geri geri-tam" type="button" data-geri-yk>← Geri</button>
-      <p class="ipucu">Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod 48 saat geçerlidir. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
+      ${v.gonderebilir === false ? `<p class="ipucu">Kod bekleyen ortakları buradan izlersiniz; kodu muhasebe ya da YK Başkanı gönderir.</p>` : ""}
+      <p class="ipucu" ${v.gonderebilir === false ? "hidden" : ""}>Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod 48 saat geçerlidir. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
       ${v.bekleyenler.length ? v.bekleyenler.map((t) => `<div class="kart sms-talep ${t.gonderildi ? "gonderildi" : ""}" data-sms-talep="${t.id}">
           <div class="sms-talep-ust"><b>${t.ortak_no ? `${kac(t.ortak_no)} No'lu Ortak` : "👑 Davetliniz"}</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
           ${t.yalniz_baskan ? `<p class="sms-ozel">👑 Özel davetinizle geldi · yalnız siz görürsünüz, muhasebe görmez</p>` : ""}
@@ -6312,10 +6322,10 @@ ${f.ham.value.trim()}`;
           ${t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
           <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}${t.suresi_doldu ? " · ⌛ süresi doldu" : ""}${t.kilitli ? " · ⛔ çok yanlış deneme" : ""}</small>
           <div class="sms-hazir" data-sms-hazir></div>
-          <div class="dugmeler">
+          ${v.gonderebilir === false ? "" : `<div class="dugmeler">
             <button type="button" class="kucuk-dugme tehlike" data-sms-reddet="${t.id}">Reddet</button>
             <button type="button" class="ana-dugme" data-sms-uret="${t.id}">📩 ${t.gonderildi ? "Yeni kod gönder" : "Kodu gönder"}</button>
-          </div>
+          </div>`}
         </div>`).join("") : `<p class="bos">Kod bekleyen ortak yok. 👍</p>`}
       ${v.dogrulananlar.length ? `<details class="sms-gecmis"><summary>Son doğrulananlar (${v.dogrulananlar.length})</summary>
         ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${x.ortak_no ? `${kac(x.ortak_no)} No'lu Ortak` : `Davetli ${kac(x.ad || "")}`} · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}`;
