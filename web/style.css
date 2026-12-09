@@ -2330,3 +2330,48 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 /* YK Başkanının özel davetiyle gelen (ortak olmayan) kişi */
 .kayit-ust .davet-gorev { display: block; font-size: 1.15em; color: #1f4e3d; margin-bottom: 6px; }
 .bd-form select { font: inherit; padding: 10px 12px; border: 1px solid #d9c27a; border-radius: 10px; background: #fff; color: #222; }
+
+/* İş Programı (2026-12-09): örnek is-programi.html düzeni */
+.ip-ust { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 12px; }
+.ip-ust h2 { margin: 0; font-size: 22px; }
+.ip-ust .ikincil { width: auto; padding: 9px 14px; }
+.ip-ekle { display: flex; flex-direction: column; gap: 10px; background: var(--kart); border: 2px solid var(--cizgi); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+.ip-ekle textarea { width: 100%; font: inherit; }
+.ip-r { display: flex; gap: 8px; align-items: flex-end; }
+.ip-r label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 14px; min-width: 0; margin: 0; }
+.ip-r input[type=date] { width: 100%; min-width: 0; }
+.ip-r .ana-dugme { width: auto; flex: none; padding: 12px 18px; margin: 0; }
+.ip-paylas { flex-wrap: wrap; margin-bottom: 10px; }
+.ip-paylas .ana-dugme, .ip-paylas .ikincil { width: auto; text-decoration: none; text-align: center; padding: 11px 16px; margin: 0; }
+.ip-ozet { color: var(--soluk, #5d6b66); font-size: 15px; margin: 0 2px 8px; }
+.ip-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ip-is { background: var(--kart); border: 2px solid var(--cizgi); border-left: 6px solid #1f4e8c; border-radius: 12px; padding: 10px; }
+.ip-is.gec { border-left-color: #b3261e; }
+.ip-is.bug { border-left-color: #b26a00; }
+.ip-is.bit { border-left-color: #2e7d32; opacity: .7; }
+.ip-is.bit .ip-ad { text-decoration: line-through; }
+.ip-is.tarihsiz { border-left-color: #8a96a3; }
+.ip-satir { display: flex; align-items: center; gap: 10px; }
+.ip-satir input[type=checkbox] { width: 26px; height: 26px; flex: none; accent-color: #1f4e8c; margin: 0; }
+.ip-ic { flex: 1; min-width: 0; }
+.ip-ad { overflow-wrap: anywhere; font-weight: 700; font-size: 17px; }
+.ip-gn { font-size: 14px; color: var(--soluk, #5d6b66); margin-top: 2px; }
+.ip-is.gec .ip-gn { color: #b3261e; font-weight: 700; }
+.ip-is.bug .ip-gn { color: #b26a00; font-weight: 700; }
+.ip-kim { font-size: 13px; color: var(--soluk, #5d6b66); }
+.ip-i { background: none; border: 0; font-size: 24px; line-height: 1; padding: 6px; flex: none; cursor: pointer; color: var(--soluk, #5d6b66); width: auto; }
+.ip-duz { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--cizgi); }
+.ip-duz label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 14px; min-width: 0; margin: 0; }
+.ip-duz input { width: 100%; min-width: 0; }
+.ip-tablo { width: 100%; border-collapse: collapse; background: var(--kart); border: 1px solid var(--cizgi); font-size: 14px; }
+.ip-tablo th, .ip-tablo td { text-align: left; padding: 8px 6px; overflow-wrap: anywhere; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
+.ip-tablo th { font-size: 12px; text-transform: uppercase; color: var(--soluk, #5d6b66); }
+.ip-tablo td.n { white-space: nowrap; }
+.ip-tablo tr.bit td { color: var(--soluk, #5d6b66); }
+/* Aylık Rutin İşler: YK Başkanının küçük takvimi ve silme tuşu */
+.mis-takvim { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 38px; font-size: 22px; flex: none; cursor: pointer; }
+.mis-takvim input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; border: 0; padding: 0; cursor: pointer; }
+.mis-sil { background: none; border: 0; font-size: 26px; line-height: 1; padding: 4px 6px; flex: none; cursor: pointer; color: #b3261e; width: auto; }
+.mis-tarihsiz { color: #b26a00; font-weight: 700; }
+.mis-ekle { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.ip-tablo th { white-space: nowrap; font-size: 11px; padding: 8px 4px; }
