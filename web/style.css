@@ -2383,4 +2383,4 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .ana-kutu.ak-m-sms { background: #fde2c8; color: #7a3500; border-color: #7a350033; }
 .ana-kutu.ak-m-muavin { background: #d3ecd9; color: #1d5a32; border-color: #1d5a3233; }
 /* YK Saha Takip tuşu: Yönetim Kurulu resmi filigran (2026-12-09, kullanıcı isteği) */
-.yonetim-kutu.kutu-yksaha { background: linear-gradient(145deg, rgba(177,201,222,.80), rgba(177,201,222,.86)), url("yk-uyeler.webp") center 22% / cover no-repeat, #b1c9de; }
+.yonetim-kutu.kutu-yksaha { background: linear-gradient(145deg, rgba(177,201,222,.80), rgba(177,201,222,.86)), url("yk-uyeler.webp") center 40% / 50% auto no-repeat, #b1c9de; }
