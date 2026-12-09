@@ -124,7 +124,8 @@
     gorevler: { e: ["gorevler:gunluk"], k: [YK, "#gorevler-ac"] },
     "gorevler-kontrol": { e: ["gorevler:kontrol"], k: [YK, "#kontrol-ac"] },
     "gorevler-haftalik": { e: ["gorevler:haftalik"], k: [YK, "#haftalik-ac"] },
-    "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "[data-mis-sekme=odeme]"] },
+    "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
+    "muhasebe-rutin": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
     "muhasebe-takip": { e: ["mistakip"], k: [YK, "#mistakip-ac"] },
     parsel: { e: ["parsel"], k: ["#ana-kutular [data-ac=parsel]"] },
     yakinlar: { e: ["yakinlar"], k: ["#ana-kutular [data-ac=yakinlar]"] },
@@ -294,7 +295,6 @@
     const s = history.state;
     if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon || s?.tg || s?.mis) return history.back();
     const ad = document.querySelector(".ekran:not([hidden])")?.id.replace("ekran-", "");
-    if (ad === "mistakip" && misSekme && !veriGirisi) return misTakipAc(null, null);
     if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("ayarlar");
     anaAc();
   });
@@ -1643,7 +1643,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
-        else if (e.data.sayfa === "muhasebe-takip" || e.data.sayfa === "muhasebe-odeme") misTakipAc(null, e.data.sayfa === "muhasebe-odeme" ? "odeme" : null);
+        else if (["muhasebe-takip", "muhasebe-odeme", "muhasebe-rutin"].includes(e.data.sayfa)) { if (!$("#ekran-mistakip").hidden) misTakipAc(); }
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "yk-toplanti") { if (!$("#ekran-yktoplanti").hidden) ykToplantiAc(); else ykRozetYenile(); }
@@ -1752,11 +1752,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["tguyeleri", "👥", "TG Üyeleri kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misodeme", "💳", "Ödeme ve Beyan Takvimi"], ["misrutin", "📋", "Muhasebe Aylık Rutin İşler"]];
+    ["misrutin", "📋", "Aylık Rutin İşler"]];
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
-    misodeme: () => { misVeri = null; misTakipAc(null, "odeme"); }, misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); } };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misodeme: "muhasebe-odeme", misrutin: "muhasebe-rutin" };
+    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); } };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -3793,7 +3793,7 @@ ${TG_ADRESI}`;
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
-    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "🧮 Muhasebe İş Takibi" };
+    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Aylık Rutin İşler" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
   let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
@@ -4078,7 +4078,7 @@ ${TG_ADRESI}`;
     $("#muhasebe-ac").hidden = true;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
-    $("#mistakip-ac").hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
+    $("#mistakip-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
     $("#yktoplanti-ac").hidden = !ykGorur(); if (ykGorur()) ykRozetYenile();
@@ -5592,7 +5592,7 @@ ${f.ham.value.trim()}`;
   // Ödemelerin son gününden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
   // YK Başkanı Ayarlar ve Veri Girişi'nden açınca kalemleri ekler, değiştirir, siler.
   let misAy = null, misVeri = null, misSekme = null, misDuzen = null; // misSekme: null (menü) | "odeme" | "rutin"; misDuzen: null | "yeni" | kod
-  const MIS_ADRES = { null: "#muhasebe-takip", odeme: "#muhasebe-odeme", rutin: "#muhasebe-rutin" };
+  const MIS_ADRES = { null: "#muhasebe-rutin", odeme: "#muhasebe-rutin", rutin: "#muhasebe-rutin" };
   const misAyAdi = (ay) => { const [y, m] = ay.split("-").map(Number); return `${AYLAR[m - 1]} ${y}`; };
   const misAyKaydir = (ay, n) => { const [y, m] = ay.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
   // Kalemin bugünden sonraki ilk son günü ("YYYY-AA-GG"); yalnız bir yıla ait ve o yıl geçmişse null
@@ -5609,8 +5609,9 @@ ${f.ham.value.trim()}`;
     return null;
   }
   const misGun = (t) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
+  const MIS_GOREN = ["baskan", "yonetim", "mudur", "muhasebe"];
   async function misTakipAc(ay, sekme) {
-    if (!MUHASEBE_GOREN.includes(oturum?.rol)) return anaAc();
+    if (!MIS_GOREN.includes(oturum?.rol)) return anaAc();
     if (ay) misAy = ay;
     if (sekme !== undefined && sekme !== misSekme) { misSekme = sekme; misDuzen = null; }
     const adres = MIS_ADRES[misSekme];
@@ -5620,91 +5621,48 @@ ${f.ham.value.trim()}`;
     try { misVeri = await api("mis_takip", misAy ? { ay: misAy } : {}); misAy = misVeri.ay; misCiz(); }
     catch (e) { $("#mistakip").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
-  const misDuzenler = () => veriGirisi && misVeri?.duzenler;
-  function misAylarYaz(aylar) { return !aylar?.length ? "Her ay" : aylar.map((a) => AYLAR[a - 1]).join(", "); }
-  function misForm(tur, k) {
-    const odeme = tur === "odeme";
-    return `<form class="kart mis-form" data-mis-form="${k?.kod ?? "yeni"}">
-      <h3>${k ? "✏️ Değiştir" : odeme ? "➕ Yeni ödeme / beyan" : "➕ Yeni rutin iş"}</h3>
-      <label>${odeme ? "Ödemenin / beyanın adı" : "Yapılacak iş"}<textarea name="ad" rows="2" maxlength="300" required>${kac(k?.ad ?? k?.metin ?? "")}</textarea></label>
-      ${odeme ? `<div class="mis-gun-sec">
-          <label>Son gün (ayın kaçı)<input name="gun" type="number" min="1" max="31" inputmode="numeric" value="${k?.ayin_sonu ? "" : kac(k?.gun ?? "")}" ${k?.ayin_sonu ? "disabled" : ""}></label>
-          <label class="mis-onay"><input type="checkbox" name="ayin_sonu" ${k?.ayin_sonu ? "checked" : ""}> Ayın son günü</label>
-        </div>
-        <fieldset class="mis-aylar"><legend>Hangi aylarda? <small>Hiçbiri seçilmezse her ay</small></legend>
-          ${AYLAR.map((a, i) => `<label><input type="checkbox" name="ay" value="${i + 1}" ${k?.aylar?.includes(i + 1) ? "checked" : ""}> ${a}</label>`).join("")}
-        </fieldset>
-        <div class="mis-gun-sec">
-          <label>Yalnız bu yıl <small>(boş: her yıl)</small><input name="yil" type="number" min="2024" max="2100" inputmode="numeric" placeholder="her yıl" value="${kac(k?.yil ?? "")}"></label>
-          <label>Kaç gün önce hatırlatılsın?<input name="onceden" type="number" min="1" max="60" inputmode="numeric" value="${kac(k?.onceden ?? 1)}"></label>
-        </div>
-        <p class="ipucu">Araç muayenesi gibi her yıl olmayan işlerde yılı yazın; iş yapılınca bir sonraki tarihi girin. Hatırlatma bildirimi seçtiğiniz gün kadar önce sabah 09.00'da gider.</p>` : ""}
-      <label>Sıra (küçük sayı üstte)<input name="sira" type="number" min="0" max="999" inputmode="numeric" value="${kac(k?.sira ?? ((odeme ? misVeri.tum_odemeler : misVeri.rutin).length + 1))}"></label>
-      <div class="dugmeler">
-        ${k ? `<button type="button" class="kucuk-dugme tehlike" data-mis-sil="${k.kod}">🗑 Sil</button>` : ""}
-        <button type="button" class="ikincil" data-mis-vazgec>Vazgeç</button>
-        <button type="submit" class="ana-dugme">💾 Kaydet</button>
-      </div>
-    </form>`;
-  }
+  const misAylarYaz = (aylar) => !aylar?.length ? "Her ay" : aylar.map((a) => AYLAR[a - 1]).join(", ");
+  // Aylık Rutin İşler (2026-12-09, kullanıcı isteği): ödeme/beyan takvimi ve rutin işler tek listede, son güne göre sıralı;
+  // tarihi seçilmemiş işler en altta. YK Başkanı 📅 ile tarih seçer, × ile siler, en alttan yeni iş ekler.
+  // "Yapıldı"yı yalnız muhasebe ve müdür işaretler. Son günden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
   function misCiz() {
-    const v = misVeri, buAy = v.bugun.slice(0, 7), k = $("#mistakip");
-    const yapilan = (l) => l.filter((x) => x.yapildi_at).length;
-    // Menü: iki tuş
-    if (!misSekme) {
-      k.innerHTML = `<div class="mis-menu">
-        <button type="button" class="yonetim-kutu kutu-misodeme" data-mis-sekme="odeme"><span>💳</span>Ödeme ve Beyan Takvimi<small>${misAyAdi(v.ay)}: ${v.odemeler.length} iş var, ${yapilan(v.odemeler)} tanesi yapıldı</small></button>
-        <button type="button" class="yonetim-kutu kutu-misrutin" data-mis-sekme="rutin"><span>📋</span>Aylık Rutin İşler<small>${misAyAdi(v.ay)}: ${v.rutin.length} iş var, ${yapilan(v.rutin)} tanesi yapıldı</small></button>
-      </div>`;
-      return;
-    }
-    const odeme = misSekme === "odeme";
-    const baslik = `<h2 class="mis-sayfa-baslik">${odeme ? "💳 Ödeme ve Beyan Takvimi" : "📋 Aylık Rutin İşler"}</h2>`;
-    // Ayarlar ve Veri Girişi: YK Başkanı rutin işleri düzenler (ödeme takvimi aşağıda, normal görünümün üzerine ✏️ ile)
-    const duzen = misDuzenler();
-    if (duzen && !odeme) {
-      const liste = odeme ? v.tum_odemeler : v.rutin;
-      k.innerHTML = baslik + `<p class="ipucu">Buradan ekler, değiştirir ya da silersiniz. Muhasebe her ay bu listeyi "yapıldı" diye işaretler.</p>
-        ${liste.map((x, i) => misDuzen === x.kod ? misForm(misSekme, x) : `<div class="mis-satir">
-          <div class="mis-yazi"><b>${odeme ? "" : `<span class="mis-no">${i + 1}.</span> `}${kac(x.ad ?? x.metin)}</b>
-            ${odeme ? `<small>Son gün: <b>${x.ayin_sonu ? "ayın son günü" : `ayın ${x.gun}. günü`}</b> · ${kac(x.periyot || misAylarYaz(x.aylar))}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : ""}</div>
-          <button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}">✏️</button>
-        </div>`).join("") || `<p class="bos">Henüz kalem yok.</p>`}
-        ${misDuzen === "yeni" ? misForm(misSekme, null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ ${odeme ? "Yeni ödeme / beyan ekle" : "Yeni rutin iş ekle"}</button>`}`;
-      if (misDuzen) k.querySelector("[data-mis-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
-      return;
-    }
-    const liste = odeme ? v.odemeler : v.rutin;
-    // Ödeme takvimi: bu ayın kalemleri + öbür bütün kalemler sıradaki son günleriyle tek listede (2026-12-02, kullanıcı isteği)
-    const satirlar = odeme && v.tum_odemeler ? misBirlesik(v, liste) : liste;
+    const v = misVeri, buAy = v.bugun.slice(0, 7), k = $("#mistakip"), duzen = v.duzenler;
+    const tarihli = v.tum_odemeler ? misBirlesik(v, v.odemeler) : v.odemeler.map((x) => ({ ...x, ay: v.ay }));
+    const tarihsiz = v.rutin.map((x) => ({ kod: x.kod, ad: x.metin, ay: v.ay, yapildi_at: x.yapildi_at, yapan: x.yapan, tarihsiz: true }));
+    const buAyki = [...v.odemeler, ...v.rutin], yapilan = buAyki.filter((x) => x.yapildi_at).length;
     const durum = (x) => {
-      if (odeme && !x.son_gun) return `<span class="mis-durum gecikti">⚠ Tarihi geçti, yeni tarih girilmeli</span>`;
       if (x.yapildi_at) return `<span class="mis-durum tamam">✅ Yapıldı · ${kac(x.yapan || "")} · ${tarihSaat(x.yapildi_at)}</span>`;
-      if (odeme && x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
-      if (odeme && x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
-      if (!odeme && v.ay < buAy) return `<span class="mis-durum gecikti">⚠ Yapıldı işaretlenmedi</span>`;
+      if (x.tarihsiz) return v.ay < buAy ? `<span class="mis-durum gecikti">⚠ Yapıldı işaretlenmedi</span>` : `<span class="mis-durum bekliyor">⏳ Henüz yapılmadı</span>`;
+      if (!x.son_gun) return `<span class="mis-durum gecikti">⚠ Tarihi geçti, yeni tarih seçilmeli</span>`;
+      if (x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
+      if (x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
       return `<span class="mis-durum bekliyor">⏳ Henüz yapılmadı</span>`;
     };
-    const tus = (x) => odeme && !x.son_gun ? `<span class="mis-tik salt" aria-hidden="true"></span>` : v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}"${x.ay ? ` data-ay="${x.ay}"` : ""} data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
+    const tus = (x) => !x.tarihsiz && !x.son_gun ? `<span class="mis-tik salt" aria-hidden="true"></span>`
+      : v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}" data-ay="${x.ay}" data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
       : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
-    k.innerHTML = baslik + `
+    const tarihYaz = (x) => x.tarihsiz ? `<span class="mis-tarihsiz">📅 Tarih seçilmedi</span>`
+      : `Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b> · ${kac(x.periyot || "Her ay")}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}`;
+    const satir = (x) => `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
+        ${tus(x)}
+        <div class="mis-yazi"><b>${kac(x.ad)}</b><small>${tarihYaz(x)}</small>${durum(x)}</div>
+        ${duzen ? `<label class="mis-takvim" title="Tarih seç">📅<input type="date" data-mis-tarih="${x.kod}" value="${x.son_gun || ""}" aria-label="Yapılacağı tarih"></label>
+          <button type="button" class="mis-sil" data-mis-sil="${x.kod}" aria-label="Sil">×</button>` : ""}
+      </div>`;
+    k.innerHTML = `<h2 class="mis-sayfa-baslik">📋 Aylık Rutin İşler</h2>
       <div class="mis-ay">
         <button type="button" class="ikincil" data-mis-ay="-1" aria-label="Önceki ay">‹</button>
         <b>${misAyAdi(v.ay)}</b>
         <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay >= misAyKaydir(buAy, 12) ? "disabled" : ""}>›</button>
       </div>
-      <p class="mis-ozet">${odeme ? "💳" : "📋"} ${misAyAdi(v.ay)}: <b>${liste.length} iş var, ${yapilan(liste)} tanesi yapıldı</b></p>
-      ${v.isaretler ? "" : `<p class="ipucu">İşleri muhasebe işaretler; siz buradan izlersiniz.</p>`}
-      ${odeme ? `<p class="ipucu">Son günden önce sabah 09.00'da muhasebeye ve Yönetim Kuruluna hatırlatma bildirimi gider (çoğu kalemde 1 gün, araç sigortası ve muayenesinde 7 gün önce). İleriki ayları <b>›</b> ile görebilirsiniz.</p>` : ""}
-      ${duzen ? `<p class="ipucu">✏️ ile kalemi değiştirir ya da silersiniz. Sonraki aylardaki kalemler de aşağıda, sıradaki son günleriyle yer alır.</p>` : ""}
-      ${satirlar.length ? satirlar.map((x, i) => misDuzen === x.kod ? misForm("odeme", v.tum_odemeler.find((t) => t.kod === x.kod)) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
-        ${tus(x)}
-        <div class="mis-yazi">${odeme ? `<b>${kac(x.ad)}</b><small>Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b> · ${kac(x.periyot)}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}</small>` : `<b><span class="mis-no">${i + 1}.</span> ${kac(x.metin)}</b>`}
-          ${durum(x)}</div>
-        ${duzen ? `<button type="button" class="kucuk-dugme" data-mis-duzenle="${x.kod}" aria-label="Değiştir">✏️</button>` : ""}
-      </div>`).join("") : `<p class="bos">${odeme ? "Bu ay ödeme / beyan yok." : "Rutin iş yok."}</p>`}
-      ${duzen ? (misDuzen === "yeni" ? misForm("odeme", null) : `<button type="button" class="ana-dugme" data-mis-yeni>➕ Yeni ödeme / beyan ekle</button>`) : ""}`;
-    if (duzen && misDuzen) k.querySelector("[data-mis-form]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      <p class="mis-ozet">📋 ${misAyAdi(v.ay)}: <b>${buAyki.length} iş var, ${yapilan} tanesi yapıldı</b></p>
+      <p class="ipucu">Son günden 1 gün önce sabah 09.00'da YK Başkanına, YK üyelerine, müdüre ve muhasebeye hatırlatma bildirimi gider. ${v.isaretler ? "İş yapılınca kutucuğa dokunun." : "İşleri muhasebe ve müdür “yapıldı” diye işaretler."}${duzen ? " 📅 ile tarih seçer, × ile silersiniz." : ""}</p>
+      ${tarihli.length + tarihsiz.length ? [...tarihli, ...tarihsiz].map(satir).join("") : `<p class="bos">Bu ay iş yok.</p>`}
+      ${duzen ? `<form class="kart mis-ekle" data-mis-ekle>
+        <h3 style="margin:0">➕ Yeni iş ekle</h3>
+        <textarea name="ad" rows="2" maxlength="300" placeholder="Yapılacak iş" required></textarea>
+        <div class="ip-r"><label>Tarih <small>(her ay bu gün; boş bırakılabilir)</small><input type="date" name="tarih"></label><button type="submit" class="ana-dugme">Ekle</button></div>
+      </form>` : ""}`;
   }
   // Bu ayın kalemleri, ardından bu ayda olmayan kalemler sıradaki son günlerine göre; her kalem bir kez
   function misBirlesik(v, liste) {
@@ -5717,18 +5675,14 @@ ${f.ham.value.trim()}`;
     return [...liste.map((x) => ({ ...x, ay: v.ay })), ...ileri];
   }
   $("#mistakip").addEventListener("click", async (e) => {
-    const s = e.target.closest("[data-mis-sekme]");
-    if (s) { history.pushState({ ...(history.state || {}), mis: 1 }, "", MIS_ADRES[s.dataset.misSekme]); misSekme = s.dataset.misSekme; misDuzen = null; return misCiz(); }
     const a = e.target.closest("[data-mis-ay]");
     if (a) { misVeri = null; return misTakipAc(misAyKaydir(misAy, Number(a.dataset.misAy))); }
-    if (e.target.closest("[data-mis-yeni]")) { misDuzen = "yeni"; return misCiz(); }
-    const dz = e.target.closest("[data-mis-duzenle]"); if (dz) { misDuzen = dz.dataset.misDuzenle; return misCiz(); }
-    if (e.target.closest("[data-mis-vazgec]")) { misDuzen = null; return misCiz(); }
     const sl = e.target.closest("[data-mis-sil]");
     if (sl) {
-      if (!confirm("Bu kalem listeden silinsin mi? Geçmiş aylardaki işaretleri de silinir.")) return;
+      const ad = sl.closest(".mis-satir")?.querySelector(".mis-yazi b")?.textContent || "Bu iş";
+      if (!confirm(`“${ad}” Aylık Rutin İşlerden silinsin mi? Geçmiş aylardaki işaretleri de silinir.`)) return;
       sl.disabled = true;
-      try { await api("mis_kalem_sil", { kod: sl.dataset.misSil }); misDuzen = null; mesaj("Silindi."); await misTakipAc(); }
+      try { await api("mis_kalem_sil", { kod: sl.dataset.misSil }); mesaj("Silindi."); await misTakipAc(); }
       catch (err) { mesaj(err.message); sl.disabled = false; }
       return;
     }
@@ -5739,22 +5693,18 @@ ${f.ham.value.trim()}`;
     try { await api("mis_isaretle", { ay: b.dataset.ay || misAy, kod: b.dataset.mis, yapildi }); await misTakipAc(); }
     catch (err) { mesaj(err.message); b.disabled = false; }
   });
-  $("#mistakip").addEventListener("change", (e) => {
-    if (e.target.name !== "ayin_sonu") return;
-    const g = e.target.form.gun; g.disabled = e.target.checked; if (e.target.checked) g.value = "";
+  $("#mistakip").addEventListener("change", async (e) => {
+    const i = e.target.closest("[data-mis-tarih]"); if (!i) return;
+    i.disabled = true;
+    try { await api("mis_kalem_tarih", { kod: i.dataset.misTarih, tarih: i.value || "" }); mesaj(i.value ? "Tarih kaydedildi. Her ay bu gün; 1 gün önce hatırlatılır." : "Tarih kaldırıldı."); await misTakipAc(); }
+    catch (err) { mesaj(err.message); i.disabled = false; }
   });
   $("#mistakip").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
-    d.disabled = true; d.textContent = "Kaydediliyor…";
-    try {
-      const kod = f.dataset.misForm === "yeni" ? null : f.dataset.misForm;
-      const g = { kod, tur: misSekme, ad: f.ad.value, sira: Number(f.sira.value) || 0 };
-      if (misSekme === "odeme") Object.assign(g, { gun: Number(f.gun.value) || null, ayin_sonu: f.ayin_sonu.checked, aylar: [...f.querySelectorAll("[name=ay]:checked")].map((x) => Number(x.value)),
-        yil: f.yil.value ? Number(f.yil.value) : null, onceden: Number(f.onceden.value) || 1 });
-      await api("mis_kalem_kaydet", g);
-      misDuzen = null; mesaj("Kaydedildi."); await misTakipAc();
-    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+    d.disabled = true; d.textContent = "…";
+    try { await api("mis_kalem_kaydet", { basit: true, ad: f.ad.value, tarih: f.tarih.value || null }); mesaj("Eklendi."); await misTakipAc(); }
+    catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
 
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
@@ -6545,7 +6495,7 @@ ${f.ham.value.trim()}`;
   window.addEventListener("popstate", () => pdfKapat(true));
 
 
-  // ---------- Yönetim iş programı (takvim): gün / hafta / ay ----------
+  // ---------- Yönetim iş programı ----------
   const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
   const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
   const TEKRAR = { yok: "", gunluk: "Her gün", haftalik: "Her hafta", aylik: "Her ay", hafta: "Bu hafta her gün (pazar hariç)" };
@@ -6556,192 +6506,216 @@ ${f.ham.value.trim()}`;
   const ayinGunu = (t) => tGun(t).getUTCDate();
   const ayinSonGunu = (t) => new Date(Date.UTC(tGun(t).getUTCFullYear(), tGun(t).getUTCMonth() + 1, 0)).getUTCDate();
   const uzunTarih = (t) => `${ayinGunu(t)} ${AYLAR[tGun(t).getUTCMonth()]} ${tGun(t).getUTCFullYear()}, ${GUNLER[haftaGunu(t)]}`;
-  let progGorunum = "hafta", progTarih = bugun(), progVeri = [], progFormAcik = false;
-
-  // Bir iş o gün yapılacak mı (tekrarlayanlar başladığı günden itibaren)
-  const haftaBasi = (t) => tEkle(t, -haftaGunu(t));
-  function oGunMu(x, gun) {
-    // "Bu hafta" işi: haftanın pazartesi–cumartesi her günü; yapılınca yalnızca yapıldığı günde kalır.
-    // Hafta bitti de yapılmadıysa bu haftaya taşınır (yapılana kadar).
-    if (x.tekrar === "hafta") {
-      if (x.yapildi_gun) return gun === x.yapildi_gun;
-      const bas = haftaBasi(x.tarih), son = tEkle(haftaBasi(bugun() > x.tarih ? bugun() : x.tarih), 5);
-      return gun >= bas && gun <= son && haftaGunu(gun) !== 6;
-    }
-    if (gun < x.tarih) return false;
-    if (x.tekrar === "yok") return gun === x.tarih;
-    if (x.tekrar === "gunluk") return true;
-    if (x.tekrar === "haftalik") return haftaGunu(gun) === haftaGunu(x.tarih);
-    // Her ay: ayın aynı günü; ay o kadar uzun değilse ayın son günü
-    return ayinGunu(gun) === Math.min(ayinGunu(x.tarih), ayinSonGunu(gun));
+  // İş Programı (2026-12-09, kullanıcı isteği; örnek: is-programi.html): üstte "Yapılacak iş + Başlangıç + Bitiş + Ekle",
+  // altında tarihe göre kendiliğinden sıralanan liste. Her işte ✔ (yapıldı), 📅 (tarihleri seç) ve × (sil).
+  // "Listeyi göster": sıra numaralı tablo, WhatsApp'ta gönder ve PDF kaydet.
+  let progVeri = [], progAcik = {}, progListe = false;
+  const ipKisa = (t) => `${ayinGunu(t)} ${AYLAR[tGun(t).getUTCMonth()].slice(0, 3)} ${tGun(t).getUTCFullYear()}`;
+  const ipSon = (x) => x.bitis || x.tarih;
+  const ipFark = (a, b) => Math.round((tGun(a) - tGun(b)) / 864e5);
+  const ipAralik = (x, k) => { if (!x.tarih) return "Tarih seçilmedi"; const f = k ? ipKisa : uzunTarih; return ipSon(x) !== x.tarih ? `${f(x.tarih)} – ${f(ipSon(x))}` : f(x.tarih); };
+  const ipGunSayi = (x) => x.tarih ? ipFark(ipSon(x), x.tarih) + 1 : 0;
+  function ipDurum(x) {
+    if (!x.tarih || x.yapildi_at) return "";
+    const h = bugun(), sb = ipFark(x.tarih, h), se = ipFark(ipSon(x), h);
+    if (se < 0) return `${-se} gün geçti`;
+    if (sb <= 0) return se === 0 ? "bugün son gün" : `devam ediyor · ${se} gün kaldı`;
+    return sb === 1 ? "yarın başlıyor" : `${sb} gün sonra başlıyor`;
   }
-  const gununIsleri = (gun) => progVeri.filter((x) => oGunMu(x, gun)).sort((a, b) => (a.saat || "99").localeCompare(b.saat || "99"));
-
-  function progAralik() {
-    if (progGorunum === "yil") { const y = progTarih.slice(0, 4); return [`${y}-01-01`, `${y}-12-31`]; }
-    if (progGorunum === "hafta") { const b = tEkle(progTarih, -haftaGunu(progTarih)); return [b, tEkle(b, 6)]; }
-    const ilk = progTarih.slice(0, 8) + "01";
-    const bas = tEkle(ilk, -haftaGunu(ilk));
-    const son = progTarih.slice(0, 8) + String(ayinSonGunu(progTarih)).padStart(2, "0");
-    return [bas, tEkle(son, 6 - haftaGunu(son))];
+  function ipSinif(x) {
+    if (x.yapildi_at) return "bit"; if (!x.tarih) return "tarihsiz";
+    const h = bugun(); if (ipFark(ipSon(x), h) < 0) return "gec"; if (ipFark(x.tarih, h) <= 0) return "bug"; return "";
   }
+  const ipSira = (a, b) => {
+    if (!a.tarih && !b.tarih) return a.id - b.id; if (!a.tarih) return 1; if (!b.tarih) return -1;
+    return a.tarih.localeCompare(b.tarih) || ipSon(a).localeCompare(ipSon(b)) || a.id - b.id;
+  };
+  const ipSirali = () => progVeri.slice().sort((a, b) => (!!a.yapildi_at - !!b.yapildi_at) || ipSira(a, b));
 
   async function programAc() {
     if (!gorevGorur()) return;
     if (location.hash !== "#program") history.replaceState(history.state, "", "#program");
     goster("program");
     if (!$("#program").innerHTML) $("#program").innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    const [bas, bit] = progAralik();
-    try { progVeri = (await api("program_liste", { bas, bit })).kayitlar || []; programCiz(); }
+    try { progVeri = (await api("program_liste")).kayitlar || []; programCiz(); }
     catch (e) { $("#program").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
 
-  const isKarti = (x, gun) => {
-    const yapilabilir = ["yok", "hafta"].includes(x.tekrar);
-    const kaldi = x.tekrar === "hafta" && !x.yapildi_at && gun && haftaBasi(gun) > haftaBasi(x.tarih);
-    return `<div class="prog-is ${x.yapildi_at ? "yapildi" : ""}">
-      ${x.saat ? `<span class="saat">${kac(x.saat)}</span>` : ""}
-      <span class="icerik">${x.yapildi_at ? `<span class="prog-yapildi-etiket">✅ YAPILDI</span>` : kaldi ? `<span class="prog-kaldi-etiket">⚠ Geçen haftadan kaldı</span>` : ""}<b>${kac(x.baslik)}</b>
-        ${x.aciklama ? `<small>${kac(x.aciklama)}</small>` : ""}
-        <small>${TEKRAR[x.tekrar] && !x.yapildi_at ? `🔁 ${TEKRAR[x.tekrar]} · ` : ""}Giren: ${kac(x.ekleyen || "")}</small>
-        ${x.yapildi_at ? `<small class="prog-yapan">Yapan: ${kac(x.yapan || "—")} · ${tarihSaat(x.yapildi_at)}</small>` : ""}</span>
-      <span class="prog-dugmeler">
-        ${yapilabilir && !x.yapildi_at ? `<button type="button" class="prog-yap" data-prog-yap="${x.id}">✅ Yapıldı</button>` : ""}
-        ${x.yapildi_at ? `<button type="button" class="prog-geri" data-prog-geri="${x.id}">Geri al</button>` : ""}
-        ${x.silebilir ? `<button type="button" class="sil" data-prog-sil="${x.id}" data-tekrar="${x.tekrar}">Sil</button>` : ""}
-      </span>
-    </div>`;
-  };
-
+  function ipSatir(x) {
+    const n = ipGunSayi(x), d = ipDurum(x);
+    return `<li class="ip-is ${ipSinif(x)}">
+      <div class="ip-satir">
+        <input type="checkbox" data-prog-tik="${x.id}" ${x.yapildi_at ? "checked" : ""} aria-label="Yapıldı">
+        <div class="ip-ic"><div class="ip-ad">${kac(x.baslik)}</div>
+          <div class="ip-gn">${kac(ipAralik(x))}${n > 1 ? ` · ${n} gün` : ""}${d ? ` · ${d}` : ""}</div>
+          <div class="ip-kim">${x.yapildi_at ? `✅ Yapan: ${kac(x.yapan || "—")} · ${tarihSaat(x.yapildi_at)}` : `Giren: ${kac(x.ekleyen || "")}`}</div></div>
+        ${x.yapildi_at ? "" : `<button type="button" class="ip-i" data-prog-takvim="${x.id}" aria-label="Tarihleri seç">📅</button>`}
+        ${x.silebilir ? `<button type="button" class="ip-i" data-prog-sil="${x.id}" aria-label="Sil">×</button>` : ""}
+      </div>
+      ${progAcik[x.id] && !x.yapildi_at ? `<div class="ip-duz">
+        <label>Başlangıç<input type="date" data-prog-bas="${x.id}" value="${x.tarih || ""}"></label>
+        <label>Bitiş<input type="date" data-prog-bit="${x.id}" value="${x.bitis || x.tarih || ""}" min="${x.tarih || ""}"></label>
+      </div>` : ""}
+    </li>`;
+  }
   function programCiz() {
-    const [bas] = progAralik();
-    const bugunT = bugun();
-    let etiket, icerik;
-    if (progGorunum === "yil") {
-      const y = progTarih.slice(0, 4);
-      etiket = y;
-      const say = Array(12).fill(0);
-      for (let g = `${y}-01-01`; g <= `${y}-12-31`; g = tEkle(g, 1)) say[tGun(g).getUTCMonth()] += gununIsleri(g).length;
-      const buAy = bugunT.slice(0, 7);
-      icerik = `<div class="prog-yil">${AYLAR.map((ad, i) => {
-        const ay = `${y}-${String(i + 1).padStart(2, "0")}`;
-        return `<button type="button" data-prog-ay="${ay}-01" class="${say[i] ? "dolu" : ""} ${ay === buAy ? "bugun" : ""}"><b>${ad}</b><small>${say[i] ? `${say[i]} iş` : "İş yok"}</small></button>`;
-      }).join("")}</div>
-        <p class="ipucu" style="font-size:15px">Bir aya dokunun, o ayın takvimi açılsın.</p>`;
-    } else if (progGorunum === "hafta") {
-      etiket = `${ayinGunu(bas)} ${AYLAR[tGun(bas).getUTCMonth()]} – ${ayinGunu(tEkle(bas, 6))} ${AYLAR[tGun(tEkle(bas, 6)).getUTCMonth()]}`;
-      icerik = Array.from({ length: 7 }, (_, i) => tEkle(bas, i)).map((g) => {
-        const isler = gununIsleri(g);
-        return `<div class="prog-gun"><h3 class="gun-${haftaGunu(g)} ${g === bugunT ? "bugun" : ""}">${GUNLER[haftaGunu(g)]}, ${ayinGunu(g)} ${AYLAR[tGun(g).getUTCMonth()]}${g === bugunT ? `<span class="bugun-etiket">BUGÜN</span>` : haftaGunu(g) === 6 ? `<span class="tatil-etiket">TATİL</span>` : ""}</h3>
-          ${isler.length ? isler.map((x) => isKarti(x, g)).join("") : `<p class="prog-bos">${haftaGunu(g) === 6 ? "Pazar: tatil" : "İş yok"}</p>`}</div>`;
-      }).join("");
-    } else {
-      etiket = `${AYLAR[tGun(progTarih).getUTCMonth()]} ${tGun(progTarih).getUTCFullYear()}`;
-      const ay = progTarih.slice(0, 7);
-      icerik = `<div class="prog-ay">${["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map((g) => `<span class="gun-adi ${g === "Paz" ? "pazar" : ""}">${g}</span>`).join("")}
-        ${Array.from({ length: Math.round((tGun(progAralik()[1]) - tGun(bas)) / 864e5) + 1 }, (_, i) => tEkle(bas, i)).map((g) => {
-          const n = gununIsleri(g).length;
-          return `<button type="button" data-prog-gun="${g}" class="${g.slice(0, 7) !== ay ? "disarida" : ""} ${haftaGunu(g) === 6 ? "pazar" : ""} ${g === bugunT ? "bugun" : ""} ${n ? "dolu" : ""} ${g === progTarih ? "secili" : ""}">${ayinGunu(g)}${n ? `<i>${n}</i>` : ""}</button>`;
-        }).join("")}</div>
-        <p class="ipucu" style="font-size:15px">Bir güne dokunun, o günün işleri aşağıda görünsün.</p>`;
-      // Seçili günün işleri takvimin altında
-      if (progTarih.slice(0, 7) === ay) {
-        const isler = gununIsleri(progTarih);
-        icerik += `<div class="prog-gun"><h3 class="gun-${haftaGunu(progTarih)} ${progTarih === bugunT ? "bugun" : ""}">${uzunTarih(progTarih)}${progTarih === bugunT ? `<span class="bugun-etiket">BUGÜN</span>` : haftaGunu(progTarih) === 6 ? `<span class="tatil-etiket">TATİL</span>` : ""}</h3>
-          ${isler.length ? isler.map((x) => isKarti(x, progTarih)).join("") : `<p class="prog-bos">Bu gün için girilmiş iş yok</p>`}</div>`;
-      }
-    }
+    if (progListe) return ipListeCiz();
+    const ac = progVeri.filter((x) => !x.yapildi_at).length;
     $("#program").innerHTML = `
       <button class="geri geri-tam" data-geri-yk>← Geri</button>
-      <div class="prog-sekme">
-        ${[["hafta", "Haftalık"], ["ay", "Aylık"], ["yil", "Yıllık"]].map(([k, ad]) => `<button type="button" data-prog-gorunum="${k}" class="${progGorunum === k ? "secili" : ""}">${ad}</button>`).join("")}
-      </div>
-      <div class="prog-gezin"><button type="button" data-prog-git="-1" aria-label="Önceki">‹</button><b>${etiket}</b><button type="button" data-prog-git="1" aria-label="Sonraki">›</button></div>
-      ${progAralik()[0] <= bugunT && bugunT <= progAralik()[1] ? "" : `<button type="button" class="ikincil prog-bugun" data-prog-bugun>Bugüne dön</button>`}
-      ${icerik}
-      <button type="button" class="ana-dugme" id="prog-ekle-ac" style="margin-top:8px" ${progFormAcik ? "hidden" : ""}>➕ Yeni iş ekle</button>
-      <form id="prog-form" class="prog-form" ${progFormAcik ? "" : "hidden"}>
-        <h2 style="margin-top:0">Yeni iş</h2>
-        <label>Yapılacak iş
-          <textarea name="baslik" class="prog-is-yaz" required rows="6" maxlength="1000" placeholder="Örn. Ağaçlar bugün teslim edilecek"></textarea>
-          <small class="ipucu">Konuşarak yazmak için klavyedeki 🎤 mikrofon tuşuna basın.</small>
-        </label>
-        ${progGorunum === "hafta" ? `<fieldset class="prog-ne-zaman"><legend>Ne zaman?</legend>
-          <label><input type="radio" name="sure" value="hafta" checked> <b>Bu hafta her gün</b> <small>(pazartesi–cumartesi; “Yapıldı” denince diğer günlerden kalkar)</small></label>
-          <label><input type="radio" name="sure" value="yok"> <b>Yalnızca ${progTarih === bugun() || haftaBasi(progTarih) === haftaBasi(bugun()) ? "bugün" : uzunTarih(progTarih)}</b></label>
-        </fieldset>` : ""}
-        <div class="dugmeler">
-          <button type="button" class="ikincil" id="prog-vazgec">Vazgeç</button>
-          <button class="ana-dugme" type="submit">Kaydet</button>
+      <div class="ip-ust"><h2>İş Programı</h2><button type="button" class="ikincil" data-prog-liste>Listeyi göster</button></div>
+      <form id="prog-form" class="ip-ekle">
+        <textarea name="baslik" rows="2" maxlength="1000" placeholder="Yapılacak iş" required></textarea>
+        <div class="ip-r">
+          <label>Başlangıç<input type="date" name="tarih"></label>
+          <label>Bitiş<input type="date" name="bitis"></label>
+          <button class="ana-dugme" type="submit">Ekle</button>
         </div>
-      </form>`;
+      </form>
+      ${progVeri.length ? `<p class="ip-ozet">${ac} açık iş, ${progVeri.length - ac} tamamlanan</p>
+        <ul class="ip-l">${ipSirali().map(ipSatir).join("")}</ul>` : `<p class="bos">Henüz iş kalemi yok. Yukarıdan ekleyebilirsiniz.</p>`}`;
+  }
+  // ---- Liste görünümü: tablo, WhatsApp, PDF
+  function ipWaMetin() {
+    const z = new Date(), b = `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, "0")}-${String(z.getDate()).padStart(2, "0")}`;
+    return `*Sporkent İş Programı* (${ipKisa(b)})\n` + progVeri.slice().sort(ipSira).map((x, i) =>
+      `\n${i + 1}. ${x.baslik}\n    ${ipAralik(x, true)}${ipGunSayi(x) > 1 ? ` (${ipGunSayi(x)} gün)` : ""}${x.yapildi_at ? " ✔ Tamam" : ""}`).join("");
+  }
+  function ipListeCiz() {
+    const dizi = progVeri.slice().sort(ipSira);
+    $("#program").innerHTML = `
+      <div class="ip-ust"><h2>İş Programı Listesi</h2><button type="button" class="ikincil" data-prog-geri>← Geri</button></div>
+      <div class="ip-r ip-paylas">
+        <a class="ana-dugme" href="https://wa.me/?text=${encodeURIComponent(ipWaMetin())}" target="_blank" rel="noopener">WhatsApp'ta gönder</a>
+        <button type="button" class="ikincil" data-prog-pdf>PDF kaydet</button>
+      </div>
+      ${dizi.length ? `<table class="ip-tablo"><thead><tr><th>Sıra</th><th>İş</th><th>Tarih</th><th>Gün</th><th>Durum</th></tr></thead><tbody>
+        ${dizi.map((x, i) => `<tr class="${x.yapildi_at ? "bit" : ""}"><td class="n">${i + 1}</td><td>${kac(x.baslik)}</td><td>${kac(ipAralik(x, true))}</td><td>${x.tarih ? ipGunSayi(x) : "–"}</td><td>${x.yapildi_at ? "Tamam" : "Açık"}</td></tr>`).join("")}
+      </tbody></table>` : `<p class="bos">Listelenecek iş kalemi yok.</p>`}
+      <p class="ipucu">"WhatsApp'ta gönder" listeyi yazı olarak WhatsApp'a aktarır; kişiyi seçip gönderirsiniz. PDF dosyası yalnızca "PDF kaydet" ile telefona kaydedilir.</p>`;
+  }
+  // PDF: sayfalar tuvalde çizilir, jsPDF ile PDF'e konur (Türkçe harfler bozulmaz)
+  let jsPdfYuk = null;
+  const jsPdfAl = () => jsPdfYuk ||= new Promise((ok, red) => {
+    if (window.jspdf) return ok(window.jspdf);
+    const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload = () => ok(window.jspdf); s.onerror = () => { jsPdfYuk = null; red(new Error("PDF aracı yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.")); };
+    document.head.append(s);
+  });
+  function ipSatirlar(cx, metin, w) {
+    const out = []; let cur = "";
+    for (let wd of String(metin).split(/\s+/)) {
+      const dene = cur ? cur + " " + wd : wd;
+      if (cx.measureText(dene).width <= w) { cur = dene; continue; }
+      if (cur) out.push(cur);
+      while (cx.measureText(wd).width > w) { let k = wd.length; while (k > 1 && cx.measureText(wd.slice(0, k)).width > w) k--; out.push(wd.slice(0, k)); wd = wd.slice(k); }
+      cur = wd;
+    }
+    if (cur) out.push(cur); return out.length ? out : [""];
+  }
+  async function ipPdf() {
+    const { jsPDF } = await jsPdfAl();
+    const W = 1240, H = 1754, M = 90, FS = 27, LH = 38, PAD = 14, F = "Arial, Helvetica, sans-serif", dizi = progVeri.slice().sort(ipSira);
+    const kol = [{ h: "Sıra", w: 80 }, { h: "İş", w: 0 }, { h: "Tarih", w: 380 }, { h: "Gün", w: 80 }, { h: "Durum", w: 150 }];
+    kol[1].w = W - 2 * M - kol[0].w - kol[2].w - kol[3].w - kol[4].w;
+    const sayfalar = []; let cv, cx, y;
+    const baslik = () => { cx.fillStyle = "#eef1f5"; cx.fillRect(M, y, W - 2 * M, 50); cx.fillStyle = "#44505e"; cx.font = `bold 23px ${F}`; let x = M; kol.forEach((k) => { cx.fillText(k.h, x + PAD, y + 13); x += k.w; }); y += 50; };
+    const yeni = (ilk) => {
+      cv = document.createElement("canvas"); cv.width = W; cv.height = H; cx = cv.getContext("2d");
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H); cx.textBaseline = "top"; y = M;
+      if (ilk) {
+        cx.fillStyle = "#1d2733"; cx.font = `bold 46px ${F}`; cx.fillText("Sporkent İş Programı", M, y); y += 64;
+        const z = new Date(); cx.font = `24px ${F}`; cx.fillStyle = "#6b7785"; cx.fillText("Hazırlanma tarihi: " + z.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" }), M, y); y += 46;
+      }
+      baslik(); sayfalar.push(cv);
+    };
+    yeni(true);
+    dizi.forEach((x, i) => {
+      cx.font = `${FS}px ${F}`;
+      const hucre = [String(i + 1), x.baslik, ipAralik(x, true), x.tarih ? String(ipGunSayi(x)) : "-", x.yapildi_at ? "Tamamlandı" : "Açık"];
+      const ls = hucre.map((c, k) => ipSatirlar(cx, c, kol[k].w - 2 * PAD));
+      const h = Math.max(...ls.map((a) => a.length)) * LH + 2 * PAD;
+      if (y + h > H - M - 30) { yeni(false); cx.font = `${FS}px ${F}`; }
+      let xx = M; cx.fillStyle = x.yapildi_at ? "#6b7785" : "#1d2733";
+      ls.forEach((a, k) => { a.forEach((s, j) => cx.fillText(s, xx + PAD, y + PAD + j * LH)); xx += kol[k].w; });
+      y += h; cx.strokeStyle = "#dde2e8"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(M, y); cx.lineTo(W - M, y); cx.stroke();
+    });
+    sayfalar.forEach((p, i) => { const c = p.getContext("2d"); c.fillStyle = "#6b7785"; c.font = `22px ${F}`; c.textBaseline = "top"; c.fillText(`${i + 1} / ${sayfalar.length}`, W - M - 70, H - M + 10); });
+    const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    sayfalar.forEach((p, i) => { if (i) doc.addPage(); doc.addImage(p.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 297); });
+    return doc.output("blob");
   }
 
   $("#program").addEventListener("click", async (e) => {
     const t = e.target;
-    const gor = t.closest("[data-prog-gorunum]");
-    if (gor) { progGorunum = gor.dataset.progGorunum; return programAc(); }
-    const git = t.closest("[data-prog-git]");
-    if (git) {
-      const n = Number(git.dataset.progGit);
-      if (progGorunum === "yil") progTarih = `${Number(progTarih.slice(0, 4)) + n}-01-01`;
-      else if (progGorunum === "hafta") progTarih = tEkle(progTarih, 7 * n);
-      else { const d = tGun(progTarih.slice(0, 8) + "01"); d.setUTCMonth(d.getUTCMonth() + n); progTarih = tYaz(d); }
-      return programAc();
-    }
-    if (t.closest("[data-prog-bugun]")) { progTarih = bugun(); return programAc(); }
-    const gun = t.closest("[data-prog-gun]");
-    if (gun) {
-      const ayDegisti = gun.dataset.progGun.slice(0, 7) !== progTarih.slice(0, 7);
-      progTarih = gun.dataset.progGun;
-      return ayDegisti ? programAc() : programCiz();
-    }
-    const ayB = t.closest("[data-prog-ay]");
-    if (ayB) { progTarih = ayB.dataset.progAy; progGorunum = "ay"; return programAc(); }
-    if (t.closest("#prog-ekle-ac")) {
-      progFormAcik = true; $("#prog-form").hidden = false; t.closest("#prog-ekle-ac").hidden = true;
-      $("#prog-form").scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-    if (t.closest("#prog-vazgec")) { progFormAcik = false; return programCiz(); }
-    const yap = t.closest("[data-prog-yap]"), geriAl = t.closest("[data-prog-geri]");
-    if (yap || geriAl) {
-      const b = yap || geriAl;
-      if (geriAl && !confirm("“Yapıldı” işareti geri alınsın mı? İş yeniden yapılacaklara döner.")) return;
-      b.disabled = true;
+    if (t.closest("[data-prog-liste]")) { progListe = true; programCiz(); return window.scrollTo(0, 0); }
+    if (t.closest("[data-prog-geri]")) { progListe = false; return programCiz(); }
+    const pdf = t.closest("[data-prog-pdf]");
+    if (pdf) {
+      if (!progVeri.length) return mesaj("Önce iş kalemi ekleyin.");
+      pdf.disabled = true; pdf.textContent = "Hazırlanıyor…";
       try {
-        await api("program_yapildi", { id: Number(b.dataset.progYap || b.dataset.progGeri), geri: !!geriAl });
-        mesaj(geriAl ? "Geri alındı." : "Yapıldı olarak işaretlendi. Yönetim, müdür ve şefe bildirildi.");
-        await programAc();
-      } catch (err) { mesaj(err.message); b.disabled = false; }
+        const blob = await ipPdf(), ad = `Sporkent Is Programi ${bugun()}.pdf`, dosya = new File([blob], ad, { type: "application/pdf" });
+        if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [dosya] })) {
+          try { await navigator.share({ files: [dosya] }); } catch (err) { if (err?.name !== "AbortError") throw err; }
+        } else {
+          const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = ad;
+          document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+          mesaj("PDF telefonunuza kaydedildi (İndirilenler).");
+        }
+      } catch (err) { mesaj(err.message || "PDF kaydedilemedi."); }
+      pdf.disabled = false; pdf.textContent = "PDF kaydet";
       return;
     }
+    const tk = t.closest("[data-prog-takvim]");
+    if (tk) { const id = Number(tk.dataset.progTakvim); progAcik[id] = !progAcik[id]; return programCiz(); }
     const sil = t.closest("[data-prog-sil]");
     if (sil) {
-      const tekrarli = sil.dataset.tekrar !== "yok";
-      if (!confirm(tekrarli ? "Bu tekrarlayan iş bütün günlerden silinsin mi?" : "Bu iş programdan silinsin mi?")) return;
+      const x = progVeri.find((y) => y.id === Number(sil.dataset.progSil));
+      if (!confirm(`“${x?.baslik || "Bu iş"}” iş programından silinsin mi?`)) return;
       sil.disabled = true;
-      try { await api("program_sil", { id: Number(sil.dataset.progSil) }); mesaj("Silindi."); await programAc(); }
+      try { await api("program_sil", { id: x.id }); mesaj("Silindi."); await programAc(); }
       catch (err) { mesaj(err.message); sil.disabled = false; }
     }
+  });
+  $("#program").addEventListener("change", async (e) => {
+    const i = e.target;
+    // Yeni iş formu: başlangıç seçilince bitiş en az o gün olur
+    if (i.form?.id === "prog-form" && i.name === "tarih") { const s = i.form.bitis; if (!s.value || s.value < i.value) s.value = i.value; s.min = i.value; return; }
+    const tik = i.closest("[data-prog-tik]");
+    if (tik) {
+      const geri = !tik.checked;
+      if (geri && !confirm("“Yapıldı” işareti geri alınsın mı? İş yeniden açık işlere döner.")) { tik.checked = true; return; }
+      tik.disabled = true;
+      try {
+        await api("program_yapildi", { id: Number(tik.dataset.progTik), geri });
+        mesaj(geri ? "Geri alındı." : "Yapıldı olarak işaretlendi. Yönetim, müdür ve şefe bildirildi.");
+        await programAc();
+      } catch (err) { mesaj(err.message); tik.checked = geri; tik.disabled = false; }
+      return;
+    }
+    const b = i.closest("[data-prog-bas], [data-prog-bit]"); if (!b) return;
+    const x = progVeri.find((y) => y.id === Number(b.dataset.progBas || b.dataset.progBit)); if (!x) return;
+    let bas = x.tarih || "", bit = x.bitis || x.tarih || "";
+    if (b.dataset.progBas) { bas = b.value; if (!bas) bit = ""; else if (!bit || bit < bas) bit = bas; }
+    else { bit = b.value; if (!bas && bit) bas = bit; if (bit && bit < bas) bit = bas; if (!bit) bit = bas; }
+    b.disabled = true;
+    try { await api("program_tarih", { id: x.id, tarih: bas || null, bitis: bit || null }); x.tarih = bas || null; x.bitis = bit || null; programCiz(); }
+    catch (err) { mesaj(err.message); b.disabled = false; }
   });
   $("#program").addEventListener("submit", async (e) => {
     if (e.target.id !== "prog-form") return;
     e.preventDefault();
-    const f = new FormData(e.target);
-    const d = e.target.querySelector("button[type=submit]");
-    d.disabled = true; d.textContent = "Kaydediliyor…";
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    let bas = f.tarih.value, bit = f.bitis.value;
+    if (!bas && bit) bas = bit; if (bas && (!bit || bit < bas)) bit = bas;
+    d.disabled = true; d.textContent = "…";
     try {
-      // Tarih sorulmaz: iş bugüne yazılır (aylık takvimde bir gün seçiliyse o güne).
-      // Haftalık görünümde "bu hafta her gün" seçiliyse görülen haftaya yazılır (bu haftaysa bugüne).
-      const buHafta = haftaBasi(progTarih) === haftaBasi(bugun());
-      const sure = progGorunum === "hafta" ? (f.get("sure") || "hafta") : "yok";
-      const tarih = progGorunum === "ay" ? progTarih : sure === "hafta" && !buHafta ? haftaBasi(progTarih) : buHafta ? bugun() : progTarih;
-      await api("program_ekle", { baslik: f.get("baslik"), tarih, tekrar: sure });
-      progFormAcik = false; progTarih = tarih;
+      await api("program_ekle", { baslik: f.baslik.value, tarih: bas || null, bitis: bit || null, tekrar: "yok" });
       mesaj("İş programına eklendi. Yönetim, müdür ve şefe bildirildi.");
       await programAc();
-    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Kaydet"; }
+      $("#prog-form [name=baslik]")?.focus();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
   // ---------- Saha Takip Raporu (aylık, yalnızca YK Başkanı) ----------
   // Her ayın son günü akşam 20.00'de sunucu hazırlar ve YK Başkanına bildirir; istenirse şimdi de hazırlanır.
@@ -6804,14 +6778,14 @@ ${f.ham.value.trim()}`;
   for (const [id, alt] of [["#m-sporkent-ac", "sporkent"], ["#m-restoran-ac", "restoran"], ["#m-masraf-ac", "masraf"]])
     $(id).addEventListener("click", () => { muhasebeAlt = alt; if (alt === "masraf") yeniSil("masraf"); history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
-  $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-takip"); misTakipAc(null, null); });
+  $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-rutin"); misTakipAc(null, null); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#taziye-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#taziye"); taziyeAc(); });
   $("#yktoplanti-ac").addEventListener("click", () => { ykDuzen = null; ykKarar = null; history.pushState({ yk: 1 }, "", "#yk-toplanti"); ykToplantiAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
   $("#program-ac").addEventListener("click", () => {
-    progGorunum = "hafta"; progTarih = bugun(); progFormAcik = false;
+    progListe = false; progAcik = {};
     history.pushState({ yk: 1 }, "", "#program");
     programAc();
   });
