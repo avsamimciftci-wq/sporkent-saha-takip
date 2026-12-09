@@ -1752,7 +1752,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["tguyeleri", "👥", "TG Üyeleri kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Aylık Rutin İşler"]];
+    ["misrutin", "📋", "Muhasebe Rutin İşler"]];
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
     misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); } };
@@ -3793,7 +3793,7 @@ ${TG_ADRESI}`;
   const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
-    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Aylık Rutin İşler" };
+    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
   let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
@@ -5588,7 +5588,7 @@ ${f.ham.value.trim()}`;
   });
 
   // ---------- Muhasebe İş Takibi (2026-12-01, kullanıcı isteği) ----------
-  // İçinde iki tuş: 💳 Ödeme ve Beyan Takvimi, 📋 Aylık Rutin İşler. Muhasebe "yapıldı" diye işaretler; YK Başkanı ve YK üyeleri izler.
+  // İçinde iki tuş: 💳 Ödeme ve Beyan Takvimi, 📋 Muhasebe Rutin İşler. Muhasebe "yapıldı" diye işaretler; YK Başkanı ve YK üyeleri izler.
   // Ödemelerin son gününden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
   // YK Başkanı Ayarlar ve Veri Girişi'nden açınca kalemleri ekler, değiştirir, siler.
   let misAy = null, misVeri = null, misSekme = null, misDuzen = null; // misSekme: null (menü) | "odeme" | "rutin"; misDuzen: null | "yeni" | kod
@@ -5622,7 +5622,7 @@ ${f.ham.value.trim()}`;
     catch (e) { $("#mistakip").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   const misAylarYaz = (aylar) => !aylar?.length ? "Her ay" : aylar.map((a) => AYLAR[a - 1]).join(", ");
-  // Aylık Rutin İşler (2026-12-09, kullanıcı isteği): ödeme/beyan takvimi ve rutin işler tek listede, son güne göre sıralı;
+  // Muhasebe Rutin İşler (2026-12-09, kullanıcı isteği): ödeme/beyan takvimi ve rutin işler tek listede, son güne göre sıralı;
   // tarihi seçilmemiş işler en altta. YK Başkanı 📅 ile tarih seçer, × ile siler, en alttan yeni iş ekler.
   // "Yapıldı"yı yalnız muhasebe ve müdür işaretler. Son günden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
   function misCiz() {
@@ -5649,7 +5649,7 @@ ${f.ham.value.trim()}`;
         ${duzen ? `<label class="mis-takvim" title="Tarih seç">📅<input type="date" data-mis-tarih="${x.kod}" value="${x.son_gun || ""}" aria-label="Yapılacağı tarih"></label>
           <button type="button" class="mis-sil" data-mis-sil="${x.kod}" aria-label="Sil">×</button>` : ""}
       </div>`;
-    k.innerHTML = `<h2 class="mis-sayfa-baslik">📋 Aylık Rutin İşler</h2>
+    k.innerHTML = `<h2 class="mis-sayfa-baslik">📋 Muhasebe Rutin İşler</h2>
       <div class="mis-ay">
         <button type="button" class="ikincil" data-mis-ay="-1" aria-label="Önceki ay">‹</button>
         <b>${misAyAdi(v.ay)}</b>
@@ -5680,7 +5680,7 @@ ${f.ham.value.trim()}`;
     const sl = e.target.closest("[data-mis-sil]");
     if (sl) {
       const ad = sl.closest(".mis-satir")?.querySelector(".mis-yazi b")?.textContent || "Bu iş";
-      if (!confirm(`“${ad}” Aylık Rutin İşlerden silinsin mi? Geçmiş aylardaki işaretleri de silinir.`)) return;
+      if (!confirm(`“${ad}” Muhasebe Rutin İşlerden silinsin mi? Geçmiş aylardaki işaretleri de silinir.`)) return;
       sl.disabled = true;
       try { await api("mis_kalem_sil", { kod: sl.dataset.misSil }); mesaj("Silindi."); await misTakipAc(); }
       catch (err) { mesaj(err.message); sl.disabled = false; }
