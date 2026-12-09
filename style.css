@@ -2375,3 +2375,10 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .mis-tarihsiz { color: #b26a00; font-weight: 700; }
 .mis-ekle { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .ip-tablo th { white-space: nowrap; font-size: 11px; padding: 8px 4px; }
+/* Muhasebenin ana ekran tuşları (2026-12-09): YK panelindeki renklerle */
+.ana-kutu.ak-m-sporkent { background: #c9d9b3; color: #34501a; border-color: #34501a33; }
+.ana-kutu.ak-m-restoran { background: #c5cbe6; color: #283593; border-color: #28359333; }
+.ana-kutu.ak-m-masraf { background: #fde9cf; color: #7a3e00; border-color: #7a3e0033; }
+.ana-kutu.ak-m-rutin { background: #dcebf7; color: #0d3c61; border-color: #0d3c6133; }
+.ana-kutu.ak-m-sms { background: #fde2c8; color: #7a3500; border-color: #7a350033; }
+.ana-kutu.ak-m-muavin { background: #d3ecd9; color: #1d5a32; border-color: #1d5a3233; }
