@@ -2768,7 +2768,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "mis_takip": {
-      if (!MIS_GOREN.includes(rol)) throw new Hata("Aylık Rutin İşleri YK Başkanı, YK üyeleri, müdür ve muhasebe görür.", 403);
+      if (!MIS_GOREN.includes(rol)) throw new Hata("Muhasebe Rutin İşleri YK Başkanı, YK üyeleri, müdür ve muhasebe görür.", 403);
       const ay = ayGecerli(g.ay) ? String(g.ay) : sonGun(new Date(), 0).slice(0, 7);
       const kalemler = await misKalemleri();
       const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at, yapan").eq("ay", ay);
@@ -2797,7 +2797,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "mis_kalem_kaydet": {
-      // YK Başkanı: Ödeme ve Beyan Takvimi ile Aylık Rutin İşler kalemlerini ekler / değiştirir
+      // YK Başkanı: Ödeme ve Beyan Takvimi ile Muhasebe Rutin İşler kalemlerini ekler / değiştirir
       yonetici();
       const tur = g.tur === "odeme" ? "odeme" : "rutin";
       const ad = temiz(g.ad, 300);
@@ -2841,7 +2841,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "mis_kalem_tarih": {
-      // YK Başkanı: Aylık Rutin İşlerde bir işin tarihini seçer (her ay o gün; yılda bir olanlarda ay da değişir)
+      // YK Başkanı: Muhasebe Rutin İşlerde bir işin tarihini seçer (her ay o gün; yılda bir olanlarda ay da değişir)
       yonetici();
       const kod = temiz(g.kod, 40);
       const { data: k } = await db.from("muhasebe_kalemleri").select("kod, aylar, yil").eq("kod", kod).maybeSingle();
@@ -3671,7 +3671,7 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
 // ---------- Muhasebe İş Takibi (2026-12-01, kullanıcı isteği) ----------
 // Muhasebe işaretler (YK Başkanı da işaretleyebilir); YK Başkanı ve YK üyeleri izler.
 // Kalemler muhasebe_kalemleri tablosunda: YK Başkanı Ayarlar ve Veri Girişi'nden ekler, değiştirir, siler.
-// Aylık Rutin İşler (2026-12-09): ödeme/beyan takvimi ile rutin işler tek listede. YK Başkanı, YK üyeleri, müdür ve muhasebe görür;
+// Muhasebe Rutin İşler (2026-12-09): ödeme/beyan takvimi ile rutin işler tek listede. YK Başkanı, YK üyeleri, müdür ve muhasebe görür;
 // yalnız muhasebe ve müdür "yapıldı" işaretler; YK Başkanı ekler, siler, tarih seçer. Hatırlatma son günden 1 gün önce dördüne de gider.
 const MIS_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "muhasebe"];
 const MIS_ISARETLEYEN: Rol[] = ["muhasebe", "mudur"];
@@ -3709,7 +3709,7 @@ async function misOdemeHatirlat() {
   const tarih = (t: string) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
   const ne = (o: { onceden: number }) => o.onceden === 1 ? "Yarın" : `${o.onceden} gün sonra`;
   await bildir(MIS_GOREN, gidecek.length === 1 ? `⏰ ${ne(gidecek[0])} son gün: ${gidecek[0].ad}` : `⏰ Yaklaşan son günler: ${gidecek.length} rutin iş`,
-    `${gidecek.map((o) => `• ${o.ad}: ${tarih(o.son_gun)} (${ne(o).toLocaleLowerCase("tr-TR")})`).join("\n")}\nYapılınca muhasebe ya da müdür Aylık Rutin İşler'de işaretler.`, { sayfa: "muhasebe-rutin" });
+    `${gidecek.map((o) => `• ${o.ad}: ${tarih(o.son_gun)} (${ne(o).toLocaleLowerCase("tr-TR")})`).join("\n")}\nYapılınca muhasebe ya da müdür Muhasebe Rutin İşler'de işaretler.`, { sayfa: "muhasebe-rutin" });
   const simdi = new Date().toISOString();
   await db.from("muhasebe_is_takip").upsert(gidecek.map((o) => { const d = durum.get(o.ay + "|" + o.kod); return { ay: o.ay, kalem: o.kod, hatirlatildi_at: simdi, yapildi_at: d?.yapildi_at ?? null, yapan: d?.yapan ?? null, updated_at: simdi }; }));
   return { odeme_hatirlatma: gidecek.length };
