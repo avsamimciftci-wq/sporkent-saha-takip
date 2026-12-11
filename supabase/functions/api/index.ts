@@ -3051,7 +3051,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data, error } = await db.from("is_programi").select("id, tarih, bitis, saat, tekrar, baslik, aciklama, ekleyen, cihaz, created_at, yapildi_at, yapildi_gun, yapan")
         .or(`yapildi_at.is.null,yapildi_at.gte.${new Date(Date.now() - 120 * 864e5).toISOString()}`).order("tarih", { nullsFirst: false }).limit(1000);
       if (error) throw error;
-      return { kayitlar: (data ?? []).map(({ cihaz: c, ...x }: any) => ({ ...x, silebilir: rol === "baskan" || c === u.cihaz })) };
+      return { kayitlar: (data ?? []).map(({ cihaz: c, ...x }: any) => ({ ...x, silebilir: rol === "baskan" })) };
     }
 
     case "program_ekle": {
@@ -3133,7 +3133,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!PROGRAM_GIREN.includes(rol)) throw new Hata("Yetkiniz yok.", 403);
       const { data: x } = await db.from("is_programi").select("id, cihaz").eq("id", g.id).maybeSingle();
       if (!x) throw new Hata("Kayıt bulunamadı.");
-      if (rol !== "baskan" && x.cihaz !== u.cihaz) throw new Hata("Yalnızca kendi girdiğinizi silebilirsiniz; YK Başkanı her kaydı silebilir.", 403);
+      if (rol !== "baskan") throw new Hata("İş programından işi yalnızca YK Başkanı silebilir.", 403);
       await db.from("is_programi").delete().eq("id", x.id);
       return { tamam: true };
     }
