@@ -84,14 +84,14 @@
   // ---------- Yanıp sönen tuşlar (2026-11-30, kullanıcı isteği): bildirim gelen her bölümün tuşu, bölüm açılana kadar
   // kırmızı yanıp söner. Bildirimi servis çalışanı (sw.js) "yeniler" kaydına yazar; bölüm açılınca silinir. ----------
   const rozetYanar = new Set();
-  let sahaGeciken = 0, ykGeciken = 0;
+  let sahaGeciken = 0, ykGeciken = 0, ykYanarSay = 0;
   // Kodu gönderilmemiş SMS talebi varsa (YK Başkanı / muhasebe) SMS Giriş Kodları tuşu ve Yönetim Kurulu tuşu
   // kod gönderilene kadar kırmızı yanıp söner (2026-12-07, kullanıcı isteği)
   const smsYanar = () => (["muhasebe", "baskan"].includes(oturum?.rol) ? smsBekleyen : 0);
   function smsRozet() {
     const n = smsYanar();
     for (const el of [$("#smskod-ac"), $("#ana-kutular [data-ac=msms]")]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
-    const yk = $(YK); if (yk) { if (n || ykGeciken) rozetYanar.add(yk); else rozetYanar.delete(yk); }
+    const yk = $(YK); if (yk) { if (n || ykYanarSay) rozetYanar.add(yk); else rozetYanar.delete(yk); }
     kutuYanipSon();
   } // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
   let yeniler = {};
@@ -659,7 +659,9 @@
     sahaGeciken = gecikmeGorur ? kayitlar.filter((k) => genelde(k) && gecikti(k)).length : 0;
     ykGeciken = gecikmeGorur ? kayitlar.filter((k) => k.gizli && gecikti(k)).length : 0;
     const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK);
-    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykGeciken], [ykAnaKutu, ykGeciken + smsYanar()]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    // YK Saha Takip: yalnız süresi geçen iş emri varsa, yapılana ya da tarihi değiştirilene kadar yanıp söner (2026-12-12, kullanıcı kararı)
+    const ykYanar = ykYanarSay = ykGeciken;
+    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [ykAnaKutu, ykYanar + smsYanar()]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     kutuYanipSon();
     $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : ykAcik ? `${ykAcik} iş yapılmadı` : "";
     // Alt menüdeki Yönetim Kurulu düğmesinde yapılmayan iş emri sayısı
@@ -774,6 +776,8 @@
         ${k.yanit ? `<dt>Cevap</dt><dd>💬 ${kac(k.yanit)}<br><small>${kac(k.yanit_veren || "")} · ${tarihSaat(k.yanit_at)}</small></dd>` : ""}
         ${gorulmeGorur() && !yonetici() ? gorulmeAlanlari(k) : ""}
         ${k.son_tarih && !(k.gizli && sureGormez()) ? `<dt>Son gün</dt><dd>${new Date(k.son_tarih + "T00:00:00").toLocaleDateString("tr-TR")} ${sureYazisi(k)}</dd>` : ""}
+        ${oturum?.rol === "baskan" && k.durum !== "tamam" && !onayBekliyor(k) ? `<dt>${gecikti(k) ? "⚠ Zamanında yapılmadı" : "Yapılma tarihi"}</dt><dd>
+          <label class="son-tarih-degis">📅 Yapılma tarihini değiştir <input type="date" id="son-tarih-degis" min="${new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" })}" value="${k.son_tarih && !gecikti(k) ? k.son_tarih : ""}"></label></dd>` : ""}
         ${k.durum === "tamam" ? `
         <dt>Yapan</dt><dd>${kac(k.kapatan || "—")}</dd>
         <dt>Yapıldı</dt><dd>${tarihSaat(k.kapanis_at)}</dd>
@@ -887,6 +891,17 @@
         listeCiz(); detayGoster(k.id);
         mesaj("Cevap gönderildi. Gruptaki herkes görecek.");
       } catch (err) { mesaj(err.message); e.target.disabled = false; e.target.textContent = "💬 Cevabı gönder"; }
+    });
+    // YK Başkanı Saha Takip'teki işin yapılma tarihini değiştirir (2026-12-12, kullanıcı isteği); gecikme kalkar
+    $("#son-tarih-degis")?.addEventListener("change", async (e) => {
+      const i = e.target; if (!i.value) return;
+      i.disabled = true;
+      try {
+        const r = await api("son_tarih_degistir", { id: k.id, tarih: i.value });
+        k.son_tarih = r.son_tarih;
+        listeCiz(); detayGoster(k.id);
+        mesaj(`Yapılma tarihi ${new Date(r.son_tarih + "T00:00:00").toLocaleDateString("tr-TR")} olarak değiştirildi.`);
+      } catch (err) { mesaj(err.message); i.disabled = false; }
     });
     $("#sure-sec")?.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-gun]"); if (!b) return;
@@ -3470,7 +3485,6 @@ ${TG_ADRESI}`;
       </form>` : "";
     const onayNotu = b === "duyuru" && v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
     $("#" + b).innerHTML = `${ust}${onayNotu}<div class="wa-sayfa">
-      <div class="wa-ust wa-ust-ic"><span class="wa-avatar">${baslik[0]}</span><div class="wa-baslik"><b>${baslik[1]}</b></div></div>
       <div class="sohbet-liste wa-kanal">${balonlar}</div>
       ${kutu}
     </div>`;
@@ -5759,7 +5773,6 @@ ${f.ham.value.trim()}`;
         <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay >= misAyKaydir(buAy, 12) ? "disabled" : ""}>›</button>
       </div>
       <p class="mis-ozet">📋 ${misAyAdi(v.ay)}: <b>${buAyki.length} iş var, ${yapilan} tanesi yapıldı</b></p>
-      <p class="ipucu">Son günden 1 gün önce sabah 09.00'da YK Başkanına, YK üyelerine, müdüre ve muhasebeye hatırlatma bildirimi gider. ${v.isaretler ? "İş yapılınca kutucuğa dokunun." : "İşleri muhasebe ve müdür “yapıldı” diye işaretler."}${duzen ? " 📅 ile tarih seçer, × ile silersiniz." : ""}</p>
       ${tarihli.length + tarihsiz.length ? [...tarihli, ...tarihsiz].map(satir).join("") : `<p class="bos">Bu ay iş yok.</p>`}
       ${duzen ? `<form class="kart mis-ekle" data-mis-ekle>
         <h3 style="margin:0">➕ Yeni iş ekle</h3>

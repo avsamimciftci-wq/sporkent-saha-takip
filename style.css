@@ -2484,3 +2484,6 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .wa-avatar.tg-filigran .kalabalik i:nth-child(3) { left: 44px; }
 .wa-avatar.tg-filigran .kalabalik i:nth-child(4) { left: 10px; }
 .wa-avatar.tg-filigran .kalabalik i:nth-child(5) { left: 32px; }
+/* Saha Takip: YK Başkanı yapılma tarihini değiştirir (2026-12-12) */
+.son-tarih-degis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; color: #8a1c1c; }
+.son-tarih-degis input { flex: 1 1 160px; }
