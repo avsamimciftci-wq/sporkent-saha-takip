@@ -2149,7 +2149,10 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!m || m.tur !== "anket") throw new Hata("Anket bulunamadı.", 404);
       if (!anketAcik(m)) throw new Hata("Anket kapandı; toplantıya 15 dakikadan az kaldı.");
       // Aynı kişinin iki telefonu olabilir: tek oy sayılır
-      await db.from("tg_anket_oy").delete().eq("mesaj_id", m.id).or(`cihaz.eq.${u.cihaz},ad.eq.${JSON.stringify(String(u.ad ?? ""))}`);
+      // Aynı kişi telefondan ve bilgisayardan girmiş olabilir (ad büyük/küçük harf farklı): adı aynı olanların oyu da silinir
+      const { data: eskiOy } = await db.from("tg_anket_oy").select("cihaz, ad").eq("mesaj_id", m.id);
+      const silinecek = [...new Set([u.cihaz, ...(eskiOy ?? []).filter((x: any) => kisiAnahtar(x.ad) && kisiAnahtar(x.ad) === kisiAnahtar(u.ad)).map((x: any) => x.cihaz)])];
+      await db.from("tg_anket_oy").delete().eq("mesaj_id", m.id).in("cihaz", silinecek);
       const secim = ["evet", "hayir"].includes(g.secim) ? g.secim : null;
       if (secim) { const { error } = await db.from("tg_anket_oy").insert({ mesaj_id: m.id, cihaz: u.cihaz, ad: u.ad, secim }); if (error) throw error; }
       return { tamam: true, anket: (await anketOzetleri([m.id], u)).get(m.id) };
@@ -2161,10 +2164,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!m || m.tur !== "anket") throw new Hata("Anket bulunamadı.", 404);
       const { data: oy } = await db.from("tg_anket_oy").select("ad, secim, updated_at").eq("mesaj_id", m.id).order("updated_at");
       const { data: kisiler } = await db.from("uyeler").select("cihaz, ad, rol, unvan").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
-      const sirala = (a: string[]) => [...new Set(a)].sort((x, y) => x.localeCompare(y, "tr"));
-      const evet = sirala((oy ?? []).filter((x: any) => x.secim === "evet").map((x: any) => x.ad)), hayir = sirala((oy ?? []).filter((x: any) => x.secim === "hayir").map((x: any) => x.ad));
-      const oyVeren = new Set([...evet, ...hayir]);
-      const bekleyen = sirala((kisiler ?? []).filter((x: any) => toplantiGorur(x) && !testCihaz(x.cihaz)).map((x: any) => x.ad)).filter((x) => !oyVeren.has(x));
+      // Aynı kişi birden çok cihazdan (telefon + bilgisayar) girmiş olabilir: adına göre tek gösterilir (2026-12-12, kullanıcı isteği)
+      const tekil = (a: string[]) => { const m = new Map<string, string>(); for (const x of a) { const k = kisiAnahtar(x); if (k && !m.has(k)) m.set(k, x); } return m; };
+      const sirala = (m: Map<string, string>) => [...m.values()].sort((x, y) => x.localeCompare(y, "tr"));
+      const evetM = tekil((oy ?? []).filter((x: any) => x.secim === "evet").map((x: any) => x.ad));
+      const hayirM = tekil((oy ?? []).filter((x: any) => x.secim === "hayir").map((x: any) => x.ad));
+      for (const k of evetM.keys()) hayirM.delete(k);
+      const bekleyenM = tekil((kisiler ?? []).filter((x: any) => toplantiGorur(x) && !testCihaz(x.cihaz)).map((x: any) => x.ad));
+      for (const k of [...evetM.keys(), ...hayirM.keys()]) bekleyenM.delete(k);
+      const evet = sirala(evetM), hayir = sirala(hayirM), bekleyen = sirala(bekleyenM);
       return { evet, hayir, bekleyen };
     }
 
@@ -2815,10 +2823,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         if (!ad) throw new Hata("Yapılacak işi yazın.");
         const tarih = /^\d{4}-\d{2}-\d{2}$/.test(String(g.tarih ?? "")) ? String(g.tarih) : null;
         const { data: s } = await db.from("muhasebe_kalemleri").select("sira").order("sira", { ascending: false }).limit(1);
+        // Tekrar (2026-12-12): "ay" her ay o gün; "yil" her yıl o gün ve ay; "bir" yalnız o tarihte bir kez
+        const tekrar = ["ay", "yil", "bir"].includes(g.tekrar) ? g.tekrar : "ay";
+        if (tekrar !== "ay" && !tarih) throw new Hata("Tarih seçin.");
+        const [ty, tm, tg] = tarih ? tarih.split("-").map(Number) : [null, null, null];
         const { error } = await db.from("muhasebe_kalemleri").insert({ kod: "k" + crypto.randomUUID().slice(0, 8), tur: "rutin", ad, sira: (s?.[0]?.sira ?? 0) + 1,
-          gun: tarih ? Number(tarih.slice(8, 10)) : null, ayin_sonu: false });
+          gun: tg, ayin_sonu: false, aylar: tekrar === "ay" ? null : [tm], yil: tekrar === "bir" ? ty : null });
         if (error) throw error;
-        await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${tarih ? ` · her ayın ${Number(tarih.slice(8, 10))}'i` : ""}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
+        const ne = !tarih ? "" : tekrar === "bir" ? ` · ${tarih.split("-").reverse().join(".")} (bir kez)` : tekrar === "yil" ? ` · her yıl ${tg} ${MIS_AY_ADI[tm! - 1]}` : ` · her ayın ${tg}'i`;
+        await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${ne}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
         return { tamam: true };
       }
       if (!ad) throw new Hata(tur === "odeme" ? "Ödemenin adını yazın." : "İşi yazın.");
@@ -3792,12 +3805,17 @@ const anketMetni = (z: string, degisti = false) => {
 // Anket toplantı saatinden 15 dakika önce kalkar (2026-12-03, kullanıcı isteği)
 const anketKalis = (z: string) => new Date(new Date(z).getTime() - 15 * 60e3).toISOString();
 const anketAcik = (x: any) => !!x.kalis_at && new Date(x.kalis_at).getTime() > Date.now();
+const kisiAnahtar = (a: unknown) => String(a ?? "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
 async function anketOzetleri(idler: number[], u: any) {
   const ozet = new Map<number, { evet: number; hayir: number; benim: string | null }>();
   if (!idler.length) return ozet;
   const { data } = await db.from("tg_anket_oy").select("mesaj_id, cihaz, ad, secim").in("mesaj_id", idler);
   for (const id of idler) ozet.set(id, { evet: 0, hayir: 0, benim: null });
-  for (const x of data ?? []) { const o = ozet.get(x.mesaj_id)!; o[x.secim as "evet" | "hayir"]++; if (x.cihaz === u.cihaz || (u.ad && x.ad === u.ad)) o.benim = x.secim; }
+  // Aynı kişinin (adına göre) birden çok cihazdan oyu tek sayılır
+  const sayildi = new Set<string>();
+  for (const x of data ?? []) { const o = ozet.get(x.mesaj_id)!, k = x.mesaj_id + "|" + (kisiAnahtar(x.ad) || x.cihaz);
+    if (!sayildi.has(k)) { sayildi.add(k); o[x.secim as "evet" | "hayir"]++; }
+    if (x.cihaz === u.cihaz || (kisiAnahtar(u.ad) && kisiAnahtar(x.ad) === kisiAnahtar(u.ad))) o.benim = x.secim; }
   return ozet;
 }
 const toplantiYonetir = (u: any) => u?.rol === "baskan" || (u?.rol === "uye" && /^TG Başkanı/i.test(u?.unvan ?? ""));
