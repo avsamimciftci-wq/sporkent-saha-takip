@@ -4362,13 +4362,21 @@ ${TG_ADRESI}`;
 
   // ---------- Sokak Numaraları: numaratör resmi, iki parmakla büyütülür ----------
   const NUMARATOR = { genislik: 3685, yukseklik: 5392 };
-  let numHarita = null, sokakOzel = false;
+  let numHarita = null, sokakOzel = false, numSigdir = null;
+  // Harita kutusu, üstündeki şeritlerden alt menüye kadar kalan yüksekliğin tamamını kaplar
+  function numBoyut() {
+    const k = $("#numarator"); if (!k || $("#ekran-sokaklar").hidden) return;
+    const m = $("#alt-menu"), alt = m && !m.hidden && getComputedStyle(m).display !== "none" ? m.getBoundingClientRect().height : 0;
+    k.style.height = Math.max(260, Math.floor(window.innerHeight - k.getBoundingClientRect().top - alt)) + "px";
+  }
+  let numBoyutZaman = 0;
+  window.addEventListener("resize", () => { clearTimeout(numBoyutZaman); numBoyutZaman = setTimeout(() => { if (numHarita && !$("#ekran-sokaklar").hidden) numSigdir?.(); }, 150); });
   async function sokaklarAc() {
     if (location.hash !== "#sokak-numaralari") history.replaceState(null, "", "#sokak-numaralari");
     goster("sokaklar");
     // Haritayı değiştirme ve konum girme yalnız Ayarlar ve Veri Girişi'nden açılınca (2026-12-12); ana sayfadan herkes gibi
     const duzenle = () => veriGirisi && oturum?.rol === "baskan";
-    if (numHarita) { sokakAraclari(duzenle(), sokakOzel); sokakPaylasCiz(duzenle()); numHarita.invalidateSize(); return; }
+    if (numHarita) { sokakAraclari(duzenle(), sokakOzel); sokakPaylasCiz(duzenle()); numSigdir?.(); return; }
     let L, h0 = null, degistirir = false;
     try { L = await leaflet(); } catch (e) { $("#numarator").innerHTML = `<p class="hata">${kac(e.message)}</p>`; return; }
     // YK Başkanının yüklediği harita varsa o; yoksa programdaki ilk harita (2026-12-12)
@@ -4380,15 +4388,28 @@ ${TG_ADRESI}`;
     sokakPaylasCiz(degistirir);
     const gn = h0?.genislik || NUMARATOR.genislik, yk = h0?.yukseklik || NUMARATOR.yukseklik;
     const sinir = [[0, 0], [yk, gn]];
-    const h = L.map($("#numarator"), { crs: L.CRS.Simple, minZoom: -4, maxZoom: 2, zoomSnap: 0.25, zoomDelta: 0.5,
-      attributionControl: false, maxBounds: [[-400, -400], [yk + 400, gn + 400]], maxBoundsViscosity: 0.9 });
+    numBoyut();
+    const h = L.map($("#numarator"), { crs: L.CRS.Simple, zoomControl: false, minZoom: -6, maxZoom: 2, zoomSnap: 0, zoomDelta: 0.5,
+      attributionControl: false, maxBounds: [[-yk, -400], [yk + 400, gn + 400]], maxBoundsViscosity: 0.9 });
+    L.control.zoom({ position: "bottomright" }).addTo(h); // + − tuşları haritanın başlığını örtmesin
     if (h0) L.imageOverlay(h0.url, sinir).addTo(h);
     else {
       // Önce küçük resim anında görünür, büyük resim yüklenince üstüne gelir
       L.imageOverlay("veri/sokak_numarator_kucuk.jpg", sinir).addTo(h);
       L.imageOverlay("veri/sokak_numarator.jpg", sinir).addTo(h);
     }
-    const sigdir = () => { h.invalidateSize(); h.fitBounds(sinir); h.setMinZoom(h.getZoom() - 0.5); };
+    // Harita ekranı doldurur (2026-12-12): genişliğe sığar, üstten başlar; geniş ekranda (katlanır telefon, tablet) da boşluk kalmaz
+    const sigdir = () => {
+      numBoyut(); h.invalidateSize();
+      const b = h.getSize(); if (!b.x || !b.y) return;
+      // Harita ekranı enine tam doldurur, üstten (başlığından) başlar; başlık ve kenarlar kesilmez.
+      // Ekran haritadan uzunsa alt kısım haritanın kâğıdı gibi beyaz kalır; geniş ekranda aşağısı kaydırılarak görülür.
+      const zEn = Math.log2(b.x / gn), zTam = Math.log2(Math.min(b.x / gn, b.y / yk));
+      h.setMinZoom(zTam - 0.5);
+      const yari = b.y / 2 / Math.pow(2, zEn);
+      h.setView([yk - yari, gn / 2], zEn, { animate: false });
+    };
+    numSigdir = sigdir;
     sigdir(); requestAnimationFrame(() => setTimeout(sigdir, 60));
     numHarita = h;
   }
