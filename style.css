@@ -2476,3 +2476,11 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'%3E%3Cpath d='M24 10H4M11.5 2.5L4 10l7.5 7.5' fill='none' stroke='%23000' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'%3E%3Cpath d='M24 10H4M11.5 2.5L4 10l7.5 7.5' fill='none' stroke='%23000' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 .wa-geri .geri-ok { width: 1.15em; height: 0.95em; margin-right: 0; vertical-align: middle; }
+/* TG Sohbeti simgesi (2026-12-12): eski yuvarlak simge biraz yayıldı (oval, kişiler aralıklı) */
+.wa-avatar.tg-filigran { width: 80px; border-radius: 23px; }
+.wa-avatar.tg-filigran .kalabalik { width: 60px; font-size: 19px; }
+.wa-avatar.tg-filigran .kalabalik i:nth-child(1) { left: 0; }
+.wa-avatar.tg-filigran .kalabalik i:nth-child(2) { left: 22px; }
+.wa-avatar.tg-filigran .kalabalik i:nth-child(3) { left: 44px; }
+.wa-avatar.tg-filigran .kalabalik i:nth-child(4) { left: 10px; }
+.wa-avatar.tg-filigran .kalabalik i:nth-child(5) { left: 32px; }

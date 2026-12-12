@@ -4665,8 +4665,8 @@ ${TG_ADRESI}`;
     if (!$("#sohbet-liste")) $("#tgsohbet").innerHTML = `
       <div class="wa-ust">
         <button type="button" class="wa-geri" data-genel-geri aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
-        <span class="wa-avatar"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
-        <div class="wa-baslik"><b>TG Sohbeti</b><small>TG üyeleri, YK Başkanı, YK üyeleri</small></div>
+        <span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
+        <div class="wa-baslik"><b>TG Sohbeti</b></div>
       </div>
       <div id="sohbet-anket-sabit" class="wa-anket-sabit" hidden></div>
       <button type="button" id="sohbet-sabit" class="wa-sabit" hidden></button>
@@ -4797,7 +4797,7 @@ ${TG_ADRESI}`;
     else sb.hidden = true;
     const okunmamis = v.mesajlar.filter((m) => !m.ben && m.id > sohbetOkunan && m.id <= sohbetAcilisSon);
     let gun = "", onceki = null, cizgi = false;
-    l.innerHTML = `<p class="wa-bilgi kilit">🔒 Bu sohbeti yalnız TG üyeleri, YK Başkanı ve YK üyeleri görür.<br>⏳ Mesajlar 48 saat sonra kendiliğinden silinir; TG Başkanı ya da YK Başkanının sakladığı mesajlar kalır.</p>` + (v.mesajlar.length ? v.mesajlar.map((m) => {
+    l.innerHTML = (v.mesajlar.length ? v.mesajlar.map((m) => {
       const g = sohbetGun(m.created_at), ayrac = g !== gun ? `<div class="sohbet-gun"><span>${kac(g)}</span></div>` : "";
       let ok = "";
       if (!cizgi && okunmamis.length && m.id === okunmamis[0].id) { cizgi = true; ok = `<div class="wa-okunmamis" id="sohbet-okunmamis"><span>${okunmamis.length} okunmamış mesaj</span></div>`; }
