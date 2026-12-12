@@ -2536,3 +2536,5 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .sokak-paylas .sp-nizamiye-form input { border-color: #b0bec5; }
 .sokak-paylas .sp-nizamiye-form .kucuk-dugme, .numarator-ust .sokak-arac .kucuk-dugme { background: #fff; color: #37474f; }
 .sokak-paylas .sp-nizamiye-form .kucuk-dugme { background: #37474f; color: #fff; }
+/* Tek WhatsApp tuşunda soluk uydu görüntüsü filigranı (2026-12-12) */
+.sokak-paylas .sp-dugme.sp-tek { background: linear-gradient(rgba(31,138,76,.8), rgba(31,138,76,.8)), url("veri/site_konum_filigran2.jpg") center 42% / cover no-repeat; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
