@@ -1689,7 +1689,7 @@ html:not(.ana-acik) .ust-ana { width: auto; height: 44px; flex-direction: row; g
 html:not(.ana-acik) .ust-ana span { font-size: 20px; }
 .ekran { padding: 10px 12px 96px; }
 .kart { padding: 14px 12px; }
-.geri.geri-tam { font-size: 16px; padding: 6px 10px; margin-bottom: 8px; }
+.geri.geri-tam { font-size: 16px; padding: 12px 10px; margin-bottom: 8px; }
 
 /* Yönetim Kurulu ekranı: ikili, kısa tuşlar; YK Saha Takip yatay ve tam genişlik */
 .yonetim-kutular { gap: 8px; }
@@ -1886,7 +1886,7 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .belge-kart .belge-tarih + .pdf-onizleme { margin-top: 6px; }
 
 /* Restoran: üstte sipariş telefonu, yanında Menü ve Duyurular tuşları (2026-12-01) */
-.restoran-ust { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 8px; margin-bottom: 14px; align-items: stretch; }
+.restoran-ust { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 8px; margin-bottom: 14px; align-items: stretch; }
 .restoran-ust .restoran-siparis { margin: 0; padding: 10px 8px; display: flex; flex-direction: column; justify-content: center; }
 .restoran-ust .restoran-siparis .tel { font-size: 19px; margin: 2px 0 8px; letter-spacing: 0; white-space: nowrap; }
 .restoran-ust .restoran-dugmeler { grid-template-columns: 1fr; gap: 6px; }
@@ -2384,3 +2384,56 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .ana-kutu.ak-m-muavin { background: #d3ecd9; color: #1d5a32; border-color: #1d5a3233; }
 /* YK Saha Takip tuşu: Yönetim Kurulu resmi filigran (2026-12-09, kullanıcı isteği) */
 .yonetim-kutu.kutu-yksaha { background: linear-gradient(145deg, rgba(177,201,222,.80), rgba(177,201,222,.86)), url("yk-uyeler.webp") center 40% / 50% auto no-repeat, #b1c9de; }
+
+/* Geri tuşları (2026-12-12, kullanıcı isteği): üstteki geri tuşu %40 daha yüksek, ok işareti kalın */
+.geri-ok { display: inline-block; font-weight: 900; -webkit-text-stroke: 1.4px currentColor; paint-order: stroke fill; margin-right: 3px; }
+.wa-geri .geri-ok { -webkit-text-stroke: 2.4px currentColor; margin-right: 0; }
+
+/* Muhasebe Rutin İşler: yeni işte tekrar seçimi (2026-12-12) */
+.mis-tekrar { border: 1px solid var(--cizgi, #d6dde3); border-radius: 12px; padding: 8px 12px 10px; margin: 10px 0 4px; }
+.mis-tekrar legend { font-weight: 800; padding: 0 6px; }
+.mis-tekrar label { display: flex; align-items: center; gap: 8px; font-weight: 600; padding: 6px 0; margin: 0; min-height: 0; }
+.mis-tekrar input { width: 22px; height: 22px; margin: 0; flex: none; }
+
+/* Duyurular ve Restoran: WhatsApp görünümü (2026-12-12, kullanıcı isteği) */
+.wa-sayfa { display: flex; flex-direction: column; border-radius: 14px; overflow: clip; box-shadow: 0 1px 3px rgba(0,0,0,.12); background-color: #efeae2;
+  background-image: radial-gradient(rgba(0,0,0,.045) 1.5px, transparent 1.6px), radial-gradient(rgba(0,0,0,.03) 1px, transparent 1.1px);
+  background-size: 22px 22px, 13px 13px; background-position: 0 0, 7px 9px; min-height: calc(100dvh - 190px); }
+.wa-ust.wa-ust-ic { padding: 10px 14px; position: sticky; top: 0; z-index: 2; }
+.wa-sayfa .wa-avatar { font-size: 26px; }
+.wa-kanal { flex: 1; overflow: visible; min-height: 0; padding: 8px 10px 12px; }
+.wa-kanal .sohbet-mesaj { max-width: 88%; margin-left: 8px; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+.wa-kanal .sohbet-mesaj.ilk { margin-top: 8px; }
+.wa-pay .sohbet-ad { padding-right: 26px; }
+.wa-pay p { font-size: 18px; line-height: 1.38; }
+.wa-pay > .wa-alt { float: none; display: flex; justify-content: flex-end; margin: 2px 0 -2px; }
+.wa-pay .aidat-buyut { display: block; border: 0; padding: 0; margin: 2px -5px 4px; background: none; cursor: zoom-in; }
+.wa-pay .aidat-buyut img { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 8px; }
+.wa-pay .paylasim-video { display: block; width: 100%; border-radius: 8px; margin: 2px 0 4px; background: #000; }
+.wa-pay .pdf-onizleme { display: block; margin: 2px -5px 4px; border-radius: 8px; overflow: hidden; background: #f0f2f5; text-decoration: none; color: #111b21; }
+.wa-pay .pdf-onizleme img { display: block; width: 100%; max-height: 300px; object-fit: cover; object-position: top; }
+.wa-pay .pdf-onizleme .pdf-ad { display: block; padding: 8px 10px; font-weight: 600; }
+.wa-pay .paylasim-pdf { display: flex; align-items: center; gap: 10px; margin: 2px -4px 4px; padding: 10px; border-radius: 8px; background: rgba(0,0,0,.05); color: #111b21; text-decoration: none; }
+.wa-pay .video-sure { display: block; color: #667781; font-size: 13px; margin-bottom: 2px; }
+.wa-pay .link-kart, .wa-pay .paylasim-link { margin: 2px -4px 4px; }
+.wa-pay-menu { position: absolute; top: 2px; right: 4px; width: 30px; height: 26px; border: 0; border-radius: 50%; background: rgba(255,255,255,.85); color: #8696a0; font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
+.wa-pay.medya .wa-pay-menu { background: rgba(0,0,0,.35); color: #fff; }
+.wa-kanal .wa-taziye { align-self: flex-start; max-width: 88%; margin: 8px 0 0 8px; }
+.wa-yaz { position: sticky; bottom: 0; z-index: 2; background: transparent; padding: 6px 8px 8px; }
+.wa-yaz .wa-kutu textarea { height: 52px; }
+.wa-yaz .wa-bilgi { display: block; margin: 0 auto 6px; }
+.wa-secilen { background: #fff; border-radius: 10px; padding: 6px 10px; margin: 0 0 6px; font-size: 15px; color: #54656f; }
+.wa-secilen.hata { color: #c0392b; }
+.wa-onizleme { background: #fff; border-radius: 12px; padding: 8px; margin: 0 0 6px; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
+.wa-onizleme img, .wa-onizleme video { max-height: 220px; }
+.wa-not { display: block; text-align: center; color: #667781; font-size: 12.5px; margin-top: 4px; }
+.wa-tel { background: #fff; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
+.wa-salt { position: sticky; bottom: 0; z-index: 2; margin: 6px 10px 10px; padding: 12px; text-align: center; background: #fff; color: #54656f; border-radius: 10px; font-size: 15.5px; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
+
+/* Restoran: sipariş tuşları kare, Duyurular kırmızı (2026-12-12, kullanıcı isteği) */
+.restoran-ust .restoran-dugmeler { grid-template-columns: 1fr 1fr; gap: 8px; }
+.restoran-ust .restoran-dugmeler a { aspect-ratio: 1 / 1; min-height: 0; flex-direction: column; gap: 4px; font-size: 14px; border-radius: 12px; padding: 4px; }
+.restoran-ust .restoran-dugmeler a span { font-size: 30px; line-height: 1; }
+.restoran-sekme.sekme-duyuru { background: #c62828; color: #fff; }
+.restoran-sekme.sekme-duyuru small { background: rgba(255,255,255,.22); }
+.restoran-sekme.sekme-duyuru.secili { border-color: #6d0f0f; }

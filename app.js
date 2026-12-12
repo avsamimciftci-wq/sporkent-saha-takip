@@ -284,7 +284,7 @@
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
-    if (!ekran.querySelector(":scope > [data-genel-geri]")) ekran.insertAdjacentHTML("afterbegin", `<button class="geri geri-tam" type="button" data-genel-geri>← Geri</button>`);
+    if (!ekran.querySelector(":scope > [data-genel-geri]")) ekran.insertAdjacentHTML("afterbegin", `<button class="geri geri-tam" type="button" data-genel-geri><span class="geri-ok" aria-hidden="true">←</span> Geri</button>`);
     // Ana sayfadaki tuştan (ya da bildirimden) açılan ekranda Geri gereksiz: "Ana Sayfaya Dön" aynı işi yapar (2026-11-30, kullanıcı isteği).
     // Geri yalnız başka bir ekranın içinden açılınca çıkar (Temsilciler Grubu, Yönetim Kurulu, Ayarlar ve Veri Girişi…)
     const s = history.state;
@@ -734,7 +734,7 @@
     const kapat = kapatabilir() && k.durum !== "tamam" && !bekliyor && !(k.gizli && !["mudur", "sef"].includes(oturum.rol));
     $("#detay").innerHTML = `
       <div class="detay-ust">
-        ${k.gizli && programGorur() ? `<button class="geri" data-geri-yksaha>← Geri</button>` : `<button class="geri" data-geri>← İş Listesini Gör</button>`}
+        ${k.gizli && programGorur() ? `<button class="geri" data-geri-yksaha><span class="geri-ok" aria-hidden="true">←</span> Geri</button>` : `<button class="geri" data-geri><span class="geri-ok" aria-hidden="true">←</span> İş Listesini Gör</button>`}
         ${k.durum === "tamam" ? `<span class="rozet ${DURUM_ROZET[k.durum]}">${DURUM[k.durum]}</span>` : ""}
       </div>
       ${benOnaylarim(k) ? `
@@ -2403,7 +2403,7 @@ ${TG_ADRESI}`;
     const yapilan = gunluk ? ugranan : isaret.size;
     let no = 0;
     $("#gorevler").innerHTML = `
-      <button class="geri geri-tam" data-geri-yk>← Geri</button>
+      <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       ${gunluk ? "" : `<p class="gorev-donem">Hafta: ${gunYazisi(donem)} – ${haftaSonu(donem)} · <b>${yapilan} / ${toplam} yapıldı</b></p>
       <div class="gorev-cubuk"><span style="width:${toplam ? Math.round((yapilan / toplam) * 100) : 0}%"></span></div>`}
       ${!guncel ? `<p class="bilgi">Geçmiş ${gunluk ? "gün" : "hafta"}: yalnızca görüntüleme. <button type="button" class="kucuk-dugme" data-gun="">${gunluk ? "Bugüne" : "Bu haftaya"} dön</button></p>` : ""}
@@ -2440,7 +2440,7 @@ ${TG_ADRESI}`;
     const fotoDugme = (id, yazi) => `<label class="kontrol-foto-dugme"><input type="file" accept="image/*" data-kontrol-foto="${id}" hidden><span>${yazi}</span></label>`;
     let no = 0;
     $("#gorevler").innerHTML = `
-      <button class="geri geri-tam" data-geri-yk>← Geri</button>
+      <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       <p class="gorev-donem">${gunYazisi(v.gun)} · <b>${yapilan} / ${toplam} yapıldı</b></p>
       <div class="gorev-cubuk"><span style="width:${toplam ? Math.round((yapilan / toplam) * 100) : 0}%"></span></div>
       ${!guncel ? `<p class="bilgi">Geçmiş gün: yalnızca görüntüleme. <button type="button" class="kucuk-dugme" data-gun="">Bugüne dön</button></p>` : ""}
@@ -3230,7 +3230,7 @@ ${TG_ADRESI}`;
         </div>
         ${tel ? `<div class="parsel-dugmeler">
           <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
-          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
           <a class="parsel-sms" href="sms:+${kac(tel)}">✉️ Mesaj</a>
         </div>` : ""}
         ${resimEkler ? `<label class="foto-dugme parsel-resim-ekle"><input type="file" accept="image/*" data-temsilci-resim="${t.id}" hidden><span>📷 ${t.resim_url ? "Resmi değiştir" : "Resim ekle"}</span></label>
@@ -3291,7 +3291,7 @@ ${TG_ADRESI}`;
   let muhasebeAlt = "sporkent";
   const MUHASEBE_ALTLAR = [["sporkent", "🏢", "Sporkent 87 Ödeme Tablosu"], ["restoran", "🍽️", "Restoran Ödeme Tablosu"]];
   // Restoran: Menü / Duyurular (2026-12-01, kullanıcı isteği)
-  let restoranSekme = "menu";
+  let restoranSekme = "duyuru"; // 2026-12-12: restoran açılınca önce duyurular
   const paylasimSon = {};
   const altParam = (b) => b === "muhasebe" ? { alt: muhasebeAlt } : b === "restoran" ? { kategori: restoranSekme } : {};
   async function paylasimAc(b) {
@@ -3319,7 +3319,9 @@ ${TG_ADRESI}`;
   // Ödeme tabloları ve Aylık Masraflar Listesi, Yönetim Kurulu ekranında ayrı tuşlar; Muhasebe tuşu kalktı (2026-11-30, kullanıcı isteği)
   const muhasebeDogrudan = () => MUHASEBE_GOREN.includes(oturum?.rol);
   const MUHASEBE_BASLIK = { sporkent: "🏢 Sporkent 87 Ödeme Tablosu", restoran: "🍽️ Restoran Ödeme Tablosu", masraf: "📋 " + "Aylık Masraflar Listesi" };
-  function paylasimHtml(b, p, yonetir) {
+  // Duyurular ve Restoran WhatsApp görünümünde (2026-12-12, kullanıcı isteği): her paylaşım bir mesaj balonu
+  const WA_BOLUM = ["duyuru", "restoran"];
+  function paylasimHtml(b, p, yonetir, wa = false) {
     let ic = "";
     if (p.tur === "gorsel") ic = p.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(p.url)}" aria-label="Tam ekran aç"><img src="${kac(p.url)}" alt=""></button>` : `<div class="foto-bos">Görsel açılamadı</div>`;
     else if (p.tur === "pdf" && p.url && p.onizleme) ic = `<a class="pdf-onizleme" href="${kac(p.url)}" target="_blank" rel="noopener">
@@ -3332,9 +3334,24 @@ ${TG_ADRESI}`;
       if (kalan) ic += `<small class="video-sure">🎬 Video ${p.onay_bekliyor ? "onaylandıktan 48 saat sonra" : `${kalan} saat sonra`} kendiliğinden silinecek</small>`;
     }
     const masrafKart = b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·");
+    if (wa && !(b === "duyuru" && p.stil === "taziye")) {
+      const saat = new Date(p.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+      const sil = p.silebilir ?? yonetir;
+      const ilkLink = p.metin ? String(p.metin).match(URL_RE)?.[0] : null;
+      return `<div class="sohbet-mesaj ilk wa-pay${["gorsel", "video"].includes(p.tur) && p.url ? " medya" : ""}" data-pid="${p.id}">
+        ${sil ? `<button type="button" class="wa-pay-menu" data-wa-pay-menu="${p.id}" aria-label="Mesaj seçenekleri">⌄</button>` : ""}
+        ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
+          <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
+        <b class="sohbet-ad" style="color:${sohbetRenk(p.ekleyen || "")}">${kac(p.ekleyen || "")}</b>
+        ${ic}
+        ${ilkLink ? linkKarti(urlTemiz(ilkLink)) : ""}
+        ${p.metin ? `<p>${linkliMetin(p.metin)}</p>` : ""}
+        <span class="wa-alt">${saat}</span>
+      </div>`;
+    }
     // Resimli duyuru çerçevesiz (2026-12-01, kullanıcı isteği); Aylık Masraflar Listesi'nde başlık kırmızı alanda yazdığı için alttaki yazı tekrarlanmaz
     const taziye = b === "duyuru" && p.stil === "taziye";
-    return `<article class="paylasim${b === "duyuru" ? " duyuru" : ""}${taziye ? " taziye" : ""}${masrafKart ? " masraf" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " gorselli" : ""}">
+    return `<article class="paylasim${wa ? " wa-taziye" : ""}${b === "duyuru" ? " duyuru" : ""}${taziye ? " taziye" : ""}${masrafKart ? " masraf" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " gorselli" : ""}">
       ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
         <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
@@ -3351,16 +3368,19 @@ ${TG_ADRESI}`;
       const wpMetin = encodeURIComponent(`Merhaba, Sporkent sitesinden sipariş vermek istiyorum.\n${oturum?.unvan ? oturum.unvan + " · " : ""}${oturum?.ad || ""}\n\nSiparişim:\n`);
       // En üstte sipariş telefonu; hemen yanında Menü ve Duyurular tuşları
       const say = (k) => v.paylasimlar.filter((p) => (p.kategori || "duyuru") === k).length;
+      // Sıra (2026-12-12, kullanıcı isteği): solda Duyurular, ortada sipariş hattı, sağda Menü
+      const sekme = (k, e, ad) => `<button type="button" class="restoran-sekme sekme-${k}${restoranSekme === k ? " secili" : ""}" data-restoran-sekme="${k}"><span>${e}</span>${ad}<small>${say(k)}</small></button>`;
       siparis = `<div class="restoran-ust">
+        ${sekme("duyuru", "📢", "Duyurular")}
         ${v.tel ? `<div class="restoran-siparis">
           <small>📞 Sipariş için</small>
           <span class="tel">${kac(v.tel)}</span>
           <div class="restoran-dugmeler">
-            <a class="ara" href="tel:+${kac(uluslar)}">📞 Ara</a>
-            <a class="wp" href="https://wa.me/${kac(uluslar)}?text=${wpMetin}" target="_blank" rel="noopener">💬 WhatsApp</a>
+            <a class="ara" href="tel:+${kac(uluslar)}"><span>📞</span>Ara</a>
+            <a class="wp" href="https://wa.me/${kac(uluslar)}?text=${wpMetin}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
           </div>
         </div>` : `<div class="restoran-siparis bos-tel"><small>📞 Sipariş için</small><span class="ipucu">Telefon henüz girilmedi.</span></div>`}
-        ${[["menu", "🍽️", "Menü"], ["duyuru", "📢", "Duyurular"]].map(([k, e, ad]) => `<button type="button" class="restoran-sekme sekme-${k}${restoranSekme === k ? " secili" : ""}" data-restoran-sekme="${k}"><span>${e}</span>${ad}<small>${say(k)}</small></button>`).join("")}
+        ${sekme("menu", "🍽️", "Menü")}
       </div>`;
     }
     const masraf = b === "muhasebe" && muhasebeAlt === "masraf";
@@ -3391,6 +3411,7 @@ ${TG_ADRESI}`;
         </details>` : ""}
       </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
     const gorunen = b === "restoran" ? v.paylasimlar.filter((p) => (p.kategori || "duyuru") === restoranSekme) : v.paylasimlar;
+    if (WA_BOLUM.includes(b)) return waPaylasimCiz(b, v, gorunen, siparis);
     const liste = gorunen.length ? gorunen.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : b === "restoran" ? (restoranSekme === "menu" ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : ayar.bos}</p>`;
     // Muhasebe: üstte Sporkent 87 / Restoran alt tuşları, altında seçilenin masraf listesi durumu
     if (b === "muhasebe" && v.masraf) {
@@ -3408,6 +3429,71 @@ ${TG_ADRESI}`;
     // Sporkent 87 / Restoran Ödeme Tablosu: yenisi gelince öncekiler silinir (2026-12-01)
     const yenileNotu = b === "muhasebe" && !masraf && v.yonetir ? `<p class="ipucu tablo-yenile">♻️ Yeni tablo paylaştığınızda öncekiler herkesin ekranından kendiliğinden silinir; yalnız en son tablo görünür.</p>` : "";
     $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + yenileNotu + form;
+  }
+  // WhatsApp görünümü (2026-12-12, kullanıcı isteği): yeşil başlık, duvar kâğıdı, eskiden yeniye balonlar, gün etiketleri,
+  // altta "Mesaj" kutusu (📎 galeri / kamera / belge, yeşil gönder tuşu). Yalnız paylaşım yetkisi olanlar yazar; ötekilere WhatsApp'taki gibi not çıkar.
+  function waPaylasimCiz(b, v, gorunen, ust) {
+    const menu = b === "restoran" && restoranSekme === "menu";
+    const baslik = b === "duyuru" ? ["📢", "Duyurular", "Sporkent İşletme Kooperatifi · tüm ortaklar"]
+      : menu ? ["🍽️", "Restoran Menüsü", "Palmiye Restoran"] : ["📢", "Restoran Duyuruları", "Palmiye Restoran"];
+    const sirali = gorunen.slice().sort((a, c) => String(a.created_at).localeCompare(String(c.created_at)));
+    let gun = "", balonlar = "";
+    for (const p of sirali) {
+      const g = sohbetGun(p.created_at);
+      if (g !== gun) { gun = g; balonlar += `<div class="sohbet-gun"><span>${kac(g)}</span></div>`; }
+      balonlar += paylasimHtml(b, p, v.silebilir ?? v.yonetir, true);
+    }
+    if (!sirali.length) balonlar = `<p class="wa-bilgi">${b === "restoran" ? (menu ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : "Henüz duyuru yok."}</p>`;
+    const kabul = VIDEO_BOLUM.includes(b) ? "image/*,video/*" : "image/*";
+    const yazar = !!v.yonetir;
+    const yazi = b === "duyuru" ? (v.onayli_paylasir ? "Duyuru yazın (onaya gider)" : "Duyuru yazın") : menu ? "Menüye ekleyin" : "Duyuru yazın";
+    const kutu = yazar ? `<form class="sohbet-form wa-yaz" data-paylasim-form>
+        ${b === "duyuru" && v.onayli_paylasir ? `<p class="wa-bilgi">Duyurunuz önce Yönetim Kurulu Başkanının onayına gider; onaylanınca herkese yayınlanır.</p>` : ""}
+        ${b === "restoran" && oturum?.rol === "restoran" ? `<details class="restoran-tel-ayar wa-tel"><summary>📞 Sipariş telefonunu değiştir</summary>
+          <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
+          <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button></details>` : ""}
+        <p data-paylasim-secilen class="wa-secilen" hidden></p>
+        <div data-paylasim-onizleme class="paylasim-onizleme wa-onizleme" hidden></div>
+        <div data-link-onizleme class="paylasim-onizleme wa-onizleme" hidden></div>
+        <div class="wa-ek-panel" data-wa-ek-panel hidden>
+          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input data-paylasim-dosya type="file" accept="${kabul}" hidden></label>
+          <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input data-paylasim-dosya type="file" accept="image/*" capture="environment" hidden></label>
+          <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input data-paylasim-dosya type="file" accept="${DOSYA_KABUL.replace("image/*,", "")}" hidden></label>
+        </div>
+        <div class="sohbet-satir">
+          <div class="wa-kutu">
+            <textarea name="metin" rows="1" maxlength="3000" placeholder="${yazi}"></textarea>
+            <button type="button" class="wa-ikon" data-wa-ek-ac aria-label="Ekle: galeri, kamera, belge">${SIMGE.atac}</button>
+            <label class="wa-ikon" aria-label="Fotoğraf çek">${SIMGE.kamera}<input data-paylasim-dosya type="file" accept="image/*" capture="environment" hidden></label>
+          </div>
+          <button type="submit" class="sohbet-gonder" aria-label="Gönder">${SIMGE.gonder}</button>
+        </div>
+        ${VIDEO_BOLUM.includes(b) ? `<small class="wa-not">🎬 Video en fazla ${VIDEO_MB} MB; 48 saat sonra kendiliğinden silinir. Gönderince herkese bildirim gider.</small>` : `<small class="wa-not">Gönderince herkese bildirim gider.</small>`}
+      </form>` : `<div class="wa-salt">${b === "duyuru" ? "Bu kanala yalnızca yönetim mesaj gönderebilir" : "Buraya yalnızca restoran mesaj gönderebilir"}</div>`;
+    const onayNotu = b === "duyuru" && v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
+    $("#" + b).innerHTML = `${ust}${onayNotu}<div class="wa-sayfa">
+      <div class="wa-ust wa-ust-ic"><span class="wa-avatar">${baslik[0]}</span><div class="wa-baslik"><b>${baslik[1]}</b><small>${kac(baslik[2])}</small></div></div>
+      <div class="sohbet-liste wa-kanal">${balonlar}</div>
+      ${kutu}
+    </div>`;
+    // WhatsApp gibi en yeni mesaj altta görünsün
+    requestAnimationFrame(() => $("#" + b).querySelector(".wa-kanal")?.lastElementChild?.scrollIntoView({ block: "end" }));
+  }
+  function waPaylasimMenu(b, id) {
+    document.querySelector(".wa-menu-perde")?.remove();
+    const p = document.createElement("div"); p.className = "wa-menu-perde";
+    p.innerHTML = `<div class="wa-menu" role="menu">
+      <button type="button" class="wa-menu-satir tehlike" data-sil><span>🗑</span>Herkesten sil</button>
+      <button type="button" class="wa-menu-satir vazgec" data-vazgec>Vazgeç</button></div>`;
+    p.addEventListener("click", async (e) => {
+      if (e.target === p || e.target.closest("[data-vazgec]")) return p.remove();
+      if (!e.target.closest("[data-sil]")) return;
+      p.remove();
+      if (!confirm(b === "duyuru" ? "Bu duyuru herkesten silinsin mi?" : "Bu paylaşım herkesten silinsin mi?")) return;
+      try { await api(b + "_sil", { id }); mesaj(b === "duyuru" ? "Duyuru silindi." : "Paylaşım silindi."); await paylasimAc(b); }
+      catch (err) { mesaj(err.message); }
+    });
+    document.body.appendChild(p);
   }
   // ---------- PDF önizleme: ilk sayfa JPEG'e çizilir, sayfadaki en büyük yazı başlık sayılır ----------
   const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
@@ -3497,7 +3583,7 @@ ${TG_ADRESI}`;
     goster("taziye");
     if ($("#taziye form")) return taziyeListe();
     $("#taziye").innerHTML = `
-      <button class="geri geri-tam" type="button" data-geri-yk>← Geri</button>
+      <button class="geri geri-tam" type="button" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       <form class="kart taziye-form" data-taziye-form>
         <b class="restoran-form-baslik">🖤 Taziye Mesajı</b>
         <p class="ipucu">Bilgileri yazın, varsa fotoğrafı seçin ve <b>Görseli oluştur</b>'a basın. Görsel kooperatifin taziye formatında hazırlanır; Duyurular'da siyah kartla paylaşılır, açan ortaklarda taziye müziği çalar.</p>
@@ -3680,6 +3766,8 @@ ${TG_ADRESI}`;
     const kutu = $("#" + b);
     kutu.addEventListener("click", async (e) => {
       const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+      const wm = e.target.closest("[data-wa-pay-menu]"); if (wm) return waPaylasimMenu(b, Number(wm.dataset.waPayMenu));
+      const we = e.target.closest("[data-wa-ek-ac]"); if (we) { const pn = kutu.querySelector("[data-wa-ek-panel]"); if (pn) pn.hidden = !pn.hidden; return; }
       if (e.target.closest("[data-masraf-ac]")) { muhasebeAlt = "masraf"; yeniSil("masraf"); return paylasimAc(b); }
       if (e.target.closest("[data-muavinler-ac]")) { history.pushState({ muh: 1 }, "", "#muavinler"); return muavinlerAc(); }
       const rs = e.target.closest("[data-restoran-sekme]");
@@ -3714,6 +3802,7 @@ ${TG_ADRESI}`;
     let onizlemeAdres = null;
     kutu.addEventListener("change", (e) => {
       if (!e.target.matches("[data-paylasim-dosya]")) return;
+      const pn = kutu.querySelector("[data-wa-ek-panel]"); if (pn) pn.hidden = true;
       if (e.target.files?.[0]) e.target.form._yzDosya = null;
       // Üç tuştan yalnız sonuncu seçilen geçerli: öbürlerinin seçimi silinir
       if (e.target.files?.[0]) for (const i of e.target.form.querySelectorAll("[data-paylasim-dosya]")) if (i !== e.target) i.value = "";
@@ -3739,6 +3828,7 @@ ${TG_ADRESI}`;
     // Link yazılırken nasıl görüneceği hemen gösterilir
     kutu.addEventListener("input", (e) => {
       if (!e.target.matches("[data-paylasim-form] textarea[name=metin]")) return;
+      if (e.target.closest(".wa-yaz")) { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 150) + "px"; }
       const o = kutu.querySelector("[data-link-onizleme]"), u = e.target.value.match(URL_RE)?.[0];
       const kart = u && /^https?:\/\/\S+\.\S+/.test(urlTemiz(u)) ? linkKarti(urlTemiz(u)) : "";
       o.innerHTML = kart ? `<small>Paylaşılacak bağlantı:</small>${kart}` : ""; o.hidden = !kart;
@@ -3746,7 +3836,8 @@ ${TG_ADRESI}`;
     kutu.addEventListener("submit", async (e) => {
       if (!e.target.matches("[data-paylasim-form]")) return;
       e.preventDefault();
-      const f = e.target, d = f.querySelector("button[type=submit]"), eski = d.textContent;
+      const f = e.target, d = f.querySelector("button[type=submit]"), eski = d.textContent, eskiHtml = d.innerHTML;
+      const yuvarlak = d.classList.contains("sohbet-gonder");
       const dosya = [...f.querySelectorAll("[data-paylasim-dosya]")].map((i) => i.files?.[0]).find(Boolean) || f._yzDosya || null, tur = dosyaTuru(dosya), metin = f.metin.value;
       if (tur === "video" && !VIDEO_BOLUM.includes(b)) return alert("Buraya video ekleyemezsiniz.");
       if (tur === "video" && dosya.size > VIDEO_MB * 1048576) return alert(videoBuyukMesaj(dosya));
@@ -3754,23 +3845,24 @@ ${TG_ADRESI}`;
       const masraf = b === "muhasebe" && muhasebeAlt === "masraf";
       if (masraf && !dosya) return mesaj("Önce listenin dosyasını ekleyin.");
       if (!dosya && !metin.trim()) return mesaj(b === "duyuru" ? "Duyuru metnini yazın ya da dosya ekleyin." : "Metin yazın ya da dosya ekleyin.");
-      d.disabled = true; d.textContent = tur === "video" ? "Video yükleniyor, bekleyin…" : "Yükleniyor…";
+      d.disabled = true; d.textContent = yuvarlak ? "⏳" : tur === "video" ? "Video yükleniyor, bekleyin…" : "Yükleniyor…";
+      if (yuvarlak && tur === "video") mesaj("Video yükleniyor, bekleyin…");
       try {
         const yol = dosya ? await paylasimDosyaYukle(b, dosya) : null;
         // PDF: ilk sayfa görsel olarak, başlığı da dosyanın adı olarak paylaşılır
         let onizleme = null, dosyaAd = dosya?.name || "";
         if (tur === "pdf") {
-          try { d.textContent = "İlk sayfa hazırlanıyor…"; const o = await pdfOnizle(dosya); onizleme = await onizlemeYukle(b, o.resim); dosyaAd = o.baslik || dosyaAd.replace(/\.pdf$/i, ""); }
+          try { if (!yuvarlak) d.textContent = "İlk sayfa hazırlanıyor…"; const o = await pdfOnizle(dosya); onizleme = await onizlemeYukle(b, o.resim); dosyaAd = o.baslik || dosyaAd.replace(/\.pdf$/i, ""); }
           catch { dosyaAd = dosyaAd.replace(/\.pdf$/i, ""); }
         }
-        d.textContent = "Gönderiliyor…";
+        if (!yuvarlak) d.textContent = "Gönderiliyor…";
         const r = await api(b + "_paylas", { tur, metin, yol, masraf, ...altParam(b), ...(dosya ? { dosya_adi: dosyaAd } : {}), ...(onizleme ? { onizleme } : {}) });
         mesaj(b === "duyuru" && r?.onay_bekliyor ? "Duyurunuz Yönetim Kurulu Başkanının onayına gönderildi. Onaylanınca herkese yayınlanır."
           : b === "duyuru"
           ? (typeof r?.basarili === "number" ? `Duyuru yayımlandı. ${r.basarili} telefona bildirim gönderildi (sizinki dahil).` : "Duyuru yayımlandı. Herkese bildirim gönderildi.")
           : (typeof r?.basarili === "number" ? `Paylaşıldı. ${r.basarili} telefona bildirim gönderildi${b === "muhasebe" ? "" : " (sizinki dahil)"}.` : b === "muhasebe" ? "Paylaşıldı. Yönetime bildirim gönderildi." : "Paylaşıldı. Herkese bildirim gönderildi."));
         await paylasimAc(b);
-      } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = eski; }
+      } catch (err) { mesaj(err.message); d.disabled = false; if (yuvarlak) d.innerHTML = eskiHtml; else d.textContent = eski; }
     });
   }
 
@@ -4434,7 +4526,7 @@ ${TG_ADRESI}`;
   function muavinlerCiz() {
     const v = muavinVeri, b = v.bilgi;
     $("#muavinler").innerHTML = `
-      <button class="geri geri-tam" type="button" data-muavin-geri>← Geri</button>
+      <button class="geri geri-tam" type="button" data-muavin-geri><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       <div class="muavin-ust">${b ? `<b>📒 ${b.adet} ortağın muavini</b><span>Hesap tarihi: ${kac(b.hesap_tarihi)} · Yüklendi: ${tarihSaat(b.yuklendi_at)}${b.yukleyen ? " · " + kac(b.yukleyen) : ""}</span>` : `<b>📒 Henüz muavin yüklenmedi</b>`}</div>
       ${v.yukleyebilir ? `<div class="kart muavin-bagli"><b>🔗 Muhasebe-İletişim'den doğrudan gönderme</b>
         <small class="ipucu">Muhasebe, Faiz Hesaplama'daki <b>Sporkent Asistan'a Gönder</b> tuşuyla hesap özetlerini kod sormadan gönderir. Bilgisayar bir kez bağlanır: aşağıdaki tuştan kod alın, programda ilk basışta istenen yere yazın.</small>
@@ -4574,7 +4666,7 @@ ${TG_ADRESI}`;
     sohbetBoy();
     if (!$("#sohbet-liste")) $("#tgsohbet").innerHTML = `
       <div class="wa-ust">
-        <button type="button" class="wa-geri" data-genel-geri aria-label="Geri">←</button>
+        <button type="button" class="wa-geri" data-genel-geri aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
         <span class="wa-avatar"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
         <div class="wa-baslik"><b>TG Sohbeti</b><small>TG üyeleri, YK Başkanı, YK üyeleri</small></div>
       </div>
@@ -5674,7 +5766,13 @@ ${f.ham.value.trim()}`;
       ${duzen ? `<form class="kart mis-ekle" data-mis-ekle>
         <h3 style="margin:0">➕ Yeni iş ekle</h3>
         <textarea name="ad" rows="2" maxlength="300" placeholder="Yapılacak iş" required></textarea>
-        <div class="ip-r"><label>Tarih <small>(her ay bu gün; boş bırakılabilir)</small><input type="date" name="tarih"></label><button type="submit" class="ana-dugme">Ekle</button></div>
+        <!-- 2026-12-12 (kullanıcı isteği): iş her ay mı tekrarlanacak, yoksa yalnız o tarihte mi hatırlatılacak, sorulur -->
+        <fieldset class="mis-tekrar"><legend>Bu iş tekrarlanacak mı?</legend>
+          <label><input type="radio" name="tekrar" value="ay" checked> 🔁 Her ay (seçilen günde)</label>
+          <label><input type="radio" name="tekrar" value="yil"> 📆 Her yıl (seçilen gün ve ayda)</label>
+          <label><input type="radio" name="tekrar" value="bir"> 📌 Tekrarlanmaz, yalnız seçilen tarihte</label>
+        </fieldset>
+        <div class="ip-r"><label>Tarih <small data-mis-tarih-not>(her ay bu gün; boş bırakılabilir)</small><input type="date" name="tarih"></label><button type="submit" class="ana-dugme">Ekle</button></div>
       </form>` : ""}`;
   }
   // Bu ayın kalemleri, ardından bu ayda olmayan kalemler sıradaki son günlerine göre; her kalem bir kez
@@ -5709,14 +5807,22 @@ ${f.ham.value.trim()}`;
   $("#mistakip").addEventListener("change", async (e) => {
     const i = e.target.closest("[data-mis-tarih]"); if (!i) return;
     i.disabled = true;
-    try { await api("mis_kalem_tarih", { kod: i.dataset.misTarih, tarih: i.value || "" }); mesaj(i.value ? "Tarih kaydedildi. Her ay bu gün; 1 gün önce hatırlatılır." : "Tarih kaldırıldı."); await misTakipAc(); }
+    try { await api("mis_kalem_tarih", { kod: i.dataset.misTarih, tarih: i.value || "" }); mesaj(i.value ? "Tarih kaydedildi; 1 gün önce hatırlatılır." : "Tarih kaldırıldı."); await misTakipAc(); }
     catch (err) { mesaj(err.message); i.disabled = false; }
+  });
+  $("#mistakip").addEventListener("change", (e) => {
+    const r = e.target.closest(".mis-tekrar input[name=tekrar]"); if (!r) return;
+    const not = r.form?.querySelector("[data-mis-tarih-not]");
+    if (not) not.textContent = { ay: "(her ay bu gün; boş bırakılabilir)", yil: "(her yıl bu gün ve ay; zorunlu)", bir: "(yalnız bu tarih; zorunlu)" }[r.value];
   });
   $("#mistakip").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
+    const tekrar = f.tekrar?.value || "ay";
+    if (tekrar !== "ay" && !f.tarih.value) { mesaj(tekrar === "yil" ? "Her yıl tekrarlanacak işin tarihini seçin." : "Hatırlatılacağı tarihi seçin."); f.tarih.focus(); return; }
     d.disabled = true; d.textContent = "…";
-    try { await api("mis_kalem_kaydet", { basit: true, ad: f.ad.value, tarih: f.tarih.value || null }); mesaj("Eklendi."); await misTakipAc(); }
+    try { await api("mis_kalem_kaydet", { basit: true, ad: f.ad.value, tarih: f.tarih.value || null, tekrar });
+      mesaj(tekrar === "bir" ? "Eklendi. Yalnız bu tarihte görünür; 1 gün önce hatırlatılır." : tekrar === "yil" ? "Eklendi. Her yıl bu tarihte; 1 gün önce hatırlatılır." : "Eklendi."); await misTakipAc(); }
     catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
 
@@ -5934,7 +6040,7 @@ ${f.ham.value.trim()}`;
         </div>` : ""}
         ${tel ? `<div class="parsel-dugmeler personel-dugmeler">
           <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
-          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
         </div>` : ""}
       </div>`;
     };
@@ -6100,7 +6206,7 @@ ${f.ham.value.trim()}`;
         </div>
         ${tel ? `<div class="parsel-dugmeler">
           <a class="parsel-ara" href="tel:+${kac(tel)}">📞 Ara</a>
-          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          <a class="parsel-wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
           <a class="parsel-sms" href="sms:+${kac(tel)}">✉️ SMS</a>
         </div>` : ""}
       </div>`;
@@ -6316,7 +6422,7 @@ ${f.ham.value.trim()}`;
   function smsKodlariCiz() {
     const v = smsVeri;
     $("#smskod").innerHTML = `
-      <button class="geri geri-tam" type="button" data-geri-yk>← Geri</button>
+      <button class="geri geri-tam" type="button" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       ${v.gonderebilir === false ? `<p class="ipucu">Kod bekleyen ortakları buradan izlersiniz; kodu muhasebe ya da YK Başkanı gönderir.</p>` : ""}
       <p class="ipucu" ${v.gonderebilir === false ? "hidden" : ""}>Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod 48 saat geçerlidir. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
       ${v.bekleyenler.length ? v.bekleyenler.map((t) => `<div class="kart sms-talep ${t.gonderildi ? "gonderildi" : ""}" data-sms-talep="${t.id}">
@@ -6576,7 +6682,7 @@ ${f.ham.value.trim()}`;
     if (progListe) return ipListeCiz();
     const ac = progVeri.filter((x) => !x.yapildi_at).length;
     $("#program").innerHTML = `
-      <button class="geri geri-tam" data-geri-yk>← Geri</button>
+      <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       <div class="ip-ust"><h2>İş Programı</h2><button type="button" class="ikincil" data-prog-liste>Listeyi göster</button></div>
       <form id="prog-form" class="ip-ekle">
         <textarea name="baslik" rows="2" maxlength="1000" placeholder="Yapılacak iş" required></textarea>
@@ -6592,13 +6698,16 @@ ${f.ham.value.trim()}`;
   // ---- Liste görünümü: tablo, WhatsApp, PDF
   function ipWaMetin() {
     const z = new Date(), b = `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, "0")}-${String(z.getDate()).padStart(2, "0")}`;
-    return `*Sporkent İş Programı* (${ipKisa(b)})\n` + progVeri.slice().sort(ipSira).map((x, i) =>
-      `\n${i + 1}. ${x.baslik}\n    ${ipAralik(x, true)}${ipGunSayi(x) > 1 ? ` (${ipGunSayi(x)} gün)` : ""}${x.yapildi_at ? " ✔ Tamam" : ""}`).join("");
+    // WhatsApp'ta düzenli görünsün (2026-12-12): her iş tek paragraf (satır sonları birleşir), altında tarih satırı, aralarında boş satır.
+    // "1. " ile başlayan satırları WhatsApp liste yapıp girintiyi bozduğu için numara kalın "*1)*" yazılır.
+    const tek = (t) => String(t || "").replace(/\s+/g, " ").trim();
+    return `*Sporkent İş Programı*\n_${ipKisa(b)} itibarıyla_\n` + progVeri.slice().sort(ipSira).map((x, i) =>
+      `\n*${i + 1})* ${tek(x.baslik)}\n📅 ${ipAralik(x, true)}${ipGunSayi(x) > 1 ? ` · ${ipGunSayi(x)} gün` : ""}${x.yapildi_at ? " · ✅ Tamamlandı" : ""}\n`).join("");
   }
   function ipListeCiz() {
     const dizi = progVeri.slice().sort(ipSira);
     $("#program").innerHTML = `
-      <div class="ip-ust"><h2>İş Programı Listesi</h2><button type="button" class="ikincil" data-prog-geri>← Geri</button></div>
+      <div class="ip-ust"><h2>İş Programı Listesi</h2><button type="button" class="ikincil" data-prog-geri><span class="geri-ok" aria-hidden="true">←</span> Geri</button></div>
       <div class="ip-r ip-paylas">
         <a class="ana-dugme" href="https://wa.me/?text=${encodeURIComponent(ipWaMetin())}" target="_blank" rel="noopener">WhatsApp'ta gönder</a>
         <button type="button" class="ikincil" data-prog-pdf>PDF kaydet</button>
@@ -6751,7 +6860,7 @@ ${f.ham.value.trim()}`;
     faaliyetVeri = v;
     const [, ikon, ad, acik] = RAPOR_TUR.find((x) => x[0] === faaliyetTur);
     $("#faaliyet").innerHTML = `
-      <button class="geri geri-tam" data-geri-yk>← Geri</button>
+      <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       <div class="faaliyet-turler">${RAPOR_TUR.map(([k, i, a]) => `<button type="button" class="faaliyet-tur tur-${k} ${k === faaliyetTur ? "secili" : ""}" data-faaliyet-tur="${k}"><span>${i}</span>${a}</button>`).join("")}</div>
       <p class="ipucu"><b>${ikon} ${ad}:</b> ${acik}. Raporlarda bildiren ve yapan kişilerin adları yazmaz; fotoğraflar ve notlar vardır. Her ayın son günü akşam 20.00'de üç rapor birden kendiliğinden hazırlanır ve size bildirim gelir.</p>
       ${v.raporlar.length ? v.raporlar.map((r) => {
