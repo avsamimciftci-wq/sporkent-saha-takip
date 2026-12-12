@@ -1623,6 +1623,20 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { son_tarih };
     }
 
+    // YK Başkanı Saha Takip / YK Saha Takip işinin yapılma tarihini (son gün) değiştirir (2026-12-12, kullanıcı isteği)
+    case "son_tarih_degistir": {
+      if (rol !== "baskan") throw new Hata("Yapılma tarihini yalnızca YK Başkanı değiştirebilir.", 403);
+      const tarih = String(g.tarih ?? "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih)) throw new Hata("Tarih seçin.");
+      if (tarih < sonGun(new Date(), 0)) throw new Hata("Yapılma tarihi bugünden önce olamaz.");
+      const { data: k } = await db.from("kayitlar").select("id, durum").eq("id", g.id).maybeSingle();
+      if (!k) throw new Hata("Kayıt bulunamadı.");
+      if (k.durum === "tamam") throw new Hata("Bu iş zaten yapıldı.");
+      const { error } = await db.from("kayitlar").update({ son_tarih: tarih }).eq("id", k.id);
+      if (error) throw error;
+      return { son_tarih: tarih };
+    }
+
     case "yapildi_goruldu": {
       // Yapılan işi açan ya da yenilik penceresinde gören herkesin ilk görüşü (YK Başkanı "Kimler gördü?" ile bakar)
       const ids = (Array.isArray(g.ids) ? g.ids : [g.id]).map(Number).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 50);
