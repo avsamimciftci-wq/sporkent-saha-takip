@@ -3373,8 +3373,8 @@ ${TG_ADRESI}`;
       siparis = `<div class="restoran-ust">
         ${sekme("duyuru", "📢", "Duyurular")}
         ${v.tel ? `<div class="restoran-siparis">
-          <small>📞 Sipariş için</small>
-          <span class="tel">${kac(v.tel)}</span>
+          <div class="siparis-yazi"><small>📞 Sipariş için</small>
+          <span class="tel">${kac(v.tel)}</span></div>
           <div class="restoran-dugmeler">
             <a class="ara" href="tel:+${kac(uluslar)}"><span>📞</span>Ara</a>
             <a class="wp" href="https://wa.me/${kac(uluslar)}?text=${wpMetin}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
@@ -3448,7 +3448,6 @@ ${TG_ADRESI}`;
     const yazar = !!v.yonetir;
     const yazi = b === "duyuru" ? (v.onayli_paylasir ? "Duyuru yazın (onaya gider)" : "Duyuru yazın") : menu ? "Menüye ekleyin" : "Duyuru yazın";
     const kutu = yazar ? `<form class="sohbet-form wa-yaz" data-paylasim-form>
-        ${b === "duyuru" && v.onayli_paylasir ? `<p class="wa-bilgi">Duyurunuz önce Yönetim Kurulu Başkanının onayına gider; onaylanınca herkese yayınlanır.</p>` : ""}
         ${b === "restoran" && oturum?.rol === "restoran" ? `<details class="restoran-tel-ayar wa-tel"><summary>📞 Sipariş telefonunu değiştir</summary>
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button></details>` : ""}
@@ -3468,11 +3467,10 @@ ${TG_ADRESI}`;
           </div>
           <button type="submit" class="sohbet-gonder" aria-label="Gönder">${SIMGE.gonder}</button>
         </div>
-        ${VIDEO_BOLUM.includes(b) ? `<small class="wa-not">🎬 Video en fazla ${VIDEO_MB} MB; 48 saat sonra kendiliğinden silinir. Gönderince herkese bildirim gider.</small>` : `<small class="wa-not">Gönderince herkese bildirim gider.</small>`}
-      </form>` : `<div class="wa-salt">${b === "duyuru" ? "Bu kanala yalnızca yönetim mesaj gönderebilir" : "Buraya yalnızca restoran mesaj gönderebilir"}</div>`;
+      </form>` : "";
     const onayNotu = b === "duyuru" && v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
     $("#" + b).innerHTML = `${ust}${onayNotu}<div class="wa-sayfa">
-      <div class="wa-ust wa-ust-ic"><span class="wa-avatar">${baslik[0]}</span><div class="wa-baslik"><b>${baslik[1]}</b><small>${kac(baslik[2])}</small></div></div>
+      <div class="wa-ust wa-ust-ic"><span class="wa-avatar">${baslik[0]}</span><div class="wa-baslik"><b>${baslik[1]}</b></div></div>
       <div class="sohbet-liste wa-kanal">${balonlar}</div>
       ${kutu}
     </div>`;
@@ -5766,13 +5764,15 @@ ${f.ham.value.trim()}`;
       ${duzen ? `<form class="kart mis-ekle" data-mis-ekle>
         <h3 style="margin:0">➕ Yeni iş ekle</h3>
         <textarea name="ad" rows="2" maxlength="300" placeholder="Yapılacak iş" required></textarea>
-        <!-- 2026-12-12 (kullanıcı isteği): iş her ay mı tekrarlanacak, yoksa yalnız o tarihte mi hatırlatılacak, sorulur -->
-        <fieldset class="mis-tekrar"><legend>Bu iş tekrarlanacak mı?</legend>
-          <label><input type="radio" name="tekrar" value="ay" checked> 🔁 Her ay (seçilen günde)</label>
-          <label><input type="radio" name="tekrar" value="yil"> 📆 Her yıl (seçilen gün ve ayda)</label>
-          <label><input type="radio" name="tekrar" value="bir"> 📌 Tekrarlanmaz, yalnız seçilen tarihte</label>
+        <!-- 2026-12-12 (kullanıcı isteği): iş varsayılan olarak tekrarlanmaz; "Bu iş tekrarlanacak" tuşuna basılınca sıklık ve aylar seçilir -->
+        <button type="button" class="ikincil mis-tekrar-ac" data-mis-tekrar-ac aria-pressed="false">🔁 Bu iş tekrarlanacak</button>
+        <fieldset class="mis-tekrar" data-mis-tekrar-panel hidden><legend>Ne zaman tekrarlanacak?</legend>
+          <label><input type="radio" name="sik" value="ay" checked> Her ay (seçilen günde)</label>
+          <div class="mis-aylar" data-mis-aylar><small>Hangi aylarda?</small>
+            ${AYLAR.map((a, i) => `<label><input type="checkbox" name="ay" value="${i + 1}" checked>${a.slice(0, 3)}</label>`).join("")}</div>
+          <label><input type="radio" name="sik" value="yil"> Her yıl (seçilen gün ve ayda)</label>
         </fieldset>
-        <div class="ip-r"><label>Tarih <small data-mis-tarih-not>(her ay bu gün; boş bırakılabilir)</small><input type="date" name="tarih"></label><button type="submit" class="ana-dugme">Ekle</button></div>
+        <div class="ip-r"><label>Tarih <small data-mis-tarih-not>(hatırlatılacağı gün)</small><input type="date" name="tarih"></label><button type="submit" class="ana-dugme">Ekle</button></div>
       </form>` : ""}`;
   }
   // Bu ayın kalemleri, ardından bu ayda olmayan kalemler sıradaki son günlerine göre; her kalem bir kez
@@ -5810,19 +5810,28 @@ ${f.ham.value.trim()}`;
     try { await api("mis_kalem_tarih", { kod: i.dataset.misTarih, tarih: i.value || "" }); mesaj(i.value ? "Tarih kaydedildi; 1 gün önce hatırlatılır." : "Tarih kaldırıldı."); await misTakipAc(); }
     catch (err) { mesaj(err.message); i.disabled = false; }
   });
-  $("#mistakip").addEventListener("change", (e) => {
-    const r = e.target.closest(".mis-tekrar input[name=tekrar]"); if (!r) return;
-    const not = r.form?.querySelector("[data-mis-tarih-not]");
-    if (not) not.textContent = { ay: "(her ay bu gün; boş bırakılabilir)", yil: "(her yıl bu gün ve ay; zorunlu)", bir: "(yalnız bu tarih; zorunlu)" }[r.value];
+  const misTekrar = (f) => !f.querySelector("[data-mis-tekrar-panel]")?.hidden ? (f.sik?.value || "ay") : "bir";
+  const misNot = (f) => { const n = f.querySelector("[data-mis-tarih-not]"), t = misTekrar(f);
+    f.querySelector("[data-mis-aylar]").hidden = t !== "ay";
+    if (n) n.textContent = { ay: "(her ay bu gün; boş bırakılabilir)", yil: "(her yıl bu gün ve ay; zorunlu)", bir: "(hatırlatılacağı gün)" }[t]; };
+  $("#mistakip").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-mis-tekrar-ac]"); if (!t) return;
+    const f = t.form, pn = f.querySelector("[data-mis-tekrar-panel]");
+    pn.hidden = !pn.hidden; t.setAttribute("aria-pressed", String(!pn.hidden));
+    t.textContent = pn.hidden ? "🔁 Bu iş tekrarlanacak" : "✖ Tekrarlanmasın";
+    misNot(f);
   });
+  $("#mistakip").addEventListener("change", (e) => { if (e.target.closest(".mis-tekrar input[name=sik]")) misNot(e.target.form); });
   $("#mistakip").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
-    const tekrar = f.tekrar?.value || "ay";
-    if (tekrar !== "ay" && !f.tarih.value) { mesaj(tekrar === "yil" ? "Her yıl tekrarlanacak işin tarihini seçin." : "Hatırlatılacağı tarihi seçin."); f.tarih.focus(); return; }
+    const tekrar = misTekrar(f);
+    const aylar = [...f.querySelectorAll("input[name=ay]:checked")].map((x) => Number(x.value));
+    if (tekrar === "yil" && !f.tarih.value) { mesaj("Her yıl tekrarlanacak işin tarihini seçin."); f.tarih.focus(); return; }
+    if (tekrar === "ay" && !aylar.length) { mesaj("Tekrarlanacağı ayları seçin."); return; }
     d.disabled = true; d.textContent = "…";
-    try { await api("mis_kalem_kaydet", { basit: true, ad: f.ad.value, tarih: f.tarih.value || null, tekrar });
-      mesaj(tekrar === "bir" ? "Eklendi. Yalnız bu tarihte görünür; 1 gün önce hatırlatılır." : tekrar === "yil" ? "Eklendi. Her yıl bu tarihte; 1 gün önce hatırlatılır." : "Eklendi."); await misTakipAc(); }
+    try { await api("mis_kalem_kaydet", { basit: true, ad: f.ad.value, tarih: f.tarih.value || null, tekrar, aylar: tekrar === "ay" ? aylar : undefined });
+      mesaj(tekrar === "bir" ? (f.tarih.value ? "Eklendi. Yalnız bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Yalnız bu ay görünür.") : tekrar === "yil" ? "Eklendi. Her yıl bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Seçilen aylarda tekrarlanır."); await misTakipAc(); }
     catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
 

@@ -2824,13 +2824,17 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const tarih = /^\d{4}-\d{2}-\d{2}$/.test(String(g.tarih ?? "")) ? String(g.tarih) : null;
         const { data: s } = await db.from("muhasebe_kalemleri").select("sira").order("sira", { ascending: false }).limit(1);
         // Tekrar (2026-12-12): "ay" her ay o gün; "yil" her yıl o gün ve ay; "bir" yalnız o tarihte bir kez
-        const tekrar = ["ay", "yil", "bir"].includes(g.tekrar) ? g.tekrar : "ay";
-        if (tekrar !== "ay" && !tarih) throw new Hata("Tarih seçin.");
-        const [ty, tm, tg] = tarih ? tarih.split("-").map(Number) : [null, null, null];
+        // Varsayılan "bir" (2026-12-12): tekrarlanmaz. Tarihsiz tek seferlik iş yalnız bu ay görünür. "ay": seçilen aylarda (hepsi seçiliyse her ay)
+        const tekrar = ["ay", "yil", "bir"].includes(g.tekrar) ? g.tekrar : "bir";
+        if (tekrar === "yil" && !tarih) throw new Hata("Tarih seçin.");
+        const [ty, tm, tg] = tarih ? tarih.split("-").map(Number) : [Number(sonGun(new Date(), 0).slice(0, 4)), Number(sonGun(new Date(), 0).slice(5, 7)), null];
+        const secAy = Array.isArray(g.aylar) ? [...new Set(g.aylar.map(Number).filter((x: number) => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a: any, b: any) => a - b) as number[] : [];
+        const ayDizi = tekrar === "ay" ? (secAy.length && secAy.length < 12 ? secAy : null) : [tm];
         const { error } = await db.from("muhasebe_kalemleri").insert({ kod: "k" + crypto.randomUUID().slice(0, 8), tur: "rutin", ad, sira: (s?.[0]?.sira ?? 0) + 1,
-          gun: tg, ayin_sonu: false, aylar: tekrar === "ay" ? null : [tm], yil: tekrar === "bir" ? ty : null });
+          gun: tg, ayin_sonu: false, aylar: ayDizi, yil: tekrar === "bir" ? ty : null });
         if (error) throw error;
-        const ne = !tarih ? "" : tekrar === "bir" ? ` · ${tarih.split("-").reverse().join(".")} (bir kez)` : tekrar === "yil" ? ` · her yıl ${tg} ${MIS_AY_ADI[tm! - 1]}` : ` · her ayın ${tg}'i`;
+        const ne = tekrar === "bir" ? (tarih ? ` · ${tarih.split("-").reverse().join(".")} (bir kez)` : "") : tekrar === "yil" ? ` · her yıl ${tg} ${MIS_AY_ADI[tm! - 1]}`
+          : `${tg ? ` · her ayın ${tg}'i` : " · her ay"}${ayDizi ? ` (${ayDizi.map((a) => MIS_AY_ADI[a - 1]).join(", ")})` : ""}`;
         await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${ne}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
         return { tamam: true };
       }
@@ -3770,8 +3774,28 @@ async function aylikRaporZamani() {
   return await aylikRaporHazirla(bugun.slice(0, 7), true);
 }
 
+// İş Programı hatırlatması (2026-12-12, kullanıcı isteği): her sabah 09.00'da (gunluk_gecikme), yapılma günü gelen ve
+// zamanında yapılmayan işler YK Başkanı, YK üyeleri, müdür ve şefe bildirilir; "Yapıldı" işaretlenene kadar her gün tekrarlanır.
+async function programHatirlat() {
+  const bugun = sonGun(new Date(), 0);
+  const { data, error } = await db.from("is_programi").select("id, tarih, bitis, baslik").is("yapildi_at", null)
+    .in("tekrar", ["yok", "hafta"]).not("tarih", "is", null).lte("tarih", bugun).order("tarih").limit(200);
+  if (error) throw error;
+  const kisa = (t: string) => { const x = String(t ?? "").replace(/\s+/g, " ").trim(); return x.length > 70 ? x.slice(0, 68) + "…" : x; };
+  const ozet = (l: any[], ek: (x: any) => string) => l.slice(0, 4).map((x) => `• ${kisa(x.baslik)}${ek(x)}`).join("\n") + (l.length > 4 ? `\n… ve ${l.length - 4} iş daha` : "");
+  const bugunku = (data ?? []).filter((x: any) => (x.bitis || x.tarih) >= bugun);
+  const geciken = (data ?? []).filter((x: any) => (x.bitis || x.tarih) < bugun);
+  const gun = (t: string) => Math.round((Date.parse(bugun) - Date.parse(t)) / 864e5);
+  const sonuc: Record<string, unknown> = { bugun: bugunku.length, geciken: geciken.length };
+  if (bugunku.length) sonuc.b = await bildir(PROGRAM_GIREN, bugunku.length === 1 ? "📅 İş Programı: bugün yapılacak iş" : `📅 İş Programı: bugün yapılacak ${bugunku.length} iş`,
+    ozet(bugunku, (x) => x.bitis && x.bitis !== bugun ? ` (bitiş ${x.bitis.split("-").reverse().join(".")})` : ""), { sayfa: "program" });
+  if (geciken.length) sonuc.g = await bildir(PROGRAM_GIREN, geciken.length === 1 ? "⚠ İş Programı: zamanında yapılmayan iş" : `⚠ İş Programı: zamanında yapılmayan ${geciken.length} iş`,
+    ozet(geciken, (x) => ` (${gun(x.bitis || x.tarih)} gün gecikti)`) + "\nYapılınca İş Programı'nda “Yapıldı” işaretleyin.", { sayfa: "program" });
+  return sonuc;
+}
 async function gunlukGecikme() {
   await misOdemeHatirlat().catch(() => {});
+  await programHatirlat().catch(() => {});
   // Ayın 1'i sabahı: muhasebeye "bugün Aylık Masraflar Listesi'ni paylaşın" hatırlatması
   await masrafDurumu(MASRAF_ALT.bolum).then((m) => m.bugun_gunu && !m.paylasildi_at
     ? bildir(MUHASEBE_GOREN, `📋 Bugün Aylık Masraflar Listesi günü`, `${m.liste_ayi} ayının masraflar listesi bugün muhasebe tarafından paylaşılmalı.`, { sayfa: "muhasebe" }) : null).catch(() => {});
