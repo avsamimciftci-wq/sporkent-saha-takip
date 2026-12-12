@@ -2527,3 +2527,12 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .sokak-paylas .sp-tuslar .sp-dugme:only-child { width: auto; justify-self: stretch; }
 /* Site konumu tuşunda soluk uydu görüntüsü filigranı */
 .sokak-paylas .sp-tuslar .sp-dugme[data-nizamiye-paylas] { background: linear-gradient(rgba(31,138,76,.74), rgba(31,138,76,.74)), url("veri/site_konum_filigran.jpg") center 60% / cover no-repeat; text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+/* Site Haritası (2026-12-12): şerit yeşil değil; tek, ince, tam genişlik WhatsApp tuşu */
+.numarator-ust { background: #37474f; justify-content: center; }
+.sokak-paylas { background: #eceff1; }
+.sokak-paylas .sp-dugme.sp-tek { width: 100%; min-height: 48px; flex-direction: row; gap: 8px; padding: 6px 12px; font-size: 15px; border-radius: 12px; }
+.sokak-paylas .sp-dugme.sp-tek span { font-size: 22px; }
+.sokak-paylas .sp-nizamiye-form label { color: #37474f; }
+.sokak-paylas .sp-nizamiye-form input { border-color: #b0bec5; }
+.sokak-paylas .sp-nizamiye-form .kucuk-dugme, .numarator-ust .sokak-arac .kucuk-dugme { background: #fff; color: #37474f; }
+.sokak-paylas .sp-nizamiye-form .kucuk-dugme { background: #37474f; color: #fff; }
