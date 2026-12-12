@@ -2538,3 +2538,10 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .sokak-paylas .sp-nizamiye-form .kucuk-dugme { background: #37474f; color: #fff; }
 /* Tek WhatsApp tuşunda soluk uydu görüntüsü filigranı (2026-12-12) */
 .sokak-paylas .sp-dugme.sp-tek { background: linear-gradient(rgba(31,138,76,.8), rgba(31,138,76,.8)), url("veri/site_konum_filigran2.jpg") center 42% / cover no-repeat; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+/* Büyütme yazısı kalın ve iri: yaşlı ortaklar hemen görsün (2026-12-12) */
+.numarator-ust span, .numarator-ust span:only-child { font-size: 17px; font-weight: 800; opacity: 1; color: #ffe082; text-align: center; line-height: 1.25; }
+/* Büyütme yazısı tek satır: ekran darsa yazı biraz küçülür ama satır kırılmaz */
+.numarator-ust { padding-left: 6px; padding-right: 6px; }
+.numarator-ust span, .numarator-ust span:only-child { white-space: nowrap; font-size: clamp(11px, 3.75vw, 19px); letter-spacing: -.1px; }
+/* Harita zemini beyaz: haritanın kâğıdıyla aynı, boşluk göze batmaz */
+.numarator, .numarator.leaflet-container { background: #fff; }
