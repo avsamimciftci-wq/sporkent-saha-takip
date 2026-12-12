@@ -2487,3 +2487,8 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 /* Saha Takip: YK Başkanı yapılma tarihini değiştirir (2026-12-12) */
 .son-tarih-degis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; color: #8a1c1c; }
 .son-tarih-degis input { flex: 1 1 160px; }
+/* Restoran (2026-12-12): Menü tuşu turuncu; balonlarda paylaşanın adı yazmaz */
+.restoran-ust .restoran-sekme.sekme-menu { background: #ef6c00; color: #fff; }
+.restoran-ust .restoran-sekme.sekme-menu small { background: rgba(255,255,255,.25); color: #fff; }
+.restoran-ust .restoran-sekme.sekme-menu.secili { box-shadow: inset 0 0 0 3px #8a3d00; }
+.wa-pay.adsiz:has(.wa-pay-menu) { padding-top: 26px; }

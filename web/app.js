@@ -3353,11 +3353,11 @@ ${TG_ADRESI}`;
       const saat = new Date(p.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
       const sil = p.silebilir ?? yonetir;
       const ilkLink = p.metin ? String(p.metin).match(URL_RE)?.[0] : null;
-      return `<div class="sohbet-mesaj ilk wa-pay${["gorsel", "video"].includes(p.tur) && p.url ? " medya" : ""}" data-pid="${p.id}">
+      return `<div class="sohbet-mesaj ilk wa-pay${b === "restoran" ? " adsiz" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " medya" : ""}" data-pid="${p.id}">
         ${sil ? `<button type="button" class="wa-pay-menu" data-wa-pay-menu="${p.id}" aria-label="Mesaj seçenekleri">⌄</button>` : ""}
         ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
           <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
-        <b class="sohbet-ad" style="color:${sohbetRenk(p.ekleyen || "")}">${kac(p.ekleyen || "")}</b>
+        ${b === "restoran" ? "" : `<b class="sohbet-ad" style="color:${sohbetRenk(p.ekleyen || "")}">${kac(p.ekleyen || "")}</b>`}
         ${ic}
         ${ilkLink ? linkKarti(urlTemiz(ilkLink)) : ""}
         ${p.metin ? `<p>${linkliMetin(p.metin)}</p>` : ""}
