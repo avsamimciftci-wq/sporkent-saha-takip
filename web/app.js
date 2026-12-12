@@ -1767,11 +1767,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["tguyeleri", "👥", "TG Üyeleri kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"]];
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"]];
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
-    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); } };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin" };
+    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc() };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -4214,6 +4214,7 @@ ${TG_ADRESI}`;
   const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
+    veriGirisi = false;
     MODUL_AC[b.dataset.modul]();
   });
   document.getElementById("acilis")?.remove(); // eski sürümden kalan açılış ekranı
@@ -4361,17 +4362,20 @@ ${TG_ADRESI}`;
 
   // ---------- Sokak Numaraları: numaratör resmi, iki parmakla büyütülür ----------
   const NUMARATOR = { genislik: 3685, yukseklik: 5392 };
-  let numHarita = null;
+  let numHarita = null, sokakOzel = false;
   async function sokaklarAc() {
     if (location.hash !== "#sokak-numaralari") history.replaceState(null, "", "#sokak-numaralari");
     goster("sokaklar");
-    if (numHarita) { numHarita.invalidateSize(); return; }
-    let L, h0 = null, degistirir = oturum?.rol === "baskan";
+    // Haritayı değiştirme ve konum girme yalnız Ayarlar ve Veri Girişi'nden açılınca (2026-12-12); ana sayfadan herkes gibi
+    const duzenle = () => veriGirisi && oturum?.rol === "baskan";
+    if (numHarita) { sokakAraclari(duzenle(), sokakOzel); sokakPaylasCiz(duzenle()); numHarita.invalidateSize(); return; }
+    let L, h0 = null, degistirir = false;
     try { L = await leaflet(); } catch (e) { $("#numarator").innerHTML = `<p class="hata">${kac(e.message)}</p>`; return; }
     // YK Başkanının yüklediği harita varsa o; yoksa programdaki ilk harita (2026-12-12)
     let nizamiye = null;
-    try { const r = await api("sokak_harita"); h0 = r.harita; degistirir = !!r.degistirir; nizamiye = r.nizamiye || null; } catch { h0 = null; }
-    sokakAraclari(degistirir, !!h0);
+    try { const r = await api("sokak_harita"); h0 = r.harita; degistirir = !!r.degistirir && duzenle(); nizamiye = r.nizamiye || null; } catch { h0 = null; }
+    sokakOzel = !!h0;
+    sokakAraclari(degistirir, sokakOzel);
     sokakPaylasim = { url: h0?.url || "veri/sokak_numarator.jpg", nizamiye };
     sokakPaylasCiz(degistirir);
     const gn = h0?.genislik || NUMARATOR.genislik, yk = h0?.yukseklik || NUMARATOR.yukseklik;
@@ -4403,13 +4407,11 @@ ${TG_ADRESI}`;
   function sokakPaylasCiz(degistirir) {
     $("#ekran-sokaklar .sokak-paylas")?.remove();
     const n = sokakPaylasim.nizamiye;
+    // Tek tuş (2026-12-12): harita ve site konumu birlikte gider
     $("#numarator").insertAdjacentHTML("beforebegin", `<div class="sokak-paylas">
-      <div class="sp-tuslar">
-        <button type="button" class="sp-dugme sp-wa" data-sokak-paylas><span>🗺️</span>Sokak Haritasını WhatsApp'tan Gönder</button>
-        ${n ? `<button type="button" class="sp-dugme sp-wa" data-nizamiye-paylas><span>📍</span>Site Konumunu WhatsApp'tan Gönder</button>` : ""}
-      </div>
+      <button type="button" class="sp-dugme sp-wa sp-tek" data-sokak-paylas><span>📲</span>${n ? "Site Konumu/Haritasını WhatsApp'tan Gönder" : "Site Haritasını WhatsApp'tan Gönder"}</button>
       ${degistirir ? `<form class="sp-nizamiye-form" data-nizamiye-form>
-        <label>📍 Nizamiye girişinin Google Maps bağlantısı
+        <label>📍 Site konumu (nizamiye girişi) Google Maps bağlantısı
           <input type="url" name="link" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${kac(n || "")}"></label>
         <button type="submit" class="kucuk-dugme">Kaydet</button></form>` : ""}
     </div>`);
@@ -4427,12 +4429,12 @@ ${TG_ADRESI}`;
   $("#ekran-sokaklar").addEventListener("click", async (e) => {
     if (e.target.closest("[data-nizamiye-paylas]")) { waAc(`Sporkent site konumu (nizamiye girişi):\n${sokakPaylasim.nizamiye}`); return; }
     const d = e.target.closest("[data-sokak-paylas]"); if (!d) return;
-    const yazi = `Sporkent sokak numaraları haritası${sokakPaylasim.nizamiye ? `\nNizamiye girişi konumu: ${sokakPaylasim.nizamiye}` : ""}`;
+    const yazi = `Sporkent site haritası${sokakPaylasim.nizamiye ? `\nSite konumu (nizamiye girişi): ${sokakPaylasim.nizamiye}` : ""}`;
     d.disabled = true;
     try {
       // Telefonda resim doğrudan paylaşım menüsüne gider (WhatsApp seçilir)
       const r = await fetch(sokakPaylasim.url); if (!r.ok) throw new Error("Harita alınamadı.");
-      const dosya = new File([await r.blob()], "Sporkent_sokak_numaralari.jpg", { type: "image/jpeg" });
+      const dosya = new File([await r.blob()], "Sporkent_site_haritasi.jpg", { type: "image/jpeg" });
       if (navigator.canShare?.({ files: [dosya] })) { await navigator.share({ files: [dosya], text: yazi }); return; }
       // Bilgisayarda: resim indirilir, WhatsApp açılır; resim ataçla eklenir
       const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name; a.click();
@@ -4445,7 +4447,7 @@ ${TG_ADRESI}`;
   async function sokakYenile() { if (numHarita) { numHarita.remove(); numHarita = null; } $("#numarator").innerHTML = ""; $("#numarator").className = "numarator"; await sokaklarAc(); }
   $("#ekran-sokaklar").addEventListener("change", async (e) => {
     const i = e.target.closest("[data-sokak-dosya]"); const f = i?.files?.[0]; if (!f) return;
-    if (!confirm("Sokak Numaraları haritası bu resimle değiştirilsin mi? Herkes yeni haritayı görür.")) { i.value = ""; return; }
+    if (!confirm("Site Haritası bu resimle değiştirilsin mi? Herkes yeni haritayı görür.")) { i.value = ""; return; }
     mesaj("Harita yükleniyor, bekleyin…");
     try {
       const blob = await kucult(f, 5400);
