@@ -2492,3 +2492,38 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .restoran-ust .restoran-sekme.sekme-menu small { background: rgba(255,255,255,.25); color: #fff; }
 .restoran-ust .restoran-sekme.sekme-menu.secili { box-shadow: inset 0 0 0 3px #8a3d00; }
 .wa-pay.adsiz:has(.wa-pay-menu) { padding-top: 26px; }
+/* Sokak Numaraları: YK Başkanı harita değiştirme tuşları (2026-12-12) */
+.numarator-ust { align-items: center; flex-wrap: wrap; }
+.numarator-ust .sokak-arac { display: flex; gap: 6px; opacity: 1; font-size: 14px; }
+.numarator-ust .sokak-arac .kucuk-dugme { background: #fff; color: #00695c; border: 0; border-radius: 10px; padding: 6px 10px; font-weight: 700; cursor: pointer; }
+.numarator-ust .sokak-arac .kucuk-dugme { display: inline-flex; align-items: center; gap: 4px; margin: 0; min-height: 0; height: 38px; font-size: 15px; line-height: 1; }
+/* Sokak Numaraları: WhatsApp paylaşımı ve nizamiye konumu (2026-12-12) */
+.sokak-paylas { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: #e0f2f1; }
+.sokak-paylas .sp-nizamiye { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sokak-paylas .sp-dugme { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin: 0; padding: 8px 10px; border: 0; border-radius: 12px; font: inherit; font-weight: 800; font-size: 16px; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; color: #fff; }
+.sokak-paylas .sp-dugme span { font-size: 22px; }
+.sokak-paylas .sp-wa { background: #1f8a4c; }
+.sokak-paylas .sp-konum { background: #1565c0; }
+.sokak-paylas .sp-dugme:disabled { opacity: .6; }
+.sokak-paylas .sp-nizamiye-form { display: flex; gap: 8px; align-items: flex-end; }
+.sokak-paylas .sp-nizamiye-form label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; color: #00695c; }
+.sokak-paylas .sp-nizamiye-form input { font-size: 15px; padding: 8px; border: 1px solid #80cbc4; border-radius: 8px; }
+.sokak-paylas .sp-nizamiye-form .kucuk-dugme { height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: #00695c; color: #fff; font-weight: 700; }
+/* Sokak paylaşım tuşları kare, yan yana (2026-12-12) */
+.sokak-paylas .sp-tuslar { display: grid; grid-template-columns: repeat(2, 150px); justify-content: center; gap: 14px; }
+.sokak-paylas .sp-tuslar .sp-dugme { aspect-ratio: 1; flex-direction: column; gap: 6px; padding: 10px; font-size: 16px; border-radius: 18px; }
+.sokak-paylas .sp-tuslar .sp-dugme span { font-size: 38px; }
+.sokak-paylas .sp-tuslar .sp-dugme:only-child { grid-column: 1 / -1; justify-self: center; width: 150px; }
+/* Paylaşım tuşları küçük (harita daha çok görünsün) */
+.sokak-paylas { padding: 6px 10px; }
+.sokak-paylas .sp-tuslar { grid-template-columns: repeat(2, 104px); gap: 10px; }
+.sokak-paylas .sp-tuslar .sp-dugme { min-height: 0; gap: 2px; padding: 6px; font-size: 12.5px; line-height: 1.15; border-radius: 14px; }
+.sokak-paylas .sp-tuslar .sp-dugme span { font-size: 24px; }
+.sokak-paylas .sp-tuslar .sp-dugme:only-child { width: 104px; }
+/* Paylaşım tuşları: ince, yan yana, ekranı soldan sağa kaplar */
+.sokak-paylas .sp-tuslar { grid-template-columns: 1fr 1fr; justify-content: stretch; gap: 8px; }
+.sokak-paylas .sp-tuslar .sp-dugme { aspect-ratio: auto; flex-direction: row; gap: 6px; min-height: 46px; padding: 6px 8px; font-size: 14px; line-height: 1.15; border-radius: 12px; }
+.sokak-paylas .sp-tuslar .sp-dugme span { font-size: 22px; }
+.sokak-paylas .sp-tuslar .sp-dugme:only-child { width: auto; justify-self: stretch; }
+/* Site konumu tuşunda soluk uydu görüntüsü filigranı */
+.sokak-paylas .sp-tuslar .sp-dugme[data-nizamiye-paylas] { background: linear-gradient(rgba(31,138,76,.74), rgba(31,138,76,.74)), url("veri/site_konum_filigran.jpg") center 60% / cover no-repeat; text-shadow: 0 1px 3px rgba(0,0,0,.55); }
