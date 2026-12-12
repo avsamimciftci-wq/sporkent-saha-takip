@@ -1528,6 +1528,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "tgkarar") { if (!toplantiYonetir(u)) throw new Hata("Önceki TG kararlarını YK Başkanı ve TG Başkanı yükler.", 403); }
       else if (g.tur === "tgsohbet") { if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403); }
+      else if (g.tur === "sokak") { if (rol !== "baskan") throw new Hata("Sokak haritasını yalnızca YK Başkanı değiştirir.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
       const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe" || g.tur === "tgsohbet";
@@ -1536,7 +1537,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // TG Sohbeti sesli mesaj (2026-12-01)
       const sesOlur = g.tur === "tgsohbet" && ["webm", "m4a", "ogg"].includes(g.uzanti);
       const uzanti = g.tur === "tgkarar" ? (["pdf", "docx", "doc"].includes(g.uzanti) ? g.uzanti : "pdf") : g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur || sesOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
-      const yol = `${g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
+      const yol = `${g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
       const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(yol);
       if (error) throw error;
       return { yol: data.path, adres: data.signedUrl };
@@ -1635,6 +1636,46 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { error } = await db.from("kayitlar").update({ son_tarih: tarih }).eq("id", k.id);
       if (error) throw error;
       return { son_tarih: tarih };
+    }
+
+    // Sokak Numaraları haritası (2026-12-12, kullanıcı isteği): YK Başkanı yeni harita resmi yükler; yoksa programdaki ilk harita
+    case "sokak_harita": {
+      const { data: a } = await db.from("ayarlar").select("deger").eq("ad", "sokak_harita").maybeSingle();
+      let h: any = null; try { h = a?.deger ? JSON.parse(a.deger) : null; } catch { h = null; }
+      const { data: nz } = await db.from("ayarlar").select("deger").eq("ad", "nizamiye_konum").maybeSingle();
+      const nizamiye = nz?.deger || null;
+      if (!h?.yol) return { harita: null, degistirir: rol === "baskan", nizamiye };
+      const { data } = await db.storage.from(BUCKET).createSignedUrl(h.yol, 60 * 60 * 24 * 7);
+      return { harita: data?.signedUrl ? { url: data.signedUrl, genislik: h.genislik, yukseklik: h.yukseklik, tarih: h.tarih } : null, degistirir: rol === "baskan", nizamiye };
+    }
+    // Nizamiye girişinin Google Maps bağlantısı (2026-12-12): YK Başkanı girer, herkes görür ve WhatsApp'tan paylaşır
+    case "nizamiye_kaydet": {
+      if (rol !== "baskan") throw new Hata("Nizamiye konumunu yalnızca YK Başkanı girer.", 403);
+      const link = String(g.link ?? "").trim();
+      if (!link) { await db.from("ayarlar").delete().eq("ad", "nizamiye_konum"); return { tamam: true }; }
+      let url: URL; try { url = new URL(link); } catch { throw new Hata("Geçerli bir Google Maps bağlantısı yapıştırın."); }
+      const host = url.hostname.toLowerCase();
+      const googleMu = url.protocol === "https:" && (host === "maps.app.goo.gl" || host === "goo.gl" || host === "maps.google.com" || /(^|\.)google\.[a-z.]+$/.test(host));
+      if (!googleMu || link.length > 500) throw new Hata("Yalnızca Google Maps bağlantısı girilebilir (https://maps.app.goo.gl/… gibi).");
+      const { error } = await db.from("ayarlar").upsert({ ad: "nizamiye_konum", deger: url.toString() });
+      if (error) throw error;
+      return { tamam: true };
+    }
+    case "sokak_harita_kaydet": {
+      if (rol !== "baskan") throw new Hata("Sokak haritasını yalnızca YK Başkanı değiştirir.", 403);
+      const { data: a } = await db.from("ayarlar").select("deger").eq("ad", "sokak_harita").maybeSingle();
+      let eski: any = null; try { eski = a?.deger ? JSON.parse(a.deger) : null; } catch { eski = null; }
+      if (g.sifirla) {
+        await db.from("ayarlar").delete().eq("ad", "sokak_harita");
+      } else {
+        const yol = String(g.yol ?? ""), gn = Number(g.genislik), yk = Number(g.yukseklik);
+        if (!/^sokak\/[\w-]+\.jpg$/.test(yol)) throw new Hata("Geçersiz dosya.");
+        if (!Number.isInteger(gn) || !Number.isInteger(yk) || gn < 100 || yk < 100 || gn > 12000 || yk > 12000) throw new Hata("Resim boyutu okunamadı.");
+        const { error } = await db.from("ayarlar").upsert({ ad: "sokak_harita", deger: JSON.stringify({ yol, genislik: gn, yukseklik: yk, tarih: new Date().toISOString(), yukleyen: u.ad }) });
+        if (error) throw error;
+      }
+      if (eski?.yol && eski.yol !== g.yol) await db.storage.from(BUCKET).remove([eski.yol]).catch(() => {});
+      return { tamam: true };
     }
 
     case "yapildi_goruldu": {

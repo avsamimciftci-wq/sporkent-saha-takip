@@ -4366,18 +4366,101 @@ ${TG_ADRESI}`;
     if (location.hash !== "#sokak-numaralari") history.replaceState(null, "", "#sokak-numaralari");
     goster("sokaklar");
     if (numHarita) { numHarita.invalidateSize(); return; }
-    let L;
+    let L, h0 = null, degistirir = oturum?.rol === "baskan";
     try { L = await leaflet(); } catch (e) { $("#numarator").innerHTML = `<p class="hata">${kac(e.message)}</p>`; return; }
-    const sinir = [[0, 0], [NUMARATOR.yukseklik, NUMARATOR.genislik]];
+    // YK Başkanının yüklediği harita varsa o; yoksa programdaki ilk harita (2026-12-12)
+    let nizamiye = null;
+    try { const r = await api("sokak_harita"); h0 = r.harita; degistirir = !!r.degistirir; nizamiye = r.nizamiye || null; } catch { h0 = null; }
+    sokakAraclari(degistirir, !!h0);
+    sokakPaylasim = { url: h0?.url || "veri/sokak_numarator.jpg", nizamiye };
+    sokakPaylasCiz(degistirir);
+    const gn = h0?.genislik || NUMARATOR.genislik, yk = h0?.yukseklik || NUMARATOR.yukseklik;
+    const sinir = [[0, 0], [yk, gn]];
     const h = L.map($("#numarator"), { crs: L.CRS.Simple, minZoom: -4, maxZoom: 2, zoomSnap: 0.25, zoomDelta: 0.5,
-      attributionControl: false, maxBounds: [[-400, -400], [NUMARATOR.yukseklik + 400, NUMARATOR.genislik + 400]], maxBoundsViscosity: 0.9 });
-    // Önce küçük resim anında görünür, büyük resim yüklenince üstüne gelir
-    L.imageOverlay("veri/sokak_numarator_kucuk.jpg", sinir).addTo(h);
-    L.imageOverlay("veri/sokak_numarator.jpg", sinir).addTo(h);
+      attributionControl: false, maxBounds: [[-400, -400], [yk + 400, gn + 400]], maxBoundsViscosity: 0.9 });
+    if (h0) L.imageOverlay(h0.url, sinir).addTo(h);
+    else {
+      // Önce küçük resim anında görünür, büyük resim yüklenince üstüne gelir
+      L.imageOverlay("veri/sokak_numarator_kucuk.jpg", sinir).addTo(h);
+      L.imageOverlay("veri/sokak_numarator.jpg", sinir).addTo(h);
+    }
     const sigdir = () => { h.invalidateSize(); h.fitBounds(sinir); h.setMinZoom(h.getZoom() - 0.5); };
     sigdir(); requestAnimationFrame(() => setTimeout(sigdir, 60));
     numHarita = h;
   }
+  // YK Başkanı: "Haritayı değiştir" (galeriden resim) ve "İlk haritaya dön"
+  function sokakAraclari(degistirir, ozel) {
+    const u = $("#ekran-sokaklar .numarator-ust");
+    u.querySelector(".sokak-arac")?.remove();
+    if (!degistirir) return;
+    u.insertAdjacentHTML("beforeend", `<span class="sokak-arac">
+      <label class="kucuk-dugme">🗺️ Haritayı değiştir<input type="file" accept="image/*" data-sokak-dosya hidden></label>
+      ${ozel ? `<button type="button" class="kucuk-dugme" data-sokak-sifirla>↩ İlk harita</button>` : ""}</span>`);
+  }
+  // Haritayı ve nizamiye konumunu WhatsApp'tan paylaşma (2026-12-12)
+  let sokakPaylasim = { url: "veri/sokak_numarator.jpg", nizamiye: null };
+  const waAc = (metin) => window.open(`https://wa.me/?text=${encodeURIComponent(metin)}`, "_blank", "noopener");
+  function sokakPaylasCiz(degistirir) {
+    $("#ekran-sokaklar .sokak-paylas")?.remove();
+    const n = sokakPaylasim.nizamiye;
+    $("#numarator").insertAdjacentHTML("beforebegin", `<div class="sokak-paylas">
+      <div class="sp-tuslar">
+        <button type="button" class="sp-dugme sp-wa" data-sokak-paylas><span>🗺️</span>Sokak Haritasını WhatsApp'tan Gönder</button>
+        ${n ? `<button type="button" class="sp-dugme sp-wa" data-nizamiye-paylas><span>📍</span>Site Konumunu WhatsApp'tan Gönder</button>` : ""}
+      </div>
+      ${degistirir ? `<form class="sp-nizamiye-form" data-nizamiye-form>
+        <label>📍 Nizamiye girişinin Google Maps bağlantısı
+          <input type="url" name="link" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${kac(n || "")}"></label>
+        <button type="submit" class="kucuk-dugme">Kaydet</button></form>` : ""}
+    </div>`);
+  }
+  $("#ekran-sokaklar").addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-nizamiye-form]"); if (!f) return;
+    e.preventDefault();
+    try {
+      const link = f.link.value.trim();
+      await api("nizamiye_kaydet", { link });
+      sokakPaylasim.nizamiye = link || null; sokakPaylasCiz(true);
+      mesaj(link ? "Nizamiye konumu kaydedildi." : "Nizamiye konumu kaldırıldı.");
+    } catch (err) { mesaj(err.message); }
+  });
+  $("#ekran-sokaklar").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-nizamiye-paylas]")) { waAc(`Sporkent site konumu (nizamiye girişi):\n${sokakPaylasim.nizamiye}`); return; }
+    const d = e.target.closest("[data-sokak-paylas]"); if (!d) return;
+    const yazi = `Sporkent sokak numaraları haritası${sokakPaylasim.nizamiye ? `\nNizamiye girişi konumu: ${sokakPaylasim.nizamiye}` : ""}`;
+    d.disabled = true;
+    try {
+      // Telefonda resim doğrudan paylaşım menüsüne gider (WhatsApp seçilir)
+      const r = await fetch(sokakPaylasim.url); if (!r.ok) throw new Error("Harita alınamadı.");
+      const dosya = new File([await r.blob()], "Sporkent_sokak_numaralari.jpg", { type: "image/jpeg" });
+      if (navigator.canShare?.({ files: [dosya] })) { await navigator.share({ files: [dosya], text: yazi }); return; }
+      // Bilgisayarda: resim indirilir, WhatsApp açılır; resim ataçla eklenir
+      const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      mesaj("Harita indirildi. Açılan WhatsApp'ta kişiyi seçip 📎 ile resmi ekleyin.");
+      waAc(yazi);
+    } catch (err) { if (err?.name !== "AbortError") mesaj(err.message); }
+    finally { d.disabled = false; }
+  });
+  async function sokakYenile() { if (numHarita) { numHarita.remove(); numHarita = null; } $("#numarator").innerHTML = ""; $("#numarator").className = "numarator"; await sokaklarAc(); }
+  $("#ekran-sokaklar").addEventListener("change", async (e) => {
+    const i = e.target.closest("[data-sokak-dosya]"); const f = i?.files?.[0]; if (!f) return;
+    if (!confirm("Sokak Numaraları haritası bu resimle değiştirilsin mi? Herkes yeni haritayı görür.")) { i.value = ""; return; }
+    mesaj("Harita yükleniyor, bekleyin…");
+    try {
+      const blob = await kucult(f, 5400);
+      const b = await createImageBitmap(blob); const genislik = b.width, yukseklik = b.height; b.close?.();
+      const yol = await fotoYukle(blob, "sokak");
+      await api("sokak_harita_kaydet", { yol, genislik, yukseklik });
+      mesaj("Sokak haritası değiştirildi."); await sokakYenile();
+    } catch (err) { mesaj(err.message); i.value = ""; }
+  });
+  $("#ekran-sokaklar").addEventListener("click", async (e) => {
+    if (!e.target.closest("[data-sokak-sifirla]")) return;
+    if (!confirm("Yüklediğiniz harita kaldırılıp programdaki ilk haritaya dönülsün mü?")) return;
+    try { await api("sokak_harita_kaydet", { sifirla: true }); mesaj("İlk haritaya dönüldü."); await sokakYenile(); }
+    catch (err) { mesaj(err.message); }
+  });
 
   // ---------- Muavin: ortak yalnızca kendisininkini; YK Başkanı, YK ve muhasebe hepsini görür ----------
   // Ortağın kendisi (yakını değil). Bilgilerinin resmi listeyle örtüşüp örtüşmediğine sunucu karar verir.
