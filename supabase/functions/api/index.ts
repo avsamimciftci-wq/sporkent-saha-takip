@@ -363,9 +363,18 @@ const devriyeciSayisi = async () => {
   return count ?? 0;
 };
 
+// Borç ihtarı (2026-12-13): SMS'in üzerinden 5 gün geçen, sonucu işaretlenmemiş ortaklar
+const IHTAR_GUN = 5;
+async function ihtarBekleyenler() {
+  const k = (await ayarJson("borc_ihtar_kayit")) ?? {}, sinir = Date.now() - IHTAR_GUN * 864e5;
+  return Object.entries(k).filter(([, x]: any) => x?.tarih && !x.sonuc && Date.parse(x.tarih) <= sinir).map(([no, x]: any) => ({ ortak_no: Number(no), ...x }));
+}
 async function gorevHatirlat() {
   const bugun = sonGun(new Date(), 0);
   const sonuc: Record<string, unknown> = {};
+  // 5 günü dolan borç ihtarları: YK Başkanı ve muhasebeye her sabah, işaretlenene kadar sorulur
+  const ib = await ihtarBekleyenler();
+  if (ib.length) sonuc.ihtar = await bildir(MUAVIN_YUKLEYEN, "⏰ Borç ihtarı: 5 gün doldu", `${ib.length} ortağa gönderilen ihtarın süresi doldu. Ödeme yaptılar mı? Hesap Özetleri'nden işaretleyin.`, { sayfa: "muavinler" });
   sonuc.gunluk = await bildir(GOREV_ISARETLEYEN, "📍 Günlük işler",
     `Devriyeye çıkarken "Devriyeyi Başlat"a, bitince "Devriyeyi Bitir"e basın. Günlük Kontrol listesindeki ${(await kontrolKalemleri()).length} işi yapıldıkça işaretleyin.`, { sayfa: "gorevler" });
   // Pazartesi: haftalık program da hatırlatılır
@@ -2878,7 +2887,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ortaklar = esik > 0 ? (data ?? []).filter((m: any) => Number(m.toplam?.bakiye) > esik)
         .map((m: any) => ({ ortak_no: m.ortak_no, ad: m.ad, borc: Number(m.toplam?.bakiye), hesap_tarihi: m.bilgi?.hesap_tarihi ?? "", telefon: tel[m.ortak_no]?.[0] ?? null, son_ihtar: gonderilen[m.ortak_no] ?? null }))
         .sort((a: any, b: any) => b.borc - a.borc) : [];
-      return { esik, ortaklar, telefon_var: Object.keys(tel).length > 0, hesap_tarihi: data?.[0]?.bilgi?.hesap_tarihi ?? "" };
+      // 5 günü dolan ihtarlar: ihtardaki ve şimdiki (son hesap özetindeki) borç yan yana
+      const guncel = new Map((data ?? []).map((m: any) => [m.ortak_no, m]));
+      const bekleyen = (await ihtarBekleyenler()).map((x: any) => ({ ortak_no: x.ortak_no, ad: guncel.get(x.ortak_no)?.ad ?? "", ihtar_tarih: x.tarih, ihtar_borc: x.borc ?? null,
+        guncel_borc: guncel.has(x.ortak_no) ? Number(guncel.get(x.ortak_no).toplam?.bakiye) : null })).sort((a: any, b: any) => a.ortak_no - b.ortak_no);
+      return { esik, ortaklar, bekleyen, ihtar_gun: IHTAR_GUN, telefon_var: Object.keys(tel).length > 0, hesap_tarihi: data?.[0]?.bilgi?.hesap_tarihi ?? "" };
     }
 
     case "borc_esigi_kaydet": {
@@ -2901,16 +2914,78 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { son_ihtar: k[no] };
     }
 
+    case "borc_ihtar_sonuc": {
+      // 5 gün sonra: "Ödedi" ya da "Ödemedi". Ödemedi → ana sözleşme md. 22: uygulama erişimi kesilir ve müdür/şefe "su kesilecek" YK iş emri açılır
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Bunu yalnızca YK Başkanı ve muhasebe işaretler.", 403);
+      const no = Number(g.ortak_no);
+      if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata("Ortak numarası geçersiz.");
+      const k = (await ayarJson("borc_ihtar_kayit")) ?? {};
+      if (!k[no]?.tarih) throw new Hata("Bu ortağa gönderilmiş ihtar bulunamadı.", 404);
+      if (k[no].sonuc) throw new Hata("Bu ihtarın sonucu zaten işaretlendi.");
+      const odendi = !!g.odendi;
+      let isEmri: number | null = null;
+      if (!odendi) {
+        const l = await hizmetEngelliler();
+        l[String(no)] = { tarih: new Date().toISOString(), isaretleyen: u.ad };
+        { const { error } = await db.from("ayarlar").upsert({ ad: "hizmet_engelli", deger: JSON.stringify(l) }); if (error) throw error; }
+        const { data: m } = await db.from("muavinler").select("ad").eq("ortak_no", no).maybeSingle();
+        const ihtar = new Date(k[no].tarih).toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" });
+        const kayit = { bildiren: u.ad, cihaz: u.cihaz, gizli: true, onay_durumu: "onayli", temsilci_id: null, foto_once: null,
+          yer: `${no} No'lu ortak${m?.ad ? " · " + m.ad : ""}`.slice(0, 200),
+          sorun: `Su kesilecek. Ana sözleşmenin 22. maddesi gereğince: ${ihtar} tarihli borç ihtarına rağmen ${IHTAR_GUN} gün içinde ödeme yapılmadı. Suyu kesince fotoğrafla kapatın.`,
+          son_tarih: sonGun(new Date(), 2) };
+        const { data: kd, error } = await db.from("kayitlar").insert(kayit).select().single();
+        if (error) throw error;
+        isEmri = kd.no;
+        await duyur(kimeBildir(kd), `🔒 Yönetim İş Emri ${kd.no}`, `${kayit.yer}: Su kesilecek (ana sözleşme md. 22)`.slice(0, 180), { kayitId: kd.id }).catch(() => {});
+      }
+      k[no] = { ...k[no], sonuc: odendi ? "odendi" : "odenmedi", sonuc_tarih: new Date().toISOString(), sonuc_kim: u.ad, is_emri: isEmri };
+      await db.from("ayarlar").upsert({ ad: "borc_ihtar_kayit", deger: JSON.stringify(k) });
+      return { sonuc: k[no].sonuc, is_emri: isEmri };
+    }
+
     case "hizmet_engel_kaydet": {
       // YK Başkanı ve muhasebe: borcu nedeniyle hizmeti (uygulama erişimi) kesilecek ortağı işaretler / engeli kaldırır
       if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Hizmet engelini yalnızca YK Başkanı ve muhasebe değiştirir.", 403);
       const no = Number(g.ortak_no);
       if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata("Ortak numarası geçersiz.");
       const l = await hizmetEngelliler();
+      const onceki = l[String(no)];
       if (g.engel) l[String(no)] = { tarih: new Date().toISOString(), isaretleyen: u.ad }; else delete l[String(no)];
       const { error } = await db.from("ayarlar").upsert({ ad: "hizmet_engelli", deger: JSON.stringify(l) });
       if (error) throw error;
-      return { hizmet_engel: l };
+      // Hizmet açılınca (ödeme geldi): açık "Su kesilecek" YK iş emri ödeme nedeniyle kendiliğinden "Yapıldı" kapanır, ilgililere bildirilir.
+      // Su o arada kesilmişse (iş emri zaten kapanmış) müdür ve şefe "Su açılacak" iş emri açılır.
+      const kapanan: number[] = []; let suAc: number | null = null;
+      if (!g.engel && onceki) {
+        const { data: acik } = await db.from("kayitlar").select("id, no, yer, gizli").eq("gizli", true).neq("durum", "tamam")
+          .ilike("yer", `${no} No'lu ortak%`).ilike("sorun", "Su kesilecek%");
+        for (const k of acik ?? []) {
+          const sonuc = `Ortak borcunu ödediği için ${u.ad} hizmeti yeniden açtı; su kesilmeyecek. İş emri kendiliğinden kapatıldı.`;
+          const { data: kd } = await db.from("kayitlar").update({ durum: "tamam", sonuc, kapatan: u.ad, kapanis_at: new Date().toISOString() })
+            .eq("id", k.id).neq("durum", "tamam").select().maybeSingle();
+          if (!kd) continue;
+          kapanan.push(kd.no);
+          await duyur(kimeBildir(kd), `Yapıldı (ödeme) • ${kd.yer}`.slice(0, 80), sonuc.slice(0, 180), { kayitId: kd.id }).catch(() => {});
+        }
+        if (!kapanan.length) {
+          const { data: kesildi } = await db.from("kayitlar").select("id, no").eq("gizli", true).eq("durum", "tamam")
+            .ilike("yer", `${no} No'lu ortak%`).ilike("sorun", "Su kesilecek%").gte("kapanis_at", onceki.tarih).limit(1).maybeSingle();
+          if (kesildi) {
+            const { data: m } = await db.from("muavinler").select("ad").eq("ortak_no", no).maybeSingle();
+            const kayit = { bildiren: u.ad, cihaz: u.cihaz, gizli: true, onay_durumu: "onayli", temsilci_id: null, foto_once: null,
+              yer: `${no} No'lu ortak${m?.ad ? " · " + m.ad : ""}`.slice(0, 200),
+              sorun: `Su açılacak. Ortak borcunu ödedi; ${kesildi.no} No'lu iş emriyle kesilen suyu yeniden açın. Açınca fotoğrafla kapatın.`,
+              son_tarih: sonGun(new Date(), 1) };
+            const { data: yd, error: ye } = await db.from("kayitlar").insert(kayit).select().single();
+            if (!ye && yd) {
+              suAc = yd.no;
+              await duyur(kimeBildir(yd), `🔒 Yönetim İş Emri ${yd.no}`, `${kayit.yer}: Su açılacak (borç ödendi)`.slice(0, 180), { kayitId: yd.id }).catch(() => {});
+            }
+          }
+        }
+      }
+      return { hizmet_engel: l, kapanan, su_ac: suAc };
     }
 
     case "muavin_benim": {
