@@ -2660,3 +2660,7 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 /* Seçim ekranı: Özel Davetle Geldim (2026-12-14) */
 .secim-dugme.secim-davet { background: #cbb9d9; color: #4d2468; border: 1.5px solid #4d246833; }
 @media (prefers-color-scheme: dark) { .secim-dugme.secim-davet { background: #7a5a95; color: #fff; border-color: transparent; } }
+/* SMS kodu kutusu: dokunulacak yer belli olsun (2026-12-14) */
+.sms-kod-etiket { display: block; font-weight: 700; margin-top: 10px; }
+.sms-kod { background: #fff !important; color: #111 !important; border: 3px solid #2b6f93 !important; border-radius: 14px; min-height: 64px; }
+.sms-kod::placeholder { color: #9aa4ab; }

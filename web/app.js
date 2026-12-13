@@ -6806,7 +6806,8 @@ ${f.ham.value.trim()}`;
         : durum === "kilitli" ? "⛔ Çok fazla yanlış deneme yapıldı. Yeni kod isteyin."
         : `⏳ Talebiniz ${bsk ? "YK Başkanına" : "muhasebeye"} iletildi. SMS gelince kodu buraya yazın.`}</p>
       ${bitti ? "" : `<form data-sms-form data-amac="${amac}">
-        <input name="kod" class="sms-kod" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="_ _ _ _ _ _" required aria-label="SMS kodu">
+        <label class="sms-kod-etiket" for="sms-kod-${amac}">👇 SMS'teki 6 haneli kodu buraya yazın</label>
+        <input id="sms-kod-${amac}" name="kod" class="sms-kod" type="text" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" maxlength="7" placeholder="● ● ● ● ● ●" aria-label="SMS kodu">
         <button type="submit" class="ana-dugme">✔ Kodu gir</button>
       </form>`}
       <button type="button" class="${bitti ? "ana-dugme" : "metin-dugme"}" data-sms-tekrar>${bitti ? "📩 Yeni kod iste" : "Kod gelmedi mi? Yeniden iste"}</button>
@@ -6816,7 +6817,9 @@ ${f.ham.value.trim()}`;
   document.addEventListener("submit", async (e) => {
     const f = e.target.closest("[data-sms-form]"); if (!f) return;
     e.preventDefault();
-    const d = f.querySelector("button[type=submit]"); d.disabled = true;
+    // iPhone ana ekran uygulamasında boş kutu uyarısı görünmüyordu: açık mesaj ve kutuya odak (2026-12-14)
+    if (f.kod.value.replace(/\D/g, "").length !== 6) { mesaj("Önce SMS ile gelen 6 haneli kodu kutuya yazın."); f.kod.focus(); return; }
+    const d = f.querySelector("button[type=submit]"); if (d.disabled) return; d.disabled = true; d.textContent = "⏳ Kontrol ediliyor…";
     try {
       const r = await api("sms_kod_dogrula", { kod: f.kod.value });
       if (f.dataset.amac === "kayit") {
@@ -6824,7 +6827,12 @@ ${f.ham.value.trim()}`;
         Object.assign(oturum, { durum: "onayli", sms: undefined }); sakla.koy("sk_oturum", oturum);
         await basla(); mesaj("Telefonunuz doğrulandı. Hoş geldiniz.");
       } else { mesaj("Telefonunuz doğrulandı."); await muavinAc(); }
-    } catch (err) { mesaj(err.message); d.disabled = false; f.kod.select(); }
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "✔ Kodu gir"; f.kod.select(); }
+  });
+  // 6 rakam yazılınca (ya da SMS'ten otomatik doldurulunca) kod kendiliğinden gönderilir
+  document.addEventListener("input", (e) => {
+    const i = e.target.closest?.("[data-sms-form] .sms-kod"); if (!i) return;
+    if (i.value.replace(/\D/g, "").length === 6) i.form.requestSubmit();
   });
   document.addEventListener("click", async (e) => {
     const t = e.target.closest("[data-sms-tekrar], [data-hesap-iste]"); if (!t) return;
