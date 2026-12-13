@@ -25,7 +25,7 @@
 
   // ---------- Sunucu ----------
   class SunucuHatasi extends Error {
-    constructor(j) { super(j.hata || "Bağlantı hatası, tekrar deneyin."); this.bekliyor = !!j.bekliyor; this.cikis = !!j.cikis; }
+    constructor(j) { super(j.hata || "Bağlantı hatası, tekrar deneyin."); this.bekliyor = !!j.bekliyor; this.cikis = !!j.cikis; this.engel = !!j.engel; this.hesap = !!j.hesap; }
   }
 
   async function api(eylem, veri = {}) {
@@ -41,6 +41,7 @@
       const h = new SunucuHatasi(j);
       if (h.cikis && eylem !== "giris") { cikisYap(); mesaj(h.message); }
       else if (h.bekliyor && oturum) { oturum.durum = "bekliyor"; sakla.koy("sk_oturum", oturum); bekleEkrani(); }
+      else if (h.engel) engelEkrani(h.message, h.hesap);
       throw h;
     }
     return j;
@@ -173,7 +174,7 @@
   const onayli = () => oturum?.anahtar && oturum.durum === "onayli";
 
   let mesajZamani;
-  function mesaj(metin) {
+  function mesaj(metin) { if (hizmetEngelli) return;
     const m = $("#mesaj"); m.textContent = metin; m.hidden = false;
     clearTimeout(mesajZamani); mesajZamani = setTimeout(() => (m.hidden = true), 3500);
   }
@@ -298,7 +299,9 @@
     if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("ayarlar");
     anaAc();
   });
+  let hizmetEngelli = false; // ana sözleşme md. 22: sunucu "engel" derse bütün ekranlar kapanır
   function goster(ad) {
+    if (hizmetEngelli && ad !== "engel" && ad !== "muavin") return; // engelli ortağa yalnız Hesap Özeti açık
     genelGeriKoy(ad);
     setTimeout(() => yeniEkranAcildi(ad), 0);
     const bant = $("#veri-bandi"); if (bant) bant.hidden = !(oturum?.rol === "baskan" && veriGirisi && VERI_EKRANLARI.includes(ad));
@@ -1149,6 +1152,7 @@
   function rehberGoster() { rehberCiz(); $("#bildirim-rehber").hidden = false; $(".rehber-kutu").scrollTop = 0; }
   // Açılışta bir kez (Sonra denirse ertesi gün yeniden); başka pencere açıkken araya girmez
   function rehberKontrol() {
+    if (hizmetEngelli) return;
     if (sakla.al("sk_rehber") || Date.now() < (sakla.al("sk_rehber_sonra") || 0)) return;
     if (masaustu || !bildirimDestek() || !onayli() || kurulumGerekli() || document.hidden) return;
     if ($("#ekran-ana").hidden || !$("#yenilik").hidden || mesgul()) return;
@@ -1324,6 +1328,19 @@ Köksal YILMAZ
 
   // Kodu girdikten sonra YK Başkanı onaylayana kadar bu ekran görünür; onaylanınca kendiliğinden açılır.
   let bekleZamani = null;
+  // Ana sözleşme md. 22: hizmeti durdurulan ortak ve yakını yalnız bu ekranı görür; engel kalkınca "Tekrar dene" uygulamayı açar
+  // İstisna: ortağın kendisi (yakını değil) borcunu görüp ödeyebilsin diye Hesap Özeti tuşu çıkar
+  function engelEkrani(metin, hesap) {
+    if (hizmetEngelli) return; // arka plandaki istekler Hesap Özeti ekranındaki ortağı geri atmasın
+    hizmetEngelli = true;
+    document.querySelectorAll(".perde").forEach((p) => { p.hidden = true; });
+    goster("engel");
+    $("#engel-metin").textContent = metin;
+    $("#engel-hesap").hidden = !hesap;
+    document.body.classList.add("hizmet-engelli");
+  }
+  $("#engel-hesap")?.addEventListener("click", () => muavinAc());
+  $("#engel-tekrar")?.addEventListener("click", () => location.reload());
   function bekleEkrani() {
     goster("bekle");
     $("#bekle-ad").textContent = oturum.ad;
@@ -4507,16 +4524,18 @@ ${TG_ADRESI}`;
     goster("muavin");
     const k = $("#muavin");
     k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    // Hizmeti durdurulan ortak: üstte engel ekranına dönen Geri tuşu
+    const engelGeri = hizmetEngelli ? `<button class="geri geri-tam" type="button" data-engel-geri><span class="geri-ok" aria-hidden="true">←</span> Geri</button>` : "";
     try {
       const r = await api("muavin_benim");
-      if (!r.hak && r.dogrulama) { k.innerHTML = smsKodFormu(r.dogrulama, "hesap"); return; }
+      if (!r.hak && r.dogrulama) { k.innerHTML = engelGeri + smsKodFormu(r.dogrulama, "hesap"); return; }
       if (!r.hak) {
-        k.innerHTML = `<div class="kart muavin-kart"><p class="muavin-uyari">⚠️ ${kac(r.neden)}</p>
+        k.innerHTML = engelGeri + `<div class="kart muavin-kart"><p class="muavin-uyari">⚠️ ${kac(r.neden)}</p>
           <a class="iletisim-satir" href="tel:+905413253021"><span class="iletisim-ikon ara">📞</span><span><small>Muhasebe</small><b>0541 325 30 21</b><em>Aramak için dokunun</em></span></a></div>`;
         return;
       }
-      if (!r.muavinler.length) { k.innerHTML = `<p class="bos">Henüz hesap özeti yüklenmedi. Muhasebe yüklediğinde size bildirim gelir.</p>`; return; }
-      k.innerHTML = r.muavinler.map((m) => { const t = m.toplam || {}; return `
+      if (!r.muavinler.length) { k.innerHTML = engelGeri + `<p class="bos">Henüz hesap özeti yüklenmedi. Muhasebe yüklediğinde size bildirim gelir.</p>`; return; }
+      k.innerHTML = engelGeri + r.muavinler.map((m) => { const t = m.toplam || {}; return `
         <div class="kart muavin-kart" data-muavin-kart="${m.ortak_no}">
           <small>${kac(m.ortak_no)} No'lu Ortak</small><b class="muavin-ad">${kac(m.ad)}</b>
           <div class="muavin-bakiye ${Number(t.bakiye) > 0 ? "borc" : "alacak"}"><small>Güncel bakiye</small><b>${bakiyeYaz(t.bakiye)}</b></div>
@@ -4537,6 +4556,7 @@ ${TG_ADRESI}`;
   $("#muavin").addEventListener("click", (e) => {
     const k = e.target.closest("[data-muavin-kart]");
     if (k && e.target.closest("[data-muavin-pdf]")) muavinPdfHazirla(k, Number(k.dataset.muavinKart));
+    if (e.target.closest("[data-engel-geri]")) goster("engel");
   });
 
   let muavinVeri = null, muavinAra = "";
@@ -4630,6 +4650,55 @@ ${TG_ADRESI}`;
     if (!muavinVeri) $("#muavinler").innerHTML = `<p class="bos">Yükleniyor…</p>`;
     try { muavinVeri = await api("muavin_liste"); muavinlerCiz(); }
     catch (e) { $("#muavinler").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+    if (["baskan", "muhasebe"].includes(oturum?.rol)) borcIhtarYukle();
+  }
+  // ---------- Borç ihtarı (2026-12-13, YK Başkanı isteği) ----------
+  // YK Başkanı ve muhasebe borç sınırını girer; son hesap özetinde bu sınırın üzerinde borcu olan ortaklar sıralanır.
+  // Çentikle seçilenlere ihtar SMS'i, borç tutarı yazılı olarak telefonun kendi SMS uygulamasında sırayla açılır (ücretsiz; "Gönder"e kişi basar).
+  let borcVeri = null, borcSecili = new Set(), borcSira = null;
+  const borcTl = (n) => Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const borcSmsMetni = (o) => `Sayın ortağımız, parasal yükümlülüğünüzü süresinde yerine getirmediğiniz tespit edilmiştir. Bugün itibariyle borcunuz ${borcTl(o.borc)} TL'dir. Borcunuzun 5 gün içinde ödenmesi, aksi takdirde ana sözleşmemizin 22. maddesi gereğince kooperatifin vermekte olduğu başta su hizmeti olmak üzere kooperatifimizin verdiği tüm hizmetlerin kesileceğini üzülerek ihtar ederiz.\nSporkent İşletme Kooperatifi`;
+  async function borcIhtarYukle() {
+    try { borcVeri = await api("borc_ihtar_liste"); } catch (e) { borcVeri = { hata: e.message }; }
+    borcSecili = new Set([...borcSecili].filter((n) => borcVeri.ortaklar?.some((o) => o.ortak_no === n)));
+    borcCiz();
+  }
+  function borcCiz() {
+    const k = $("#muavinler [data-borc-kutu]"); if (!k || !borcVeri) return;
+    if (borcVeri.hata) { k.innerHTML = `<p class="hata">${kac(borcVeri.hata)}</p>`; return; }
+    const v = borcVeri, l = v.ortaklar || [], telli = l.filter((o) => o.telefon);
+    const secilen = l.filter((o) => borcSecili.has(o.ortak_no));
+    if (borcSira) return borcSiraCiz();
+    k.innerHTML = `<b class="borc-baslik">⚠️ Borç ihtarı (SMS)</b>
+      <form class="borc-esik" data-borc-esik>
+        <label>Borç sınırı<span><input name="tutar" inputmode="decimal" placeholder="örn. 10.000" value="${v.esik ? kac(borcTl(v.esik).replace(/,00$/, "")) : ""}" autocomplete="off"> TL</span></label>
+        <button type="submit" class="ana-dugme">Listele</button>
+      </form>
+      ${!v.telefon_var ? `<p class="borc-uyari">📵 Ortakların telefonları henüz kayıtlı değil. YK Başkanı <b>Ayarlar › Ortak bilgileri</b>'nden ortak Excel'ini bir kez daha yüklediğinde telefonlar da kaydedilir.</p>` : ""}
+      ${!v.esik ? `<p class="ipucu">Sınırı yazıp <b>Listele</b>'ye basın; son hesap özetinde (${kac(v.hesap_tarihi || "—")}) bu tutarın üzerinde borcu olan ortaklar sıralanır.</p>`
+      : !l.length ? `<p class="bos">${kac(borcTl(v.esik))} TL üzerinde borcu olan ortak yok.</p>`
+      : `<p class="borc-ozet"><b>${l.length} ortak</b>, ${kac(borcTl(v.esik))} TL üzerinde borçlu · Hesap tarihi: ${kac(v.hesap_tarihi || "—")}</p>
+        <label class="borc-hepsi"><input type="checkbox" data-borc-hepsi ${secilen.length && secilen.length === telli.length ? "checked" : ""}> Telefonu olanların hepsini seç (${telli.length})</label>
+        <div class="borc-liste">${l.map((o) => `<label class="borc-satir${o.telefon ? "" : " telsiz"}">
+          <input type="checkbox" data-borc-sec="${o.ortak_no}" ${borcSecili.has(o.ortak_no) ? "checked" : ""} ${o.telefon ? "" : "disabled"}>
+          <span class="borc-no">${o.ortak_no}</span>
+          <span class="borc-bilgi"><b>${kac(o.ad)}</b><small class="borc-tutar">${kac(borcTl(o.borc))} TL borç</small>
+            <small>${o.telefon ? "📱 " + kac(o.telefon) : "📵 Telefon yok"}${o.son_ihtar ? ` · ✉️ İhtar: ${kac(tarihSaat(o.son_ihtar.tarih))}` : ""}</small></span></label>`).join("")}</div>
+        <button type="button" class="ana-dugme borc-gonder" data-borc-gonder ${secilen.length ? "" : "disabled"}>📩 Seçilen ${secilen.length} ortağa SMS gönder</button>
+        <details class="borc-ornek"><summary>Gidecek mesajı gör</summary><p>${kac(borcSmsMetni(secilen[0] || l[0])).replace(/\n/g, "<br>")}</p></details>`}`;
+  }
+  // Sıralı gönderim: her ortak için SMS uygulaması mesaj ve numara dolu açılır; kişi Gönder'e basıp geri döner, "Sıradaki"ne geçer
+  function borcSiraCiz() {
+    const k = $("#muavinler [data-borc-kutu]"), q = borcSira, o = q.liste[q.i];
+    if (!o) {
+      k.innerHTML = `<b class="borc-baslik">✅ Gönderim bitti</b><p>${q.acilan} ortağın SMS'i açıldı.</p><button type="button" class="ana-dugme" data-borc-bitir>Listeye dön</button>`;
+      return;
+    }
+    k.innerHTML = `<b class="borc-baslik">📩 SMS gönderimi · ${q.i + 1} / ${q.liste.length}</b>
+      <div class="borc-sira-kisi"><b>${o.ortak_no} · ${kac(o.ad)}</b><span>${kac(borcTl(o.borc))} TL · 📱 ${kac(o.telefon)}</span></div>
+      <a class="ana-dugme borc-sms-ac" href="sms:${encodeURIComponent(o.telefon)}?&body=${encodeURIComponent(borcSmsMetni(o))}" data-borc-acildi>📩 Mesajı aç</a>
+      <p class="ipucu">Telefonunuzun mesaj uygulaması, mesaj yazılı olarak açılır. Orada <b>Gönder</b>'e basın, sonra buraya dönün.</p>
+      <div class="borc-sira-tus"><button type="button" class="kucuk-dugme" data-borc-atla>Bunu atla</button><button type="button" class="kucuk-dugme" data-borc-bitir>Durdur</button></div>`;
   }
   const aramaNorm = (s) => String(s || "").toLocaleLowerCase("tr").replace(/\s+/g, " ").trim();
   function muavinListeHtml() {
@@ -4637,7 +4706,8 @@ ${TG_ADRESI}`;
     const l = muavinVeri.muavinler.filter((m) => !a || String(m.ortak_no) === a || aramaNorm(m.ad).includes(a));
     return l.length ? l.map((m) => `<div class="muavin-satir" data-muavin-satir="${m.ortak_no}">
         <span class="muavin-no">${m.ortak_no}</span>
-        <span class="muavin-bilgi"><b>${kac(m.ad)}</b><small class="${Number(m.toplam?.bakiye) > 0 ? "borc" : "alacak"}">${bakiyeYaz(m.toplam?.bakiye)}</small></span>
+        <span class="muavin-bilgi"><b>${kac(m.ad)}</b><small class="${Number(m.toplam?.bakiye) > 0 ? "borc" : "alacak"}">${bakiyeYaz(m.toplam?.bakiye)}</small>${muavinVeri.hizmet_engel?.[m.ortak_no] ? `<small class="plaka-engelli">🚫 Hizmet durduruldu</small>` : ""}</span>
+        ${muavinVeri.engel_degistirir ? `<button type="button" class="kucuk-dugme plaka-engel-dugme${muavinVeri.hizmet_engel?.[m.ortak_no] ? " acik" : ""}" data-plaka-engel>${muavinVeri.hizmet_engel?.[m.ortak_no] ? "✅ Hizmeti aç" : "🚫 Hizmeti durdur"}</button>` : ""}
         <button type="button" class="kucuk-dugme" data-muavin-pdf>📄 PDF</button><span data-muavin-link></span></div>`).join("")
       : `<p class="bos">Aranan ortak bulunamadı.</p>`;
   }
@@ -4651,18 +4721,51 @@ ${TG_ADRESI}`;
         <div data-muavin-bagli-liste>${muavinBagliHtml()}</div>
         <button type="button" class="ana-dugme" data-muavin-kod data-bagla="1">🔗 Bilgisayarı bağlamak için kod al</button></div>
       <div data-muavin-kod-kutu></div>` : ""}
+      ${v.yukleyebilir ? `<div class="kart borc-ihtar" data-borc-kutu>${borcVeri ? "" : `<p class="bos">Yükleniyor…</p>`}</div>` : ""}
       ${v.muavinler.length ? `<input class="davet-ara" type="search" placeholder="Ortak no ya da isim" data-muavin-ara value="${kac(muavinAra)}" autocomplete="off">
       <div class="muavin-liste" data-muavin-liste>${muavinListeHtml()}</div>` : ""}
       <p class="ipucu">🔒 Her muavin açılışı kaydedilir. Ortaklar yalnızca kendi muavinlerini görür.</p>`;
+    borcCiz();
   }
   $("#muavinler").addEventListener("input", (e) => {
     if (!e.target.matches("[data-muavin-ara]")) return;
     muavinAra = e.target.value; $("#muavinler [data-muavin-liste]").innerHTML = muavinListeHtml();
   });
+  $("#muavinler").addEventListener("submit", async (e) => {
+    if (!e.target.matches("[data-borc-esik]")) return;
+    e.preventDefault();
+    try { await api("borc_esigi_kaydet", { tutar: e.target.tutar.value }); borcSecili.clear(); await borcIhtarYukle(); } catch (err) { mesaj(err.message); }
+  });
+  $("#muavinler").addEventListener("change", (e) => {
+    const l = borcVeri?.ortaklar || [];
+    if (e.target.matches("[data-borc-sec]")) { const n = Number(e.target.dataset.borcSec); e.target.checked ? borcSecili.add(n) : borcSecili.delete(n); borcCiz(); }
+    if (e.target.matches("[data-borc-hepsi]")) { borcSecili = new Set(e.target.checked ? l.filter((o) => o.telefon).map((o) => o.ortak_no) : []); borcCiz(); }
+  });
   $("#muavinler").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-borc-gonder]")) {
+      const liste = (borcVeri?.ortaklar || []).filter((o) => borcSecili.has(o.ortak_no) && o.telefon);
+      if (!liste.length || !confirm(`${liste.length} ortağa borç ihtarı SMS'i gönderilecek. Her biri için mesaj uygulaması sırayla açılacak. Başlansın mı?`)) return;
+      borcSira = { liste, i: 0, acilan: 0 }; borcSiraCiz(); return;
+    }
+    if (e.target.closest("[data-borc-acildi]")) {
+      // Bağlantı SMS uygulamasını açar; kayıt tutulur, ekran bir sonrakine geçer
+      const q = borcSira, o = q.liste[q.i];
+      api("borc_ihtar_gonderildi", { ortak_no: o.ortak_no, borc: o.borc }).then((r) => { o.son_ihtar = r.son_ihtar; }).catch(() => {});
+      q.acilan++; q.i++; setTimeout(borcSiraCiz, 800); return;
+    }
+    if (e.target.closest("[data-borc-atla]")) { borcSira.i++; borcSiraCiz(); return; }
+    if (e.target.closest("[data-borc-bitir]")) { borcSira = null; borcSecili.clear(); await borcIhtarYukle(); return; }
     if (e.target.closest("[data-muavin-geri]")) { if (history.state?.yk || history.state?.muh) history.back(); else yonetimIsleriAc(); return; }
     const satir = e.target.closest("[data-muavin-satir]");
     if (satir && e.target.closest("[data-muavin-pdf]")) return muavinPdfHazirla(satir, Number(satir.dataset.muavinSatir));
+    // Ana sözleşme md. 22: borcu olan ortağın (ve yakınlarının) uygulama hizmeti durdurulur / yeniden açılır
+    if (satir && e.target.closest("[data-plaka-engel]")) {
+      const no = Number(satir.dataset.muavinSatir), m = muavinVeri.muavinler.find((x) => x.ortak_no === no), kes = !muavinVeri.hizmet_engel?.[no];
+      if (!confirm(kes ? `${no} No'lu ortak ${m?.ad || ""} için hizmet durdurulsun mu?\n(Ana sözleşme md. 22)\nBu ortak ve yakınları Sporkent Asistan'ı kullanamaz.` : `${no} No'lu ortak ${m?.ad || ""} için hizmet yeniden açılsın mı?\nBu ortak ve yakınları Sporkent Asistan'ı yeniden kullanabilir.`)) return;
+      try { const r = await api("hizmet_engel_kaydet", { ortak_no: no, engel: kes }); muavinVeri.hizmet_engel = r.hizmet_engel; $("#muavinler [data-muavin-liste]").innerHTML = muavinListeHtml(); mesaj(kes ? "Hizmet durduruldu." : "Hizmet açıldı."); }
+      catch (err) { mesaj(err.message); }
+      return;
+    }
     const bs = e.target.closest("[data-muavin-bagli-sil]");
     if (bs) {
       if (!confirm("Bu bilgisayarın bağlantısı kaldırılsın mı? Muhasebe-İletişim'den gönderebilmesi için yeniden bağlanması gerekir.")) return;
@@ -4785,9 +4888,12 @@ ${TG_ADRESI}`;
     if (!$("#sohbet-liste")) $("#tgsohbet").innerHTML = `
       <div class="wa-ust">
         <button type="button" class="wa-geri" data-genel-geri aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
-        <span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
-        <div class="wa-baslik"><b>TG Sohbeti</b></div>
+        <button type="button" class="wa-grup-tus" data-sohbet-bilgi aria-label="Grup bilgisi: katılımcılar">
+          <span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
+          <span class="wa-baslik"><b>TG Sohbeti</b><small id="sohbet-kisiler">Grup bilgisi için dokunun</small></span>
+        </button>
       </div>
+      <div id="sohbet-bilgi" class="wa-grup-bilgi" hidden></div>
       <div id="sohbet-anket-sabit" class="wa-anket-sabit" hidden></div>
       <button type="button" id="sohbet-sabit" class="wa-sabit" hidden></button>
       <div id="sohbet-liste" class="sohbet-liste"><p class="wa-bilgi">Yükleniyor…</p></div>
@@ -4814,6 +4920,8 @@ ${TG_ADRESI}`;
           <button type="submit" class="sohbet-gonder mikrofon" aria-label="Sesli mesaj kaydet">${SIMGE.mikrofon}</button>
         </div>
       </form>`;
+    $("#sohbet-bilgi").hidden = true;
+    sohbetUyeleriYukle();
     // Her açılışta okunmamış çizgisi yeniden hesaplanır
     sohbetVeri = null; sohbetImza = ""; sohbetOkunan = null; sohbetAcilisSon = null;
     await sohbetYenile(true);
@@ -4827,6 +4935,39 @@ ${TG_ADRESI}`;
     const g = new Date(t), b = new Date(); b.setHours(0, 0, 0, 0);
     const fark = Math.round((b - new Date(g.getFullYear(), g.getMonth(), g.getDate())) / 864e5);
     return fark === 0 ? "Bugün" : fark === 1 ? "Dün" : g.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+  }
+  // TG Sohbeti katılımcıları (2026-12-13, kullanıcı isteği): WhatsApp grubu gibi başlıkta isimler, dokununca grup bilgisi
+  let sohbetUyeler = null;
+  async function sohbetUyeleriYukle() {
+    try { sohbetUyeler = (await api("tgsohbet_uyeler")).uyeler; } catch { return; }
+    const k = $("#sohbet-kisiler"); if (!k) return;
+    k.textContent = sohbetUyeler.map((x) => x.ben ? "Siz" : x.ad.split(" ")[0]).join(", ");
+    if (!$("#sohbet-bilgi").hidden) sohbetBilgiCiz();
+  }
+  const basHarf = (ad) => String(ad || "?").trim().split(/\s+/).slice(0, 2).map((x) => x.charAt(0).toLocaleUpperCase("tr")).join("");
+  const sohbetSonGorulme = (t) => {
+    if (!t) return "";
+    const d = (Date.now() - Date.parse(t)) / 60000;
+    if (d < 5) return "çevrimiçi";
+    const z = new Date(t), bugunMu = z.toDateString() === new Date().toDateString();
+    return "son görülme " + (bugunMu ? "bugün " : z.toLocaleDateString("tr-TR", { day: "numeric", month: "long" }) + " ") + z.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  };
+  function sohbetBilgiCiz() {
+    const b = $("#sohbet-bilgi"), l = sohbetUyeler || [];
+    b.innerHTML = `
+      <div class="wa-ust"><button type="button" class="wa-geri" data-sohbet-bilgi-kapat aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
+        <span class="wa-baslik"><b>Grup bilgisi</b></span></div>
+      <div class="wa-grup-kafa">
+        <span class="wa-grup-buyuk tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
+        <b>TG Sohbeti</b><small>Grup · ${l.length} katılımcı</small>
+      </div>
+      <div class="wa-grup-liste">
+        <h3>${l.length} katılımcı</h3>
+        ${sohbetUyeler ? l.map((x) => `<div class="wa-katilimci">
+          <span class="wa-katilimci-av" style="background:${sohbetRenk(x.ad)}">${kac(basHarf(x.ad))}</span>
+          <span class="wa-katilimci-ad"><b>${x.ben ? "Siz" : kac(x.ad)}</b><small>${kac(x.unvan)}${!x.ben && sohbetSonGorulme(x.son_gorulme) ? " · " + kac(sohbetSonGorulme(x.son_gorulme)) : ""}</small></span>
+          ${x.yonetici ? `<em class="wa-yonetici">Grup yöneticisi</em>` : ""}</div>`).join("") : `<p class="wa-bilgi">Yükleniyor…</p>`}
+      </div>`;
   }
   // ilk: gönderen değişti (ad yazılır, balonun köşesinde kuyruk olur)
   function sohbetBalon(m, ilk) {
@@ -5133,6 +5274,8 @@ ${TG_ADRESI}`;
     a.play().catch(() => { bitir(); mesaj("Sesli mesaj çalınamadı."); });
   }
   $("#tgsohbet").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-sohbet-bilgi]")) { sohbetBilgiCiz(); $("#sohbet-bilgi").hidden = false; if (!sohbetUyeler) sohbetUyeleriYukle(); return; }
+    if (e.target.closest("[data-sohbet-bilgi-kapat]")) { $("#sohbet-bilgi").hidden = true; return; }
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim, { kaydet: true });
     const ao = e.target.closest("[data-anket-oy]");
     if (ao) {

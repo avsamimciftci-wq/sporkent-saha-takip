@@ -459,6 +459,23 @@ async function yenilikBul(u: any, rol: Rol) {
 // Plaka Bildirimi: bildirenin ortaklık numarası ve cep telefonu.
 // Ortakta kayıttan, YK Başkanında ayarlardan; TG ve YK üyelerinin kaydında yoktur: ilk bildirimde yazdıkları hatırlanır.
 const PLAKA_BILDIREN = (u: any, rol: Rol) => rol === "baskan" || rol === "yonetim" || (rol === "uye" && (!!u.ortak_no || tgGibi(u)));
+// Ana sözleşme md. 22 (2026-12-13): parasal yükümlülüğünü yerine getirmeyen ortağa verilen hizmetler kesilir.
+// Sporkent Asistan da bir hizmettir: engelli ortak ve yakınları uygulamayı kullanamaz (kimlik() denetler).
+// Engel listesini YK Başkanı ve muhasebe Hesap Özetleri ekranından ortak ortak işaretler (ayarlar: hizmet_engelli).
+const HIZMET_ENGEL_MESAJ = "Ana sözleşmenin 22. maddesi gereğince parasal yükümlülüğünüzü yerine getirmediğiniz için Sporkent Asistan hizmeti durdurulmuştur. Lütfen muhasebeyle görüşün (0541 325 30 21).";
+// Cep telefonu "05XXXXXXXXX" biçimine çevrilir; cep değilse boş döner
+const cepTel = (t: string) => { let d = t.replace(/\D/g, ""); if (d.startsWith("90") && d.length === 12) d = d.slice(2); if (d.length === 10) d = "0" + d; return /^05\d{9}$/.test(d) ? d : ""; };
+// Borç ihtarı (2026-12-13): YK Başkanı ve muhasebe borç sınırını girer; sınırı aşan ortaklar listelenir, seçilenlere SMS telefondan gider
+async function ayarJson(ad: string): Promise<any> {
+  const { data } = await db.from("ayarlar").select("deger").eq("ad", ad).maybeSingle();
+  try { return JSON.parse(String(data?.deger ?? "null")); } catch { return null; }
+}
+// Hizmeti durdurulan ortağın kullanabildiği tek bölüm: Hesap Özeti (ve telefon doğrulaması)
+const HESAP_SERBEST = ["muavin_benim", "muavin_pdf", "sms_kod_dogrula", "sms_kod_tekrar"];
+async function hizmetEngelliler(): Promise<Record<string, { tarih: string; isaretleyen: string }>> {
+  const { data } = await db.from("ayarlar").select("deger").eq("ad", "hizmet_engelli").maybeSingle();
+  try { const x = JSON.parse(String(data?.deger ?? "{}")); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch { return {}; }
+}
 async function plakaKimlik(u: any, rol: Rol): Promise<{ no: number | null; tel: string | null }> {
   let no: number | null = u.ortak_no ?? null, tel: string | null = u.telefon ?? null;
   if (rol === "baskan" && (!no || !tel)) {
@@ -885,6 +902,7 @@ async function muavinPdfAdresi(m: any) {
 async function rehberGuncelle(ortaklar: unknown, kim = "", dosya = "") {
   const liste = (Array.isArray(ortaklar) ? ortaklar : []).slice(0, 5000);
   const satirlar = new Map<number, any>();
+  const telefonlar: Record<number, string[]> = {};
   for (const x of liste as any[]) {
     const no = Number(x?.no);
     if (!Number.isInteger(no) || no < 1 || no > 9999) continue;
@@ -894,6 +912,9 @@ async function rehberGuncelle(ortaklar: unknown, kim = "", dosya = "") {
     for (const t of (Array.isArray(x.teller) ? x.teller : []).slice(0, 6)) {
       const n = telNorm(String(t ?? ""));
       if (n.length >= 7) { const o = await rehberOzeti(n); if (!teller.includes(o)) teller.push(o); }
+      // Borç ihtarı SMS'i için cep telefonu açık halde de saklanır (2026-12-13, YK Başkanı kararı); yalnız YK Başkanı ve muhasebe görür
+      const cep = cepTel(String(t ?? ""));
+      if (cep && !(telefonlar[no] ??= []).includes(cep)) telefonlar[no].push(cep);
     }
     const kelimeler = [...new Set(await Promise.all(ad.split(" ").filter(Boolean).map(rehberOzeti)))];
     satirlar.set(no, { no, ad_ozet: await rehberOzeti(ad), tel_ozetleri: teller, kelime_ozetleri: kelimeler });
@@ -909,6 +930,7 @@ async function rehberGuncelle(ortaklar: unknown, kim = "", dosya = "") {
   const { data: eski } = await db.from("ortak_rehberi").select("no");
   const silinecek = (eski ?? []).map((x: any) => x.no).filter((n: number) => !satirlar.has(n));
   if (silinecek.length) await db.from("ortak_rehberi").delete().in("no", silinecek);
+  await db.from("ayarlar").upsert({ ad: "ortak_telefonlari", deger: JSON.stringify(telefonlar) });
   const bilgi = { adet: yeni.length, cikan: silinecek.length, zaman: new Date().toISOString(), kim, dosya: temiz(dosya, 120) };
   await db.from("ayarlar").upsert({ ad: "ortak_listesi_bilgi", deger: JSON.stringify(bilgi) });
   return bilgi;
@@ -1355,6 +1377,12 @@ async function kimlik(g: any) {
   const { data: u } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
   if (!u || !esitMi(String(u.anahtar), anahtar)) throw new Hata("Oturum geçersiz, tekrar giriş yapın.", 401, { cikis: true });
   if (u.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi YK Başkanı tarafından kaldırıldı.", 401, { cikis: true });
+  // Ana sözleşme md. 22: hizmeti durdurulan ortak ve yakınları (aynı ortak no) uygulamayı kullanamaz. Oturum silinmez; engel kalkınca uygulama yeniden açılır.
+  // İstisna: ortağın kendisi (yakını değil) borcunu görüp ödeyebilsin diye yalnız Hesap Özeti açık kalır.
+  if (u.rol === "uye" && u.ortak_no && (await hizmetEngelliler())[String(u.ortak_no)]) {
+    const hesapGorur = !muavinYakinMi(u);
+    if (!(hesapGorur && HESAP_SERBEST.includes(String(g.eylem)))) throw new Hata(HIZMET_ENGEL_MESAJ, 403, { engel: true, hesap: hesapGorur });
+  }
   // Son görülme dakikada bir güncellenir
   if (!u.son_gorulme || Date.now() - Date.parse(u.son_gorulme) > 60_000) {
     await db.from("uyeler").update({ son_gorulme: new Date().toISOString() }).eq("cihaz", cihaz);
@@ -2183,6 +2211,25 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
+    // TG Sohbeti katılımcıları (2026-12-13, kullanıcı isteği): başlığa dokununca WhatsApp grup bilgisi gibi liste açılır
+    case "tgsohbet_uyeler": {
+      if (!toplantiGorur(u)) throw new Hata("TG Sohbetini TG üyeleri, YK Başkanı ve YK üyeleri görür.", 403);
+      const { data: kisiler } = await db.from("uyeler").select("cihaz, ad, rol, unvan, son_gorulme").eq("durum", "onayli").or("rol.in.(baskan,yonetim),unvan.ilike.TG%");
+      const sira = (r: string) => r === "baskan" ? 0 : r === "yonetim" ? 1 : 2;
+      // Aynı kişi birden çok telefondan girmiş olabilir: adına göre bir kez yazılır
+      const m = new Map<string, any>();
+      for (const x of (kisiler ?? []).filter((x: any) => toplantiGorur(x) && !testCihaz(x.cihaz))) {
+        const k = kisiAnahtar(x.ad); if (!k) continue;
+        const o = m.get(k), ben = x.cihaz === u.cihaz || !!o?.ben;
+        const son = [o?.son_gorulme, x.son_gorulme].filter(Boolean).sort().at(-1) ?? null;
+        m.set(k, { ad: o?.ad ?? x.ad, rol: o && sira(o.rol) <= sira(x.rol) ? o.rol : x.rol, unvan: o?.unvan ?? x.unvan, ben, son_gorulme: son });
+      }
+      const uyeler = [...m.values()].map((x) => ({ ad: x.ad, ben: x.ben, son_gorulme: x.son_gorulme,
+        unvan: x.rol === "baskan" ? "YK Başkanı" : x.rol === "yonetim" ? "YK Üyesi" : (x.unvan || "TG Üyesi"), yonetici: x.rol === "baskan" }))
+        .sort((a, b) => Number(b.ben) - Number(a.ben) || sira(a.unvan === "YK Başkanı" ? "baskan" : a.unvan === "YK Üyesi" ? "yonetim" : "") - sira(b.unvan === "YK Başkanı" ? "baskan" : b.unvan === "YK Üyesi" ? "yonetim" : "") || a.ad.localeCompare(b.ad, "tr"));
+      return { uyeler };
+    }
+
     case "tgsohbet_okuyanlar": {
       const { data: m } = await db.from("tg_sohbet").select("id, cihaz").eq("id", Number(g.id)).maybeSingle();
       if (!m) throw new Hata("Mesaj bulunamadı.", 404);
@@ -2807,7 +2854,52 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (error) throw error;
       const ilk = data?.[0];
       return { yukleyebilir: MUAVIN_YUKLEYEN.includes(rol), muavinler: (data ?? []).map(muavinOzet),
+        hizmet_engel: await hizmetEngelliler(), engel_degistirir: MUAVIN_YUKLEYEN.includes(rol),
         bilgi: ilk ? { hesap_tarihi: ilk.bilgi?.hesap_tarihi ?? "", yuklendi_at: ilk.yuklendi_at, yukleyen: ilk.yukleyen, adet: data!.length } : null };
+    }
+
+    case "borc_ihtar_liste": {
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Borç ihtarını yalnızca YK Başkanı ve muhasebe görür.", 403);
+      const esik = Number((await ayarJson("borc_esigi"))?.tutar) || 0;
+      const tel = (await ayarJson("ortak_telefonlari")) ?? {}, gonderilen = (await ayarJson("borc_ihtar_kayit")) ?? {};
+      const { data, error } = await db.from("muavinler").select("ortak_no, ad, bilgi, toplam").order("ortak_no");
+      if (error) throw error;
+      const ortaklar = esik > 0 ? (data ?? []).filter((m: any) => Number(m.toplam?.bakiye) > esik)
+        .map((m: any) => ({ ortak_no: m.ortak_no, ad: m.ad, borc: Number(m.toplam?.bakiye), hesap_tarihi: m.bilgi?.hesap_tarihi ?? "", telefon: tel[m.ortak_no]?.[0] ?? null, son_ihtar: gonderilen[m.ortak_no] ?? null }))
+        .sort((a: any, b: any) => b.borc - a.borc) : [];
+      return { esik, ortaklar, telefon_var: Object.keys(tel).length > 0, hesap_tarihi: data?.[0]?.bilgi?.hesap_tarihi ?? "" };
+    }
+
+    case "borc_esigi_kaydet": {
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Borç sınırını yalnızca YK Başkanı ve muhasebe girer.", 403);
+      const tutar = Math.round(Number(String(g.tutar ?? "").replace(/\./g, "").replace(",", ".")) * 100) / 100;
+      if (!Number.isFinite(tutar) || tutar < 1 || tutar > 100_000_000) throw new Hata("Borç sınırını TL olarak yazın (örn. 10.000).");
+      const { error } = await db.from("ayarlar").upsert({ ad: "borc_esigi", deger: JSON.stringify({ tutar, kim: u.ad, tarih: new Date().toISOString() }) });
+      if (error) throw error;
+      return { esik: tutar };
+    }
+
+    case "borc_ihtar_gonderildi": {
+      // SMS telefonun kendi uygulamasından gider; burada yalnız "ne zaman gönderildi" kaydı tutulur
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Yetkiniz yok.", 403);
+      const no = Number(g.ortak_no);
+      if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata("Ortak numarası geçersiz.");
+      const k = (await ayarJson("borc_ihtar_kayit")) ?? {};
+      k[no] = { tarih: new Date().toISOString(), gonderen: u.ad, borc: Number(g.borc) || null };
+      await db.from("ayarlar").upsert({ ad: "borc_ihtar_kayit", deger: JSON.stringify(k) });
+      return { son_ihtar: k[no] };
+    }
+
+    case "hizmet_engel_kaydet": {
+      // YK Başkanı ve muhasebe: borcu nedeniyle hizmeti (uygulama erişimi) kesilecek ortağı işaretler / engeli kaldırır
+      if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Hizmet engelini yalnızca YK Başkanı ve muhasebe değiştirir.", 403);
+      const no = Number(g.ortak_no);
+      if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata("Ortak numarası geçersiz.");
+      const l = await hizmetEngelliler();
+      if (g.engel) l[String(no)] = { tarih: new Date().toISOString(), isaretleyen: u.ad }; else delete l[String(no)];
+      const { error } = await db.from("ayarlar").upsert({ ad: "hizmet_engelli", deger: JSON.stringify(l) });
+      if (error) throw error;
+      return { hizmet_engel: l };
     }
 
     case "muavin_benim": {
