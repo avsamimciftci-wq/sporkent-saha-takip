@@ -2645,3 +2645,9 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .kisi-alt-tus:active { transform: scale(.98); }
 /* Kişi kartları kutusu, tuşun hemen altındaki satırda açılır */
 .veri-tuslari > .kisi-alt { grid-column: 1 / -1; margin: 0; }
+/* Kişisel Kodlar: hesap özeti numaraları */
+.tg-hesap-satir { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid #0001; }
+.tg-hesap-satir span { display: flex; flex-direction: column; min-width: 0; } .tg-hesap-satir small { color: #555; }
+.tg-hesap-satir.bos small { color: #b45309; font-weight: 700; }
+.tg-hesap-satir input { width: 100%; padding: 8px; font-size: 16px; border-radius: 8px; border: 1.5px solid #c9c2b0; }
+.tg-hesap-satir span { text-align: left; align-items: flex-start; }

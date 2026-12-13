@@ -1818,6 +1818,19 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     history.pushState({ ayarlar: 1 }, "", "#" + VERI_ADRES[k]);
     VERI_AC[k]();
   });
+  // Kişisel Kodlar: YK/TG üyesinin hesap özeti numaralarını YK Başkanı kaydeder (güvenlik raporu md. 2)
+  document.addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-tg-hesap]"); if (!f) return;
+    e.preventDefault();
+    const nolar = String(f.nolar.value).split(/[^0-9]+/).filter(Boolean).map(Number);
+    const d = f.querySelector("button"); d.disabled = true;
+    try {
+      const r = await api("tg_hesap_kaydet", { id: Number(f.dataset.tgHesap), nolar });
+      f.nolar.value = r.hesap_nolari.join(", "); f.classList.toggle("bos", !r.hesap_nolari.length);
+      f.querySelector("small").textContent = f.querySelector("small").textContent.replace(/·.*$/, "· " + (r.hesap_nolari.length ? "✅ Tanımlı" : "⚠️ Tanımlı değil"));
+      mesaj(r.hesap_nolari.length ? `Kaydedildi: ${r.hesap_nolari.join(", ")}` : "Numaralar kaldırıldı; bu kişi hesap özeti göremez.");
+    } catch (err) { mesaj(err.message); } finally { d.disabled = false; }
+  });
   let yonetimModu = "uyeler"; // "uyeler": Üyeler ve Davet · "ayarlar": Ayarlar ve Veri Girişi
   async function yonetimAc(mod) {
     if (!yonetici()) return;
@@ -2032,6 +2045,15 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <table><thead><tr><th>Ad</th><th>Kod</th><th>Durum</th></tr></thead><tbody>
         ${tg.map((t) => `<tr><td>${kac(t.ad)}<br><small>${kac(t.unvan)}</small></td><td><code>${kac(t.kod)}</code></td><td>${t.kullaniliyor ? "✔ Giriş yaptı" : "—"}</td></tr>`).join("")}
         </tbody></table>
+      </details>
+      <details class="ortak-liste tg-hesap" ${tg.some((t) => !t.hesap_nolari?.length) ? "open" : ""}>
+        <summary>📒 Hesap Özeti için ortak numaraları${tg.filter((t) => !t.hesap_nolari?.length).length ? ` · ⚠️ ${tg.filter((t) => !t.hesap_nolari?.length).length} kişide tanımlı değil` : ""}</summary>
+        <p class="ipucu">YK ve TG üyesi, Hesap Özeti'nde yalnız burada kaydettiğiniz numaraları görür. Ada göre tahmin yapılmaz; aynı isimli başka bir ortağın borcu gösterilmez.
+          Tanımlı olmayanlarda adının ortak listesinde geçtiği numaralar <b>öneri</b> olarak yazılıdır: <b>gerçekten o kişiye ait olduğunu doğrulayıp</b> Kaydet'e basın. Birden çok numara virgülle yazılır.</p>
+        ${tg.map((t) => { const kayitli = t.hesap_nolari?.length; return `<form class="tg-hesap-satir${kayitli ? "" : " bos"}" data-tg-hesap="${t.id}">
+          <span><b>${kac(t.ad)}</b><small>${kac(t.unvan)} · ${kayitli ? "✅ Tanımlı" : t.aday_nolar?.length ? "⚠️ Öneri, doğrulayın" : "⚠️ Tanımlı değil"}</small></span>
+          <input name="nolar" inputmode="numeric" placeholder="örn. 12, 13" value="${kac((kayitli ? t.hesap_nolari : t.aday_nolar || []).join(", "))}" autocomplete="off">
+          <button type="submit" class="kucuk-dugme">Kaydet</button></form>`; }).join("")}
       </details>
       </div>
 
@@ -3604,7 +3626,8 @@ ${TG_ADRESI}`;
       if (f.size > videoSiniri(b) * 1048576) throw new Error(videoBuyukMesaj(f, videoSiniri(b)));
       uzanti = (f.name.split(".").pop() || "").toLowerCase();
       if (!["mp4", "mov", "m4v", "webm", "3gp"].includes(uzanti)) uzanti = /quicktime/.test(f.type) ? "mov" : "mp4";
-      tip = f.type || (uzanti === "mov" ? "video/quicktime" : "video/mp4");
+      // Tür, sunucudaki izin listesiyle uyumlu olsun diye uzantıdan belirlenir (güvenlik raporu md. 8)
+      tip = { mp4: "video/mp4", mov: "video/quicktime", m4v: "video/x-m4v", webm: "video/webm", "3gp": "video/3gpp" }[uzanti];
     }
     else if (tur === "excel") {
       uzanti = f.name.split(".").pop().toLowerCase();
@@ -4217,7 +4240,7 @@ ${TG_ADRESI}`;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
     $("#mistakip-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
-    $("#smskod-ac").hidden = !["muhasebe", "baskan", "mudur"].includes(oturum?.rol);
+    $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
     $("#yktoplanti-ac").hidden = !ykGorur(); if (ykGorur()) ykRozetYenile();
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} kişi bekliyor` : "";
@@ -4522,7 +4545,7 @@ ${TG_ADRESI}`;
   // ---------- Muavin: ortak yalnızca kendisininkini; YK Başkanı, YK ve muhasebe hepsini görür ----------
   // Ortağın kendisi (yakını değil). Bilgilerinin resmi listeyle örtüşüp örtüşmediğine sunucu karar verir.
   const muavinOrtagi = () => ortakMi() && oturum?.rol === "uye" && !/Yakını/.test(oturum?.unvan || "");
-  const MUAVIN_GOREN = ["baskan", "yonetim", "muhasebe", "mudur"];
+  const MUAVIN_GOREN = ["baskan", "yonetim", "muhasebe"]; // müdür görmez (güvenlik raporu md. 3, 2026-12-13)
   const tlYaz = (n) => n === null || n === undefined || n === "" ? "—" : `${Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`;
   const bakiyeYaz = (n) => n === null || n === undefined || n === "" ? "—" : Number(n) === 0 ? "0,00 ₺" : `${tlYaz(Math.abs(Number(n)))} ${Number(n) > 0 ? "borç" : "alacak"}`;
   // PDF adresi kısa süreli; gelince dokunulacak bağlantı olur (telefon açılır pencereyi engellemesin)

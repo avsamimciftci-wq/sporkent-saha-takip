@@ -240,7 +240,7 @@ function gucluKod(onek: string) {
 }
 
 // ---------- Kodla girişte deneme sınırı ----------
-// Telefon başına 5, internet adresi başına 10 hatalı deneme → 30 dk kilit; tüm sistemde 1 saatte 100 hata → 1 saat kilit.
+// Telefon başına 5, internet adresi başına 10 hatalı deneme → 30 dk kilit; tüm sistemde 1 saatte 100 hata → YK Başkanına uyarı (kilit yok).
 const DENEME = { c: { sinir: 5, dk: 30 }, ip: { sinir: 10, dk: 30 }, genel: { sinir: 100, dk: 60 } } as const;
 const denemeAnahtarlari = (cihaz: string, ip: string) => [["c", "c:" + cihaz], ["ip", "ip:" + ip], ["genel", "genel"]] as const;
 async function denemeKontrol(cihaz: string, ip: string) {
@@ -258,7 +258,11 @@ async function denemeHata(cihaz: string, ip: string) {
     // Son hatadan 1 saat geçtiyse sayaç sıfırdan başlar
     const onceki = x && simdi - Date.parse(x.guncel) < 3600_000 ? x.hata : 0;
     const hata = onceki + 1, k = DENEME[tur];
-    const kilitle = hata >= k.sinir;
+    // Güvenlik raporu md. 5: sistem geneli sayaç kimseyi kilitlemez (kötü niyetli biri herkesi dışarıda bırakamasın); YK Başkanına uyarı gider
+    const kilitle = tur !== "genel" && hata >= k.sinir;
+    if (tur === "genel" && hata === k.sinir) {
+      await bildir(["baskan"], "⚠️ Çok sayıda hatalı giriş", `Son 1 saatte ${hata} hatalı kod denemesi oldu. Bir saldırı olabilir.`).catch(() => {});
+    }
     await db.from("giris_denemeleri").upsert({ anahtar, hata: kilitle ? 0 : hata, guncel: new Date(simdi).toISOString(),
       kilit_bitis: kilitle ? new Date(simdi + k.dk * 60000).toISOString() : null });
   }
@@ -370,6 +374,20 @@ async function ihtarBekleyenler() {
   return Object.entries(k).filter(([, x]: any) => x?.tarih && !x.sonuc && Date.parse(x.tarih) <= sinir).map(([no, x]: any) => ({ ortak_no: Number(no), ...x }));
 }
 // 5 günü dolan borç ihtarları: YK Başkanı ve muhasebeye her sabah 09.00'da (gunluk_gecikme), işaretlenene kadar sorulur (2026-12-13, kullanıcı isteği)
+// Saklama (aydınlatma metni md. 7, 2026-12-13 YK Başkanı kararı): borç kapandıktan 6 ay sonra ihtar kaydı silinir.
+// Kapanış: "Ödedi" işaretlendiği ya da hizmet yeniden açıldığı an. Hizmeti hâlâ durdurulmuş ortağın kaydı silinmez.
+const IHTAR_SAKLAMA_GUN = 182;
+async function ihtarTemizle() {
+  const k = (await ayarJson("borc_ihtar_kayit")) ?? {}, engelli = await hizmetEngelliler(), sinir = Date.now() - IHTAR_SAKLAMA_GUN * 864e5;
+  let silinen = 0;
+  for (const [no, x] of Object.entries(k) as [string, any][]) {
+    if (engelli[no]) continue;
+    const kapanis = x?.kapandi ?? (x?.sonuc === "odendi" ? x.sonuc_tarih : null);
+    if (kapanis && Date.parse(kapanis) < sinir) { delete k[no]; silinen++; }
+  }
+  if (silinen) await db.from("ayarlar").upsert({ ad: "borc_ihtar_kayit", deger: JSON.stringify(k) });
+  return silinen;
+}
 async function ihtarHatirlat() {
   const ib = await ihtarBekleyenler();
   return ib.length ? await bildir(MUAVIN_YUKLEYEN, "⏰ Borç ihtarı: 5 gün doldu", `${ib.length} ortağa gönderilen ihtarın süresi doldu. Ödeme yaptılar mı? Hesap Özetleri › Borçlu Ortaklar'dan işaretleyin.`, { sayfa: "muavinler" }) : 0;
@@ -636,7 +654,8 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
 // Muhasebe ya da YK Başkanı, programın ürettiği kodu ortağın kooperatifte kayıtlı telefonuna kendi telefonundan SMS ile gönderir.
 const SMS_GONDEREN: Rol[] = ["muhasebe", "baskan"];
 // Müdür SMS Giriş Kodları listesini görür ama kod göndermez; bildirimi almaz (2026-12-09, kullanıcı isteği)
-const SMS_GOREN: Rol[] = ["muhasebe", "baskan", "mudur"];
+// Güvenlik raporu md. 3 (2026-12-13, YK Başkanı kararı): müdür SMS taleplerini ve hesap özetlerini görmez
+const SMS_GOREN: Rol[] = ["muhasebe", "baskan"];
 const SMS_SURE_SAAT = 48, SMS_DENEME = 5;
 const smsKodOzeti = (id: number, kod: string) => rehberOzeti(`sms:${id}:${kod}`);
 // Bu telefonun bekleyen (henüz doğrulanmamış, süresi geçmemiş) talebi
@@ -717,7 +736,7 @@ async function giris(g: any, ip: string) {
   // TG Başkanı, TG üyeleri ve YK üyeleri: kişiye özel kod; ad, unvan ve görev listeden gelir, onay beklemez
   let tg: { ad: string; unvan: string; rol: Rol } | null = null;
   if (!rol && sifre) {
-    const { data: t } = await db.from("tg_uyeleri").select("ad, unvan, rol").eq("kod", sifre.toUpperCase().replace(/\s+/g, "")).maybeSingle();
+    const { data: t } = await db.from("tg_uyeleri").select("ad, unvan, rol").eq("kod", sifre.toUpperCase().replace(/[\s-]+/g, "")).maybeSingle();
     if (t) { tg = t; rol = t.rol; ad = t.ad; }
   }
   if (!rol) rol = await rolBul(g.kod);
@@ -778,7 +797,10 @@ async function giris(g: any, ip: string) {
 
 // Programa yeni katılan (onay beklemeden giren) YK Başkanına bildirilir; toplam kişi sayısıyla
 async function katildiBildir(ad: string, kim: string) {
-  const { count } = await db.from("uyeler").select("cihaz", { count: "exact", head: true }).eq("durum", "onayli").not("cihaz", "like", "test-%");
+  // Güvenlik raporu md. 9: deneme telefonları sunucu sırrı önekle tanınır
+  let sq = db.from("uyeler").select("cihaz", { count: "exact", head: true }).eq("durum", "onayli");
+  if (TEST_ONEK.length >= 12) sq = sq.not("cihaz", "like", `${TEST_ONEK}%`);
+  const { count } = await sq;
   await bildir(["baskan"], "✅ Programa yeni katılım", `${ad} (${kim}) SPORKENT ASİSTAN'a katıldı. Toplam ${count ?? "?"} kişi.`, { sayfa: "uyeler" });
 }
 
@@ -810,7 +832,7 @@ async function listeyleKarsilastir(r: any, ad: string, telefon: string) {
 // Muhasebe İletişim Programı'nın her ortak için çıkardığı faiz dökümü. Yükleme: muhasebe ve YK Başkanı (bilgisayardan, kodla).
 // Görme: YK Başkanı, YK ve muhasebe hepsini; ortak yalnızca kendisininkini (adı, numarası ve telefonu resmi listeyle eşleşirse).
 const MUAVIN_YUKLEYEN: Rol[] = ["baskan", "muhasebe"];
-const MUAVIN_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur"];
+const MUAVIN_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe"];
 const muavinYakinMi = (u: any) => /Yakını/.test(u?.unvan ?? "");
 // Ortağın kendisi mi, bilgileri resmi listeyle birebir örtüşüyor mu
 async function muavinHakki(u: any): Promise<{ hak: boolean; neden?: string; dogrulama?: boolean }> {
@@ -824,8 +846,8 @@ async function muavinHakki(u: any): Promise<{ hak: boolean; neden?: string; dogr
 }
 // Hesap Özeti'ni görebileceği ortak numaraları.
 // - Ortak: kendi numarası (adı, numarası ve telefonu resmi listeyle örtüşmeli); yakınlar göremez.
-// - YK Başkanı, YK, TG ve Denetim Kurulu üyesi: kişisel kod listesinde elle girilen numaralar, yoksa adının
-//   resmi ortak listesinde geçtiği numaralar (birden çok villası olan hepsini görür).
+// - YK Başkanı, YK, TG ve Denetim Kurulu üyesi: yalnız YK Başkanının Kişisel Kodlar'da onayladığı numaralar.
+//   Ada göre tahmin yok (güvenlik raporu md. 2): aynı isimli başka bir ortağın dökümü asla gösterilmez.
 async function hesapNolari(u: any): Promise<{ nolar: number[]; neden?: string; dogrulama?: boolean }> {
   if (u.rol === "uye" && u.ortak_no) {
     const h = await muavinHakki(u);
@@ -834,8 +856,7 @@ async function hesapNolari(u: any): Promise<{ nolar: number[]; neden?: string; d
   if (!(tgGibi(u) || u.rol === "baskan" || u.rol === "yonetim")) return { nolar: [] };
   const { data: k } = await db.from("tg_uyeleri").select("hesap_nolari").eq("ad", u.ad).maybeSingle();
   if (Array.isArray(k?.hesap_nolari) && k.hesap_nolari.length) return { nolar: [...k.hesap_nolari].sort((a: number, b: number) => a - b) };
-  const { data } = await db.from("ortak_rehberi").select("no").eq("ad_ozet", await rehberOzeti(adNorm(u.ad)));
-  return { nolar: (data ?? []).map((x: any) => x.no).sort((a: number, b: number) => a - b) };
+  return { nolar: [], neden: "Ortak numaranız henüz tanımlanmamış. YK Başkanından Kişisel Kodlar bölümünde eklemesini isteyin." };
 }
 // Bilgisayardan yükleme kodu: 30 dakika geçerli; hatalı denemeler kodla girişteki gibi sınırlanır
 async function muavinKodu(g: any, ip: string) {
@@ -1186,8 +1207,9 @@ async function davetKoduDogrula(no: number, kod: string) {
   if (!d || d.deneme >= DAVET_DENEME) {
     throw new Hata("Bu ortak numarası için geçerli bir davet kodu yok. Kooperatif yönetiminden davet isteyin.", 403);
   }
-  if (!/^\d{6}$/.test(kod) || d.kod_ozet !== await davetOzeti(no, kod)) {
-    await db.from("davet_kodlari").update({ deneme: d.deneme + 1 }).eq("id", d.id);
+  const { data: hak } = await db.from("davet_kodlari").update({ deneme: d.deneme + 1 }).eq("id", d.id).eq("deneme", d.deneme).select("id");
+  if (!hak?.length) throw new Hata("Lütfen birkaç saniye sonra tekrar deneyin.", 409);
+  if (!/^\d{6}$/.test(kod) || !esitMi(d.kod_ozet, await davetOzeti(no, kod))) {
     const kalan = DAVET_DENEME - d.deneme - 1;
     throw new Hata(kalan > 0 ? `Davet kodu hatalı. Size gönderilen mesajdaki 6 haneli kodu yazın (${kalan} deneme hakkınız kaldı).`
       : "Davet kodu çok kez hatalı yazıldı ve geçersiz oldu. Kooperatif yönetiminden yeni davet isteyin.", 403);
@@ -2987,6 +3009,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
           }
         }
       }
+      // Saklama süresi için borcun kapandığı an (aydınlatma metni md. 7: kapandıktan 6 ay sonra silinir)
+      if (!g.engel && onceki) {
+        const ik = (await ayarJson("borc_ihtar_kayit")) ?? {};
+        if (ik[no]) { ik[no] = { ...ik[no], kapandi: new Date().toISOString() }; await db.from("ayarlar").upsert({ ad: "borc_ihtar_kayit", deger: JSON.stringify(ik) }); }
+      }
       return { hizmet_engel: l, kapanan, su_ac: suAc };
     }
 
@@ -3437,7 +3464,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- SMS ile doğrulama ----------
     case "sms_bekleyenler": {
-      if (!SMS_GOREN.includes(rol)) throw new Hata("SMS Giriş Kodlarını muhasebe, YK Başkanı ve müdür görür.", 403);
+      if (!SMS_GOREN.includes(rol)) throw new Hata("SMS Giriş Kodlarını muhasebe ve YK Başkanı görür.", 403);
       // YK Başkanının özel davetiyle gelenler yalnız YK Başkanında görünür
       let q1 = db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at, yalniz_baskan")
         .is("dogrulandi_at", null).gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("created_at", { ascending: false });
@@ -3499,9 +3526,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (t.suresi_doldu) throw new Hata("Kodun süresi doldu. “Yeni kod iste”ye dokunun.");
       if (!t.kod_ozet) throw new Hata("Kodunuz henüz gönderilmedi. Muhasebe SMS gönderince buraya yazın.");
       if (t.deneme >= SMS_DENEME) throw new Hata("Çok fazla yanlış deneme yapıldı. “Yeni kod iste”ye dokunun.");
+      // Güvenlik raporu md. 6: deneme hakkı kontrolden ÖNCE ve koşullu harcanır; aynı anda gelen istekler aynı hakkı kullanamaz
+      const { data: hak } = await db.from("sms_dogrulama").update({ deneme: t.deneme + 1 }).eq("id", t.id).eq("deneme", t.deneme).select("id");
+      if (!hak?.length) throw new Hata("Lütfen birkaç saniye sonra tekrar deneyin.", 409);
       const kod = String(g.kod ?? "").replace(/\D/g, "");
       if (kod.length !== 6 || !esitMi(await smsKodOzeti(t.id, kod), t.kod_ozet)) {
-        await db.from("sms_dogrulama").update({ deneme: t.deneme + 1 }).eq("id", t.id);
         const kalan = SMS_DENEME - t.deneme - 1;
         throw new Hata(kalan > 0 ? `Kod yanlış. ${kalan} deneme hakkınız kaldı.` : "Kod yanlış. Deneme hakkınız bitti; “Yeni kod iste”ye dokunun.");
       }
@@ -3785,13 +3814,31 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "tg_listesi": {
       yonetici();
-      const { data, error } = await db.from("tg_uyeleri").select("ad, unvan, kod, rol").order("rol", { ascending: false }).order("id");
+      const { data, error } = await db.from("tg_uyeleri").select("id, ad, unvan, kod, rol, hesap_nolari").order("rol", { ascending: false }).order("id");
       if (error) throw error;
+      // Hesap numarası tanımlı olmayanlara öneri: adının resmi ortak listesinde geçtiği numaralar (YK Başkanı doğrulayıp kaydeder)
+      for (const t of data ?? []) {
+        if (Array.isArray(t.hesap_nolari) && t.hesap_nolari.length) continue;
+        const { data: r } = await db.from("ortak_rehberi").select("no").eq("ad_ozet", await rehberOzeti(adNorm(t.ad)));
+        (t as any).aday_nolar = (r ?? []).map((x: any) => x.no).sort((a: number, b: number) => a - b);
+      }
       const { data: k } = await db.from("uyeler").select("ad").in("rol", ["uye", "yonetim"]).eq("durum", "onayli");
       const giren = new Set((k ?? []).map((x: any) => x.ad));
       return { tg: (data ?? []).map((t: any) => ({ ...t, kullaniliyor: giren.has(t.ad) })) };
     }
 
+
+    case "tg_hesap_kaydet": {
+      // YK Başkanı: YK/TG üyesinin hesap özetini görebileceği ortak numaraları (güvenlik raporu md. 2)
+      yonetici();
+      const id = Number(g.id);
+      const nolar = [...new Set((Array.isArray(g.nolar) ? g.nolar : []).map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= 9999).sort((a, b) => a - b).slice(0, 10);
+      if (!Number.isInteger(id)) throw new Hata("Kişi bulunamadı.");
+      const { data, error } = await db.from("tg_uyeleri").update({ hesap_nolari: nolar.length ? nolar : null }).eq("id", id).select("id, hesap_nolari").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Hata("Kişi bulunamadı.", 404);
+      return { hesap_nolari: data.hesap_nolari ?? [] };
+    }
 
     case "kodlar": {
       yonetici();
@@ -4185,7 +4232,8 @@ Deno.serve(async (req) => {
     if (g.eylem === "gunluk_gecikme") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
       const ihtar = await ihtarHatirlat().catch((e) => ({ hata: String(e) }));
-      return yanit({ ...(await gunlukGecikme()), ihtar });
+      const ihtar_silinen = await ihtarTemizle().catch((e) => ({ hata: String(e) }));
+      return yanit({ ...(await gunlukGecikme()), ihtar, ihtar_silinen });
     }
     if (g.eylem === "aylik_rapor") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);

@@ -2,7 +2,7 @@
 // Kodları, veritabanının bütün tablolarını, fotoğrafları ve gizli dosyaları
 // OneDrive › SPORKENT İŞLETME KOOPERATİFİ › SPORKENT ASİSTAN PROGRAMI YEDEĞİ › <tarih> klasörüne kopyalar.
 // Windows Görev Zamanlayıcı her hafta çalıştırır; elle de çalıştırılabilir:  node yedekle.mjs
-import { execSync } from "child_process";
+import { execSync, spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -29,7 +29,14 @@ function sqlOku(sql) {
     { cwd: PROJE, stdio: ["ignore", "pipe", "pipe"], shell: true, env: { ...process.env, SUPABASE_DB_PASSWORD: sifre || "" } }).toString();
   return JSON.parse(cikti.slice(cikti.indexOf("{"))).rows || [];
 }
+// Güvenlik raporu md. 7 (2026-12-13): yedek parolalı 7z olarak saklanır, açık hâli silinir.
+// Parola yalnız bu bilgisayarın ortam değişkenindedir (SPORKENT_YEDEK_PAROLASI); depoda ya da yedeğin yanında tutulmaz.
+const PAROLA = process.env.SPORKENT_YEDEK_PAROLASI || "";
+const SEVENZIP = process.env.SEVENZIP || "C:/Program Files/7-Zip/7z.exe";
+const NOT_ADI = "OKUBENI - Yeniden kurulum.md";
 async function main() {
+  if (PAROLA.length < 12) throw new Error("SPORKENT_YEDEK_PAROLASI tanımlı değil ya da 12 karakterden kısa; yedek alınmadı.");
+  if (!fs.existsSync(SEVENZIP)) throw new Error(`7-Zip bulunamadı (${SEVENZIP}); yedek alınmadı.`);
   let TABLOLAR = TABLOLAR_ESKI, SAYACLI = SAYACLI_ESKI;
   try {
     TABLOLAR = sqlOku("select table_name t from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1").map((x) => x.t);
@@ -110,15 +117,27 @@ async function main() {
     if (fs.existsSync(k)) fs.copyFileSync(k, path.join(d4, path.basename(f)));
   }
 
-  // Kurulum notu: bir önceki yedekten kopyalanır
-  const notAdi = "OKUBENI - Yeniden kurulum.md";
-  const onceki = fs.readdirSync(KOK).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && x !== tarih && fs.existsSync(path.join(KOK, x, notAdi))).sort().pop();
-  if (onceki) {
-    const metin = fs.readFileSync(path.join(KOK, onceki, notAdi), "utf8").replace(/Yedek tarihi: [^\n]*/, `Yedek tarihi: ${tarih.split("-").reverse().join(".")}`);
-    fs.writeFileSync(path.join(HEDEF, notAdi), metin);
+  // Kurulum notu: yedek klasörünün kökünde durur (7z dışında da okunabilsin); yoksa eski açık yedek klasöründen bir kez taşınır
+  const kokNot = path.join(KOK, NOT_ADI);
+  if (!fs.existsSync(kokNot)) {
+    const onceki = fs.readdirSync(KOK).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && x !== tarih && fs.existsSync(path.join(KOK, x, NOT_ADI))).sort().pop();
+    if (onceki) fs.copyFileSync(path.join(KOK, onceki, NOT_ADI), kokNot);
+  }
+  if (fs.existsSync(kokNot)) {
+    const metin = fs.readFileSync(kokNot, "utf8").replace(/Yedek tarihi: [^\n]*/, `Yedek tarihi: ${tarih.split("-").reverse().join(".")}`);
+    fs.writeFileSync(kokNot, metin); fs.writeFileSync(path.join(HEDEF, NOT_ADI), metin);
   }
 
-  yaz(`Yedek alındı: ${tarih} · ${Object.values(ozet).reduce((a, b) => a + b, 0)} kayıt (${Object.entries(ozet).map(([t, n]) => `${t} ${n}`).join(", ")}) · ${foto} dosya (fotoğraf, PDF, Excel)`);
+  // Parolalı 7z (-mhe=on dosya adlarını da şifreler); arşiv denetlenmeden açık klasör silinmez
+  const arsiv = HEDEF + ".7z";
+  if (fs.existsSync(arsiv)) fs.rmSync(arsiv, { force: true });
+  const a = spawnSync(SEVENZIP, ["a", "-t7z", "-mhe=on", "-mx=5", `-p${PAROLA}`, arsiv, HEDEF], { stdio: "ignore" });
+  if (a.status !== 0) throw new Error(`7z arşivi oluşturulamadı (çıkış ${a.status}); açık yedek klasörü silinmedi.`);
+  const t = spawnSync(SEVENZIP, ["t", `-p${PAROLA}`, arsiv], { stdio: "ignore" });
+  if (t.status !== 0) throw new Error("7z arşivi denetlenemedi; açık yedek klasörü silinmedi.");
+  fs.rmSync(HEDEF, { recursive: true, force: true });
+
+  yaz(`Yedek alındı: ${tarih} · ${Object.values(ozet).reduce((a, b) => a + b, 0)} kayıt (${Object.entries(ozet).map(([t, n]) => `${t} ${n}`).join(", ")}) · ${foto} dosya (fotoğraf, PDF, Excel) · parolalı 7z`);
 }
 
 main().catch((e) => { yaz(`HATA: yedek alınamadı: ${e.message}`); process.exit(1); });
