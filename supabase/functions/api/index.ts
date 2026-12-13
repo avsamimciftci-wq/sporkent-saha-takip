@@ -3048,22 +3048,25 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!MIS_GOREN.includes(rol)) throw new Hata("Muhasebe Rutin İşleri YK Başkanı, YK üyeleri, müdür ve muhasebe görür.", 403);
       const ay = ayGecerli(g.ay) ? String(g.ay) : sonGun(new Date(), 0).slice(0, 7);
       const kalemler = await misKalemleri();
-      const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at, yapan").eq("ay", ay);
-      const d = new Map((data ?? []).map((x: any) => [x.kalem, x]));
-      const ek = (kod: string) => ({ yapildi_at: d.get(kod)?.yapildi_at ?? null, yapan: d.get(kod)?.yapildi_at ? d.get(kod)?.yapan ?? null : null });
+      // Aylık işaretler "YYYY-AA", haftalık işlerinkiler "YYYY-AA-GG"
+      const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan").or(`ay.eq.${ay},ay.like.${ay}-*`);
+      const d = new Map((data ?? []).map((x: any) => [x.ay + "|" + x.kalem, x]));
+      const ek = (kod: string, an = ay) => { const x = d.get(an + "|" + kod); return { yapildi_at: x?.yapildi_at ?? null, yapan: x?.yapildi_at ? x?.yapan ?? null : null }; };
       // Sonraki aylara ait "yapıldı" işaretleri: birleşik listede ileri tarihli kalemler için
-      const { data: ileri } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan").gt("ay", ay).not("yapildi_at", "is", null).limit(500);
+      const { data: ileri } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan").gt("ay", ay + "-99").not("yapildi_at", "is", null).limit(500);
       return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan", ileri_isaretler: ileri ?? [],
-        odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod) })),
+        odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod, o.anahtar) })),
+        // YK Başkanı düzenleme formu için her işin tekrar bilgisi
+        kalem_bilgi: rol === "baskan" ? Object.fromEntries(kalemler.map((k) => [k.kod, { ad: k.ad, gun: k.gun, ayin_sonu: k.ayin_sonu, aylar: k.aylar ?? [], yil: k.yil, hafta_gunu: k.hafta_gunu }])) : undefined,
         // Tarihi seçilmemiş rutin işler (tarihi seçilenler ödemelerle birlikte, son güne göre)
         rutin: kalemler.filter((k) => k.tur === "rutin" && !misTarihli(k)).map((r) => ({ kod: r.kod, metin: r.ad, sira: r.sira, ...ek(r.kod) })),
         // Bütün ödeme kalemleri (o ay olmayanlar da): takvimin altındaki yıllık liste ve Ayarlar ve Veri Girişi
-        tum_odemeler: MIS_GOREN.includes(rol) ? kalemler.filter((k) => k.tur === "odeme" && misTarihli(k)).map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], yil: o.yil, onceden: o.onceden ?? 1, sira: o.sira, periyot: misPeriyot(o.aylar, o.yil) })) : undefined };
+        tum_odemeler: MIS_GOREN.includes(rol) ? kalemler.filter((k) => k.tur === "odeme" && misTarihli(k) && !k.hafta_gunu).map((o) => ({ kod: o.kod, ad: o.ad, gun: o.gun, ayin_sonu: o.ayin_sonu, aylar: o.aylar ?? [], yil: o.yil, onceden: o.onceden ?? 1, sira: o.sira, periyot: misPeriyot(o.aylar, o.yil) })) : undefined };
     }
 
     case "mis_isaretle": {
       if (!MIS_ISARETLEYEN.includes(rol)) throw new Hata("İşleri yalnız muhasebe ve müdür “yapıldı” diye işaretler.", 403);
-      if (!ayGecerli(g.ay)) throw new Hata("Ay geçersiz.");
+      if (!isaretAyGecerli(g.ay)) throw new Hata("Ay geçersiz.");
       const kod = temiz(g.kod, 40);
       const { data: k } = await db.from("muhasebe_kalemleri").select("kod, ad").eq("kod", kod).maybeSingle();
       if (!k) throw new Hata("Kalem bulunamadı.");
@@ -3087,15 +3090,26 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const { data: s } = await db.from("muhasebe_kalemleri").select("sira").order("sira", { ascending: false }).limit(1);
         // Tekrar (2026-12-12): "ay" her ay o gün; "yil" her yıl o gün ve ay; "bir" yalnız o tarihte bir kez
         // Varsayılan "bir" (2026-12-12): tekrarlanmaz. Tarihsiz tek seferlik iş yalnız bu ay görünür. "ay": seçilen aylarda (hepsi seçiliyse her ay)
-        const tekrar = ["ay", "yil", "bir"].includes(g.tekrar) ? g.tekrar : "bir";
+        const tekrar = ["ay", "yil", "bir", "hafta"].includes(g.tekrar) ? g.tekrar : "bir";
         if (tekrar === "yil" && !tarih) throw new Hata("Tarih seçin.");
+        const hafta = Number(g.hafta_gunu);
+        if (tekrar === "hafta" && !(Number.isInteger(hafta) && hafta >= 1 && hafta <= 7)) throw new Hata("Haftanın hangi günü olduğunu seçin.");
         const [ty, tm, tg] = tarih ? tarih.split("-").map(Number) : [Number(sonGun(new Date(), 0).slice(0, 4)), Number(sonGun(new Date(), 0).slice(5, 7)), null];
         const secAy = Array.isArray(g.aylar) ? [...new Set(g.aylar.map(Number).filter((x: number) => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a: any, b: any) => a - b) as number[] : [];
         const ayDizi = tekrar === "ay" ? (secAy.length && secAy.length < 12 ? secAy : null) : [tm];
-        const { error } = await db.from("muhasebe_kalemleri").insert({ kod: "k" + crypto.randomUUID().slice(0, 8), tur: "rutin", ad, sira: (s?.[0]?.sira ?? 0) + 1,
-          gun: tg, ayin_sonu: false, aylar: ayDizi, yil: tekrar === "bir" ? ty : null });
+        const alanlar = tekrar === "hafta" ? { ad, gun: null, ayin_sonu: false, aylar: null, yil: null, hafta_gunu: hafta }
+          : { ad, gun: tekrar === "ay" && g.ayin_sonu === true ? null : tg, ayin_sonu: tekrar === "ay" && g.ayin_sonu === true, aylar: ayDizi, yil: tekrar === "bir" ? ty : null, hafta_gunu: null };
+        // Düzenleme (2026-12-13, kullanıcı isteği): mevcut işin adı ve tekrarı değişir; türü, sırası ve geçmiş işaretleri korunur
+        if (g.kod) {
+          const kod = temiz(g.kod, 40);
+          const { data: d, error } = await db.from("muhasebe_kalemleri").update(alanlar).eq("kod", kod).select("kod").maybeSingle();
+          if (error) throw error;
+          if (!d) throw new Hata("İş bulunamadı.", 404);
+          return { tamam: true };
+        }
+        const { error } = await db.from("muhasebe_kalemleri").insert({ kod: "k" + crypto.randomUUID().slice(0, 8), tur: "rutin", sira: (s?.[0]?.sira ?? 0) + 1, ...alanlar });
         if (error) throw error;
-        const ne = tekrar === "bir" ? (tarih ? ` · ${tarih.split("-").reverse().join(".")} (bir kez)` : "") : tekrar === "yil" ? ` · her yıl ${tg} ${MIS_AY_ADI[tm! - 1]}`
+        const ne = tekrar === "hafta" ? ` · her hafta ${MIS_GUN_ADI[hafta - 1]}` : tekrar === "bir" ? (tarih ? ` · ${tarih.split("-").reverse().join(".")} (bir kez)` : "") : tekrar === "yil" ? ` · her yıl ${tg} ${MIS_AY_ADI[tm! - 1]}`
           : `${tg ? ` · her ayın ${tg}'i` : " · her ay"}${ayDizi ? ` (${ayDizi.map((a) => MIS_AY_ADI[a - 1]).join(", ")})` : ""}`;
         await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${ne}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
         return { tamam: true };
@@ -3133,9 +3147,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // YK Başkanı: Muhasebe Rutin İşlerde bir işin tarihini seçer (her ay o gün; yılda bir olanlarda ay da değişir)
       yonetici();
       const kod = temiz(g.kod, 40);
-      const { data: k } = await db.from("muhasebe_kalemleri").select("kod, aylar, yil").eq("kod", kod).maybeSingle();
+      const { data: k } = await db.from("muhasebe_kalemleri").select("kod, aylar, yil, hafta_gunu").eq("kod", kod).maybeSingle();
       if (!k) throw new Hata("Kalem bulunamadı.");
       const tarih = String(g.tarih ?? "");
+      if (k.hafta_gunu && /^\d{4}-\d{2}-\d{2}$/.test(tarih)) {
+        const [hy, hm, hd] = tarih.split("-").map(Number);
+        await db.from("muhasebe_kalemleri").update({ hafta_gunu: (new Date(Date.UTC(hy, hm - 1, hd)).getUTCDay() + 6) % 7 + 1 }).eq("kod", kod);
+        return { tamam: true };
+      }
       if (!tarih) { await db.from("muhasebe_kalemleri").update({ gun: null, ayin_sonu: false }).eq("kod", kod); return { tamam: true }; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih)) throw new Hata("Tarih seçin.");
       const [y, m, d] = tarih.split("-").map(Number);
@@ -3984,35 +4003,49 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
 // yalnız muhasebe ve müdür "yapıldı" işaretler; YK Başkanı ekler, siler, tarih seçer. Hatırlatma son günden 1 gün önce dördüne de gider.
 const MIS_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "muhasebe"];
 const MIS_ISARETLEYEN: Rol[] = ["muhasebe", "mudur"];
-const misTarihli = (k: { gun: number | null; ayin_sonu: boolean }) => !!(k.gun || k.ayin_sonu);
+const misTarihli = (k: { gun: number | null; ayin_sonu: boolean; hafta_gunu?: number | null }) => !!(k.gun || k.ayin_sonu || k.hafta_gunu);
+const MIS_GUN_ADI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+// "YYYY-AA" ya da haftalık işler için "YYYY-AA-GG" (o haftanın tarihi)
+const isaretAyGecerli = (ay: unknown) => ayGecerli(ay) || (/^\d{4}-\d{2}-\d{2}$/.test(String(ay ?? "")) && ayGecerli(String(ay).slice(0, 7)));
 const MIS_AY_ADI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const ayGecerli = (ay: unknown) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ay ?? ""));
-const misPeriyot = (aylar: number[] | null, yil?: number | null) => yil ? `Yalnız ${yil}${aylar?.length ? " " + aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ") : ""} (bir kez)`
+const misPeriyot = (aylar: number[] | null, yil?: number | null, hafta?: number | null) => hafta ? `Her hafta ${MIS_GUN_ADI[hafta - 1]}` : yil ? `Yalnız ${yil}${aylar?.length ? " " + aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ") : ""} (bir kez)`
   : !aylar?.length ? "Her ay" : aylar.length === 1 ? `Yılda bir (${MIS_AY_ADI[aylar[0] - 1]})` : aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ");
 async function misKalemleri(tur?: "rutin" | "odeme") {
-  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira").order("sira").order("created_at");
+  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira, hafta_gunu").order("sira").order("created_at");
   if (tur) q = q.eq("tur", tur);
   const { data, error } = await q; if (error) throw error;
-  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number }[];
+  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number; hafta_gunu: number | null }[];
 }
 function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemleri>>) {
   const [y, m] = ay.split("-").map(Number);
   const ayinSonu = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return kalemler.filter((o) => misTarihli(o) && (!o.yil || o.yil === y) && (!o.aylar?.length || o.aylar.includes(m))).map((o) => {
-    const gun = o.ayin_sonu || !o.gun ? ayinSonu : Math.min(o.gun, ayinSonu);
-    const son_gun = `${ay}-${String(gun).padStart(2, "0")}`;
+  const satir = (o: typeof kalemler[number], son_gun: string, anahtar: string) => {
     const onceden = o.onceden && o.onceden > 0 ? o.onceden : 1;
-    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar, o.yil), son_gun, onceden, hatirlatma: sonGun(son_gun + "T00:00:00Z", -onceden) };
-  }).sort((a, b) => a.son_gun.localeCompare(b.son_gun));
+    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar, o.yil, o.hafta_gunu), son_gun, onceden, anahtar, hatirlatma: sonGun(son_gun + "T00:00:00Z", -onceden) };
+  };
+  // Haftalık işler: ayın içindeki her o gün ayrı satır; işaret anahtarı o günün tarihi
+  const haftalik = kalemler.filter((o) => o.hafta_gunu).flatMap((o) => {
+    const gunler: string[] = [];
+    for (let d = 1; d <= ayinSonu; d++) {
+      const hg = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7 + 1;
+      if (hg === o.hafta_gunu) gunler.push(`${ay}-${String(d).padStart(2, "0")}`);
+    }
+    return gunler.map((t) => satir(o, t, t));
+  });
+  return [...haftalik, ...kalemler.filter((o) => !o.hafta_gunu && misTarihli(o) && (!o.yil || o.yil === y) && (!o.aylar?.length || o.aylar.includes(m))).map((o) => {
+    const gun = o.ayin_sonu || !o.gun ? ayinSonu : Math.min(o.gun, ayinSonu);
+    return satir(o, `${ay}-${String(gun).padStart(2, "0")}`, ay);
+  })].sort((a, b) => a.son_gun.localeCompare(b.son_gun));
 }
 // Her sabah 09.00: yarın son günü olan ve yapıldı işaretlenmemiş ödemeler için muhasebeye ve YK'ya hatırlatma
 async function misGecikmeBildir() {
   const dun = sonGun(new Date(), -1), ay = dun.slice(0, 7), kalemler = await misKalemleri();
   const gecen = misOdemeleri(ay, kalemler).filter((o) => o.son_gun === dun);
   if (!gecen.length) return { rutin_gecikme: 0 };
-  const { data } = await db.from("muhasebe_is_takip").select("kalem, yapildi_at").eq("ay", ay).in("kalem", gecen.map((o) => o.kod));
-  const yapildi = new Set((data ?? []).filter((x: any) => x.yapildi_at).map((x: any) => x.kalem));
-  const yapilmayan = gecen.filter((o) => !yapildi.has(o.kod));
+  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at").in("ay", [...new Set(gecen.map((o) => o.anahtar))]).in("kalem", gecen.map((o) => o.kod));
+  const yapildi = new Set((data ?? []).filter((x: any) => x.yapildi_at).map((x: any) => x.ay + "|" + x.kalem));
+  const yapilmayan = gecen.filter((o) => !yapildi.has(o.anahtar + "|" + o.kod));
   if (!yapilmayan.length) return { rutin_gecikme: 0 };
   await bildir(MIS_GOREN, yapilmayan.length === 1 ? `⚠ Süresinde yapılmadı: ${yapilmayan[0].ad}`.slice(0, 80) : `⚠ ${yapilmayan.length} rutin iş süresinde yapılmadı`,
     `${yapilmayan.map((o) => `• ${o.ad}`).join("\n")}\nSon gün dündü; Muhasebe Rutin İşler'de “yapıldı” işaretlenmedi.`.slice(0, 400), { sayfa: "muhasebe-rutin" });
@@ -4022,9 +4055,9 @@ async function misOdemeHatirlat() {
   await misGecikmeBildir().catch(() => {});
   const bugun = sonGun(new Date(), 0), kalemler = await misKalemleri();
   const aylar = [0, 1, 2].map((n) => sonGun(new Date(), 0).slice(0, 7)).map((a, n) => { const [y, m] = a.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); });
-  const yaklasan = aylar.flatMap((ay) => misOdemeleri(ay, kalemler).filter((o) => o.hatirlatma === bugun).map((o) => ({ ...o, ay })));
+  const yaklasan = aylar.flatMap((ay) => misOdemeleri(ay, kalemler).filter((o) => o.hatirlatma === bugun).map((o) => ({ ...o, ay: o.anahtar })));
   if (!yaklasan.length) return { odeme_hatirlatma: 0 };
-  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan, hatirlatildi_at").in("ay", aylar).in("kalem", yaklasan.map((o) => o.kod));
+  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan, hatirlatildi_at").in("ay", [...new Set(yaklasan.map((o) => o.ay))]).in("kalem", yaklasan.map((o) => o.kod));
   const durum = new Map((data ?? []).map((x: any) => [x.ay + "|" + x.kalem, x]));
   const gidecek = yaklasan.filter((o) => !durum.get(o.ay + "|" + o.kod)?.yapildi_at && !durum.get(o.ay + "|" + o.kod)?.hatirlatildi_at);
   if (!gidecek.length) return { odeme_hatirlatma: 0 };

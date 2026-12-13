@@ -6114,7 +6114,7 @@ ${f.ham.value.trim()}`;
   // "Yapıldı"yı yalnız muhasebe ve müdür işaretler. Son günden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
   function misCiz() {
     const v = misVeri, buAy = v.bugun.slice(0, 7), k = $("#mistakip"), duzen = v.duzenler;
-    const tarihli = v.tum_odemeler ? misBirlesik(v, v.odemeler) : v.odemeler.map((x) => ({ ...x, ay: v.ay }));
+    const tarihli = v.tum_odemeler ? misBirlesik(v, v.odemeler) : v.odemeler.map((x) => ({ ...x, ay: x.anahtar || v.ay }));
     const tarihsiz = v.rutin.map((x) => ({ kod: x.kod, ad: x.metin, ay: v.ay, yapildi_at: x.yapildi_at, yapan: x.yapan, tarihsiz: true }));
     const buAyki = [...v.odemeler, ...v.rutin], yapilan = buAyki.filter((x) => x.yapildi_at).length;
     const durum = (x) => {
@@ -6130,10 +6130,11 @@ ${f.ham.value.trim()}`;
       : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
     const tarihYaz = (x) => x.tarihsiz ? `<span class="mis-tarihsiz">📅 Tarih seçilmedi</span>`
       : `Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b> · ${kac(x.periyot || "Her ay")}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}`;
-    const satir = (x) => `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
+    const satir = (x) => duzen && misDuzen === x.kod + "|" + x.ay ? misFormHtml(x.kod) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
         ${tus(x)}
         <div class="mis-yazi"><b>${kac(x.ad)}</b><small>${tarihYaz(x)}</small>${durum(x)}</div>
-        ${duzen ? `<label class="mis-takvim" title="Tarih seç">📅<input type="date" data-mis-tarih="${x.kod}" value="${x.son_gun || ""}" aria-label="Yapılacağı tarih"></label>
+        ${duzen ? `<button type="button" class="mis-duzenle" data-mis-duzenle="${x.kod}|${x.ay}" aria-label="Değiştir" title="Değiştir">✏️</button>
+          <label class="mis-takvim" title="Tarih seç">📅<input type="date" data-mis-tarih="${x.kod}" value="${x.son_gun || ""}" aria-label="Yapılacağı tarih"></label>
           <button type="button" class="mis-sil" data-mis-sil="${x.kod}" aria-label="Sil">×</button>` : ""}
       </div>`;
     k.innerHTML = `<h2 class="mis-sayfa-baslik">📋 Muhasebe Rutin İşler</h2>
@@ -6144,19 +6145,36 @@ ${f.ham.value.trim()}`;
       </div>
       <p class="mis-ozet">📋 ${misAyAdi(v.ay)}: <b>${buAyki.length} iş var, ${yapilan} tanesi yapıldı</b></p>
       ${tarihli.length + tarihsiz.length ? [...tarihli, ...tarihsiz].map(satir).join("") : `<p class="bos">Bu ay iş yok.</p>`}
-      ${duzen ? `<form class="kart mis-ekle" data-mis-ekle>
-        <h3 style="margin:0">➕ Yeni iş ekle</h3>
-        <textarea name="ad" rows="2" maxlength="300" placeholder="Yapılacak iş" required></textarea>
-        <!-- 2026-12-12 (kullanıcı isteği): iş varsayılan olarak tekrarlanmaz; "Bu iş tekrarlanacak" tuşuna basılınca sıklık ve aylar seçilir -->
-        <button type="button" class="ikincil mis-tekrar-ac" data-mis-tekrar-ac aria-pressed="false">🔁 Bu iş tekrarlanacak</button>
-        <fieldset class="mis-tekrar" data-mis-tekrar-panel hidden><legend>Ne zaman tekrarlanacak?</legend>
-          <label><input type="radio" name="sik" value="ay" checked> Her ay (seçilen günde)</label>
+      ${duzen ? misFormHtml(null) : ""}`;
+  }
+  // Yeni iş ve düzenleme formu (2026-12-13: ✏️ ile mevcut iş değiştirilir; "Her hafta" seçeneği eklendi)
+  const MIS_GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+  function misFormHtml(kod) {
+    const k = kod ? misVeri.kalem_bilgi?.[kod] || {} : {}, bugun = misVeri.bugun;
+    // Kayıttan tekrar türü: haftalık → hafta; tek yıla ait → bir kez; tek ay + gün → her yıl; gerisi → her ay
+    const sik = !kod ? "bir" : k.hafta_gunu ? "hafta" : k.yil ? "bir" : k.aylar?.length === 1 && (k.gun || k.ayin_sonu) ? "yil" : "ay";
+    const ayl = k.aylar?.length ? k.aylar : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    const y = k.yil || Number(bugun.slice(0, 4)), m = k.aylar?.length === 1 ? k.aylar[0] : Number(bugun.slice(5, 7));
+    const tarih = k.gun ? `${y}-${String(m).padStart(2, "0")}-${String(k.gun).padStart(2, "0")}` : "";
+    const tekrarli = sik !== "bir";
+    return `<form class="kart mis-ekle${kod ? " mis-duzen-form" : ""}" data-mis-ekle ${kod ? `data-kod="${kac(kod)}"` : ""}>
+        <h3 style="margin:0">${kod ? "✏️ İşi değiştir" : "➕ Yeni iş ekle"}</h3>
+        <textarea name="ad" rows="2" maxlength="300" placeholder="Yapılacak iş" required>${kac(k.ad || "")}</textarea>
+        <button type="button" class="ikincil mis-tekrar-ac" data-mis-tekrar-ac aria-pressed="${tekrarli}">${tekrarli ? "✖ Tekrarlanmasın" : "🔁 Bu iş tekrarlanacak"}</button>
+        <fieldset class="mis-tekrar" data-mis-tekrar-panel ${tekrarli ? "" : "hidden"}><legend>Ne zaman tekrarlanacak?</legend>
+          <label><input type="radio" name="sik" value="hafta" ${sik === "hafta" ? "checked" : ""}> Her hafta</label>
+          <div class="mis-hafta" data-mis-hafta><small>Haftanın hangi günü?</small>
+            <select name="hafta_gunu">${MIS_GUNLER.map((g, i) => `<option value="${i + 1}" ${(k.hafta_gunu || 1) === i + 1 ? "selected" : ""}>${g}</option>`).join("")}</select></div>
+          <label><input type="radio" name="sik" value="ay" ${sik === "ay" || (sik === "bir") ? "checked" : ""}> Her ay (seçilen günde)</label>
           <div class="mis-aylar" data-mis-aylar><small>Hangi aylarda?</small>
-            ${AYLAR.map((a, i) => `<label><input type="checkbox" name="ay" value="${i + 1}" checked>${a.slice(0, 3)}</label>`).join("")}</div>
-          <label><input type="radio" name="sik" value="yil"> Her yıl (seçilen gün ve ayda)</label>
+            ${AYLAR.map((a, i) => `<label><input type="checkbox" name="ay" value="${i + 1}" ${ayl.includes(i + 1) ? "checked" : ""}>${a.slice(0, 3)}</label>`).join("")}
+            <label class="mis-ay-sonu"><input type="checkbox" name="son" ${k.ayin_sonu ? "checked" : ""}> Ayın son günü</label></div>
+          <label><input type="radio" name="sik" value="yil" ${sik === "yil" ? "checked" : ""}> Her yıl (seçilen gün ve ayda)</label>
         </fieldset>
-        <div class="ip-r"><label>Tarih <small data-mis-tarih-not>(hatırlatılacağı gün)</small><input type="date" name="tarih"></label><button type="submit" class="ana-dugme">Ekle</button></div>
-      </form>` : ""}`;
+        <div class="ip-r"><label data-mis-tarih-kutu>Tarih <small data-mis-tarih-not>(hatırlatılacağı gün)</small><input type="date" name="tarih" value="${tarih}"></label>
+          <button type="submit" class="ana-dugme">${kod ? "Kaydet" : "Ekle"}</button></div>
+        ${kod ? `<button type="button" class="ikincil" data-mis-vazgec>Vazgeç</button>` : ""}
+      </form>`;
   }
   // Bu ayın kalemleri, ardından bu ayda olmayan kalemler sıradaki son günlerine göre; her kalem bir kez
   function misBirlesik(v, liste) {
@@ -6166,7 +6184,7 @@ ${f.ham.value.trim()}`;
       const t = misSiradaki(x, taban), ay = t ? t.slice(0, 7) : null, m = ay ? isaret.get(ay + "|" + x.kod) : null;
       return { kod: x.kod, ad: x.ad, periyot: x.periyot || misAylarYaz(x.aylar), onceden: x.onceden, sira: x.sira, son_gun: t, ay, yapildi_at: m?.yapildi_at ?? null, yapan: m?.yapan ?? null };
     }).sort((a, b) => (a.son_gun || "9999").localeCompare(b.son_gun || "9999") || a.sira - b.sira);
-    return [...liste.map((x) => ({ ...x, ay: v.ay })), ...ileri];
+    return [...liste.map((x) => ({ ...x, ay: x.anahtar || v.ay })), ...ileri];
   }
   $("#mistakip").addEventListener("click", async (e) => {
     const a = e.target.closest("[data-mis-ay]");
@@ -6187,6 +6205,12 @@ ${f.ham.value.trim()}`;
     try { await api("mis_isaretle", { ay: b.dataset.ay || misAy, kod: b.dataset.mis, yapildi }); await misTakipAc(); }
     catch (err) { mesaj(err.message); b.disabled = false; }
   });
+  $("#mistakip").addEventListener("click", (e) => {
+    const d = e.target.closest("[data-mis-duzenle]"), v = e.target.closest("[data-mis-vazgec]");
+    if (!d && !v) return;
+    misDuzen = d ? d.dataset.misDuzenle : null; misCiz();
+    const f = $("#mistakip .mis-duzen-form"); if (f) { misNot(f); f.scrollIntoView({ block: "center" }); f.ad.focus(); }
+  });
   $("#mistakip").addEventListener("change", async (e) => {
     const i = e.target.closest("[data-mis-tarih]"); if (!i) return;
     i.disabled = true;
@@ -6196,7 +6220,9 @@ ${f.ham.value.trim()}`;
   const misTekrar = (f) => !f.querySelector("[data-mis-tekrar-panel]")?.hidden ? (f.sik?.value || "ay") : "bir";
   const misNot = (f) => { const n = f.querySelector("[data-mis-tarih-not]"), t = misTekrar(f);
     f.querySelector("[data-mis-aylar]").hidden = t !== "ay";
-    if (n) n.textContent = { ay: "(her ay bu gün; boş bırakılabilir)", yil: "(her yıl bu gün ve ay; zorunlu)", bir: "(hatırlatılacağı gün)" }[t]; };
+    f.querySelector("[data-mis-hafta]").hidden = t !== "hafta";
+    f.querySelector("[data-mis-tarih-kutu]").hidden = t === "hafta" || (t === "ay" && f.son?.checked);
+    if (n) n.textContent = { ay: "(her ay bu gün; boş bırakılabilir)", yil: "(her yıl bu gün ve ay; zorunlu)", bir: "(hatırlatılacağı gün)", hafta: "" }[t]; };
   $("#mistakip").addEventListener("click", (e) => {
     const t = e.target.closest("[data-mis-tekrar-ac]"); if (!t) return;
     const f = t.form, pn = f.querySelector("[data-mis-tekrar-panel]");
@@ -6204,7 +6230,7 @@ ${f.ham.value.trim()}`;
     t.textContent = pn.hidden ? "🔁 Bu iş tekrarlanacak" : "✖ Tekrarlanmasın";
     misNot(f);
   });
-  $("#mistakip").addEventListener("change", (e) => { if (e.target.closest(".mis-tekrar input[name=sik]")) misNot(e.target.form); });
+  $("#mistakip").addEventListener("change", (e) => { if (e.target.closest(".mis-tekrar input[name=sik], .mis-tekrar input[name=son]")) misNot(e.target.form); });
   $("#mistakip").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
@@ -6213,8 +6239,11 @@ ${f.ham.value.trim()}`;
     if (tekrar === "yil" && !f.tarih.value) { mesaj("Her yıl tekrarlanacak işin tarihini seçin."); f.tarih.focus(); return; }
     if (tekrar === "ay" && !aylar.length) { mesaj("Tekrarlanacağı ayları seçin."); return; }
     d.disabled = true; d.textContent = "…";
-    try { await api("mis_kalem_kaydet", { basit: true, ad: f.ad.value, tarih: f.tarih.value || null, tekrar, aylar: tekrar === "ay" ? aylar : undefined });
-      mesaj(tekrar === "bir" ? (f.tarih.value ? "Eklendi. Yalnız bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Yalnız bu ay görünür.") : tekrar === "yil" ? "Eklendi. Her yıl bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Seçilen aylarda tekrarlanır."); await misTakipAc(); }
+    const kod = f.dataset.kod || undefined;
+    try { await api("mis_kalem_kaydet", { basit: true, kod, ad: f.ad.value, tarih: tekrar === "hafta" ? null : f.tarih.value || null, tekrar, aylar: tekrar === "ay" ? aylar : undefined,
+        hafta_gunu: tekrar === "hafta" ? Number(f.hafta_gunu.value) : undefined, ayin_sonu: tekrar === "ay" && f.son?.checked });
+      if (kod) { misDuzen = null; mesaj("Değişiklik kaydedildi."); await misTakipAc(); return; }
+      mesaj(tekrar === "hafta" ? `Eklendi. Her hafta ${MIS_GUNLER[Number(f.hafta_gunu.value) - 1]}; 1 gün önce hatırlatılır.` : tekrar === "bir" ? (f.tarih.value ? "Eklendi. Yalnız bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Yalnız bu ay görünür.") : tekrar === "yil" ? "Eklendi. Her yıl bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Seçilen aylarda tekrarlanır."); await misTakipAc(); }
     catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
 
