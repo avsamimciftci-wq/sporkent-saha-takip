@@ -2611,3 +2611,28 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .wa-katilimci-av.foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sohbet-mesaj.bekliyor { opacity: .85; }
 .sohbet-mesaj.gitmedi { outline: 2px solid #e53935; }
+/* Grup bilgisinde eski TG simgesi: üst banttaki gibi geniş, kesilmeden büyütülmüş */
+.wa-grup-buyuk.tg-filigran { width: auto; min-width: 200px; padding: 0 24px; height: 110px; border-radius: 55px; background: #d6e4f0; }
+.wa-grup-buyuk .kalabalik { transform: scale(1.9); transform-origin: center; }
+.wa-grup-buyuk-sar { display: flex; justify-content: center; align-items: center; height: 120px; }
+.wa-grup-buyuk-sar .wa-avatar { transform: scale(2.4); }
+/* 5 günü dolan ihtarlar */
+.borc-bekleyen { border: 2px solid #e53935; background: #fff1f0; border-radius: 12px; padding: 12px; margin-bottom: 16px; }
+.borc-baslik.kirmizi { color: #b71c1c; }
+.borc-bk-satir { background: #fff; border: 1px solid #f3c2c0; border-radius: 10px; padding: 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.borc-bk-kim { display: flex; flex-direction: column; } .borc-bk-kim b { font-size: 17px; } .borc-bk-kim small { font-size: 14px; color: #555; }
+.borc-bk-kim .borc-tutar { color: #c62828; font-weight: 800; } .borc-bk-kim .borc-odendi { color: #2e7d32; font-weight: 800; }
+.borc-bk-tus { display: flex; gap: 10px; } .borc-bk-tus button { flex: 1; padding: 12px; font-size: 16px; }
+.borc-bk-tus .borc-odedi { background: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; } .borc-bk-tus .borc-odemedi { background: #c62828; color: #fff; border: 0; }
+/* Hesap Özetleri: iki bölüm (YK Başkanı ve muhasebe) */
+.muavin-bolum-sec { display: grid; gap: 14px; margin-top: 8px; }
+.muavin-bolum-tus { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 14px; border-radius: 18px; border: 0; cursor: pointer; font: inherit; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+.muavin-bolum-tus span { font-size: 48px; line-height: 1; }
+.muavin-bolum-tus b { font-size: 23px; } .muavin-bolum-tus small { font-size: 16px; opacity: .85; }
+.muavin-bolum-tus.ozet { background: #e3f2e6; color: #1b4d2c; }
+.muavin-bolum-tus.borc { background: #fff4e0; color: #7a4100; border: 2px solid #f9a825; }
+.muavin-bolum-tus em { font-style: normal; font-weight: 800; font-size: 16px; border-radius: 99px; padding: 4px 12px; }
+.muavin-bolum-uyari { background: #c62828; color: #fff; } .muavin-bolum-bilgi { background: #fdecea; color: #b71c1c; }
+.muavin-bolum-baslik { font-size: 22px; margin: 4px 0 12px; color: #7a4100; }
+.borc-engel { margin-top: 16px; }
+.borc-engel .davet-ara { margin: 8px 0; }
