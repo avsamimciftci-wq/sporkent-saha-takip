@@ -1783,8 +1783,29 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const sonGorulme = (t) => t ? "Son görülme: " + tarihSaat(t) : "";
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
-    ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["ykiletisim", "🗂️", "Yönetim Kurulu kartları"], ["tguyeleri", "👥", "TG Üyeleri kartları"], ["parsel", "👤", "Parsel temsilcisi resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
+    ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
     ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"]];
+  // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
+  const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
+    ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
+    ["parsel", "👤", "Parsel temsilcisi resimleri", "Her parselin temsilcisi ve resmi"]];
+  let kisiAcik = false;
+  // Veri girişi tuşları; kişi kartları kutusu, tuşun bulunduğu satırın hemen altında tam genişlikte açılır
+  function veriTuslariHtml() {
+    const l = VERI_TUSLARI.map(([k, e, ad]) => k === "kisiler"
+      ? `<button type="button" class="veri-tus kisi-tus${kisiAcik ? " secili" : ""}" data-kisi-tus><span>${e}</span>${ad}</button>`
+      : `<button type="button" class="veri-tus" data-veri-ac="${k}"><span>${e}</span>${ad}</button>`);
+    const i = VERI_TUSLARI.findIndex(([k]) => k === "kisiler"), sonra = Math.min(l.length - 1, i % 2 === 0 ? i + 1 : i);
+    l.splice(sonra + 1, 0, `<div class="kisi-alt" data-kisi-alt ${kisiAcik ? "" : "hidden"}><b>🗂️ Kişi kartları ve resimleri</b>
+      <p class="ipucu">Resim eklemek, bilgileri düzeltmek için bölüme dokunun.</p>
+      ${KISI_TUSLARI.map(([k, e, ad, alt]) => `<button type="button" class="kisi-alt-tus" data-veri-ac="${k}"><span>${e}</span><b>${ad}</b><small>${alt}</small></button>`).join("")}</div>`);
+    return l.join("");
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-kisi-tus]"); if (!t) return;
+    kisiAcik = !kisiAcik; t.classList.toggle("secili", kisiAcik);
+    const a = document.querySelector("[data-kisi-alt]"); if (a) { a.hidden = !kisiAcik; if (kisiAcik) a.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  });
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
     misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc() };
@@ -1934,10 +1955,6 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>YK Başkanı</b>, <b>muhasebe</b> ve <b>TG Başkanı</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: YK Başkanı linkine yalnızca YK Başkanı kodu, muhasebe linkine yalnızca muhasebe kodu, TG Başkanı linkine yalnızca TG Başkanının kendi kodu geçer.</p>
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
       </details>
-      <details class="ayar-kutu"><summary>🗂️ Yönetim Kurulu iletişim kartları</summary>
-        <p class="ipucu">Ortakların ana sayfasındaki <b>Yönetim Kurulu</b> tuşunda görünen kartlar: ad, görev, telefon ve fotoğraf. Ortaklar buradan arar, WhatsApp'tan yazar ya da SMS gönderir.</p>
-        <button type="button" class="ana-dugme" data-veri-ac="ykiletisim">🗂️ Kartları aç ve düzenle</button>
-      </details>
       <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
         <p class="ipucu">Müdür ve şef devriyeyi yalnızca bu saatler arasında başlatabilir.</p>
         <form class="ayar-form" data-ayar-form="devriye">
@@ -2048,7 +2065,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       const kap = document.createElement("div"); kap.className = "ayar-ekran";
       kap.innerHTML = `<h2 class="ayar-ekran-baslik">✏️ Veri girişi</h2>
         <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
-        <div class="veri-tuslari">${VERI_TUSLARI.map(([k, e, ad]) => `<button type="button" class="veri-tus" data-veri-ac="${k}"><span>${e}</span>${ad}</button>`).join("")}</div>
+        <div class="veri-tuslari">${veriTuslariHtml()}</div>
         <h2 class="ayar-ekran-baslik">⚙️ Ayarlar</h2>
         <p class="ipucu ayar-ust">Bir tuşa dokunun, ayar tuşların altında açılır; yeniden dokununca kapanır.</p>
         <div class="veri-tuslari ayar-tuslari" data-ayar-tuslari></div>`;

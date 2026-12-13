@@ -2636,3 +2636,12 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .muavin-bolum-baslik { font-size: 22px; margin: 4px 0 12px; color: #7a4100; }
 .borc-engel { margin-top: 16px; }
 .borc-engel .davet-ara { margin: 8px 0; }
+/* Veri girişi: kişi kartları tek tuşta, altında üç bölüm */
+.veri-tus.kisi-tus.secili { background: #2b6f93; border-color: #2b6f93; color: #fff; }
+.kisi-alt { border: 2px solid #2b6f93; background: #eef5fa; border-radius: 16px; padding: 12px; margin: -6px 0 18px; display: grid; gap: 10px; }
+.kisi-alt > b { font-size: 18px; color: #1f4e69; } .kisi-alt .ipucu { margin: 0; }
+.kisi-alt-tus { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 12px; border-radius: 14px; border: 1.5px solid #2b6f9344; background: #fff; color: #1f2b3d; font: inherit; cursor: pointer; }
+.kisi-alt-tus span { grid-row: span 2; font-size: 34px; line-height: 1; } .kisi-alt-tus b { font-size: 18px; } .kisi-alt-tus small { font-size: 14px; color: #556; }
+.kisi-alt-tus:active { transform: scale(.98); }
+/* Kişi kartları kutusu, tuşun hemen altındaki satırda açılır */
+.veri-tuslari > .kisi-alt { grid-column: 1 / -1; margin: 0; }

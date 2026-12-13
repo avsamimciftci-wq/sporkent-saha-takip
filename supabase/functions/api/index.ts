@@ -369,12 +369,14 @@ async function ihtarBekleyenler() {
   const k = (await ayarJson("borc_ihtar_kayit")) ?? {}, sinir = Date.now() - IHTAR_GUN * 864e5;
   return Object.entries(k).filter(([, x]: any) => x?.tarih && !x.sonuc && Date.parse(x.tarih) <= sinir).map(([no, x]: any) => ({ ortak_no: Number(no), ...x }));
 }
+// 5 günü dolan borç ihtarları: YK Başkanı ve muhasebeye her sabah 09.00'da (gunluk_gecikme), işaretlenene kadar sorulur (2026-12-13, kullanıcı isteği)
+async function ihtarHatirlat() {
+  const ib = await ihtarBekleyenler();
+  return ib.length ? await bildir(MUAVIN_YUKLEYEN, "⏰ Borç ihtarı: 5 gün doldu", `${ib.length} ortağa gönderilen ihtarın süresi doldu. Ödeme yaptılar mı? Hesap Özetleri › Borçlu Ortaklar'dan işaretleyin.`, { sayfa: "muavinler" }) : 0;
+}
 async function gorevHatirlat() {
   const bugun = sonGun(new Date(), 0);
   const sonuc: Record<string, unknown> = {};
-  // 5 günü dolan borç ihtarları: YK Başkanı ve muhasebeye her sabah, işaretlenene kadar sorulur
-  const ib = await ihtarBekleyenler();
-  if (ib.length) sonuc.ihtar = await bildir(MUAVIN_YUKLEYEN, "⏰ Borç ihtarı: 5 gün doldu", `${ib.length} ortağa gönderilen ihtarın süresi doldu. Ödeme yaptılar mı? Hesap Özetleri'nden işaretleyin.`, { sayfa: "muavinler" });
   sonuc.gunluk = await bildir(GOREV_ISARETLEYEN, "📍 Günlük işler",
     `Devriyeye çıkarken "Devriyeyi Başlat"a, bitince "Devriyeyi Bitir"e basın. Günlük Kontrol listesindeki ${(await kontrolKalemleri()).length} işi yapıldıkça işaretleyin.`, { sayfa: "gorevler" });
   // Pazartesi: haftalık program da hatırlatılır
@@ -4182,7 +4184,8 @@ Deno.serve(async (req) => {
     const g = await req.json();
     if (g.eylem === "gunluk_gecikme") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
-      return yanit(await gunlukGecikme());
+      const ihtar = await ihtarHatirlat().catch((e) => ({ hata: String(e) }));
+      return yanit({ ...(await gunlukGecikme()), ihtar });
     }
     if (g.eylem === "aylik_rapor") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
