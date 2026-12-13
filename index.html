@@ -139,6 +139,8 @@
       <h1>Nasıl giriş yapacaksınız?</h1>
       <button id="sec-ortak" class="secim-dugme secim-ortak" type="button"><span>🏠</span><b>Kooperatif Ortağıyım</b><small>Kendi ortaklık numaramla kayıt oluyorum</small></button>
       <button id="sec-yakin" class="secim-dugme secim-yakin" type="button"><span>👨‍👩‍👧</span><b>Ortağın Yakınıyım</b><small>Ortağın eşi, çocuğu, damadı, gelini, misafiri…</small></button>
+      <!-- 2026-12-14: iPhone'da ana ekran uygulaması Safari'de açılan davet linkini göremez; davetli buradan kodla kayıt olur -->
+      <button id="sec-davet" class="secim-dugme secim-davet" type="button"><span>👑</span><b>Özel Davetle Geldim</b><small>YK Başkanının gönderdiği davet mesajıyla</small></button>
       <button id="sec-tg" class="metin-dugme sec-tg" type="button">🔑 Temsilciler Grubu (TG) ya da Yönetim Kurulu üyesiyseniz <b>buraya dokunun</b></button>
     </section>
 
@@ -161,10 +163,10 @@
       </label>
       <button id="bd-ac" class="metin-dugme" type="button" hidden></button>
       <label id="bd-kutu" hidden><span>👑 Özel davet kodu</span>
-        <input name="baskan_davet" autocapitalize="characters" autocomplete="off" maxlength="10" placeholder="Örn. K7M4P2QX">
-        <small class="ipucu">YK Başkanının size gönderdiği mesajdaki 8 haneli kod. SMS giriş kodunuzu YK Başkanı gönderir.</small>
+        <input name="baskan_davet" autocapitalize="characters" autocomplete="off" maxlength="600" placeholder="Örn. K7M4P2QX">
+        <small class="ipucu">YK Başkanının mesajındaki 8 haneli kod (linkin sonunda “bd=”den sonraki 8 harf). Mesajı kopyalayıp buraya yapıştırabilirsiniz. Davet telefonunuza yapıldıysa boş bırakabilirsiniz.</small>
       </label>
-      <button id="bd-vazgec" class="metin-dugme" type="button" hidden><span class="geri-ok" aria-hidden="true">←</span> Ortağım, ortak kaydına dön</button>
+      <button id="bd-vazgec" class="metin-dugme" type="button" hidden><span class="geri-ok" aria-hidden="true">←</span> Geri dön</button>
       <p class="kvkk">🔒 Bilgileriniz yalnızca kooperatif içi iletişim için kullanılır. <a href="aydinlatma.html">Aydınlatma metni</a></p>
       <label class="okudum-kutu"><input type="checkbox" name="aydinlatma" required> <span><a href="aydinlatma.html">Aydınlatma metnini</a> okudum.</span></label>
       <button class="ana-dugme" type="submit">Kayıt ol</button>

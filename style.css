@@ -2657,3 +2657,6 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .mis-hafta select { font-size: 17px; padding: 8px; border-radius: 8px; max-width: 220px; }
 .mis-aylar .mis-ay-sonu { grid-column: 1 / -1; flex-basis: 100%; justify-content: flex-start; font-weight: 600; }
 .mis-duzen-form { border: 2px solid #2d6a8a; }
+/* Seçim ekranı: Özel Davetle Geldim (2026-12-14) */
+.secim-dugme.secim-davet { background: #cbb9d9; color: #4d2468; border: 1.5px solid #4d246833; }
+@media (prefers-color-scheme: dark) { .secim-dugme.secim-davet { background: #7a5a95; color: #fff; border-color: transparent; } }

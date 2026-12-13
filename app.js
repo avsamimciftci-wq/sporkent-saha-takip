@@ -1450,6 +1450,8 @@ Köksal YILMAZ
     $("#giris-secim").hidden = kurulmali || kodla !== null;
     // Ortak linkiyle gelende TG / YK / görevli girişi gösterilmez (onların kendi linki ve kişisel kodu var)
     $("#sec-tg").hidden = !!sakla.al("sk_ortak_linki");
+    // Ortaklar linkiyle gelende davet seçeneği gerekmez; linksiz açılan (iPhone ana ekran) uygulamada görünür
+    $("#sec-davet").hidden = !!sakla.al("sk_ortak_linki") && !sakla.al("sk_baskan_davet") && !sakla.al("sk_davet_gorev");
     $("#kayit-form").hidden = kurulmali || kodla !== false;
     $("#giris-form").hidden = kurulmali || kodla !== true;
     kayitModu(!!sakla.al("sk_yakin"));
@@ -1495,7 +1497,9 @@ Köksal YILMAZ
     davetliForm = !yakin && (!!sakla.al("sk_davet_gorev") || !!sakla.al("sk_baskan_davet") || davetliElle);
     const linkle = !!sakla.al("sk_davet_gorev");
     const fm = $("#kayit-form");
-    $("#bd-kutu").hidden = true; $("#bd-ac").hidden = true; $("#bd-vazgec").hidden = !davetliElle || linkle;
+    // Seçim ekranından "Özel Davetle Geldim" diyen (linki görmeyen iPhone uygulaması): mesajdaki kodu yazar
+    const elleKod = davetliElle && !yakin && !sakla.al("sk_baskan_davet");
+    $("#bd-kutu").hidden = !elleKod; $("#bd-ac").hidden = true; $("#bd-vazgec").hidden = !davetliElle || linkle;
     fm.ortak_no.closest("label").hidden = davetliForm; fm.ortak_no.required = !davetliForm;
     $("#mod-degistir").hidden = davetliForm;
     if (davetliForm) {
@@ -1511,7 +1515,7 @@ Köksal YILMAZ
   $("#kayit-uyari-tamam").addEventListener("click", () => { $("#kayit-uyari").hidden = true; });
   // iPhone'da ana ekran uygulaması linkteki özel daveti göremez: kişi mesajdaki 8 haneli kodu kendisi yazar
   $("#bd-ac").addEventListener("click", () => { davetliElle = true; kayitModu(false); $("#kayit-form").baskan_davet.focus(); });
-  $("#bd-vazgec").addEventListener("click", () => { davetliElle = false; kayitModu(!!sakla.al("sk_yakin")); window.scrollTo(0, 0); });
+  $("#bd-vazgec").addEventListener("click", () => { davetliElle = false; sakla.sil("sk_tg"); girisEkrani(null); kayitModu(!!sakla.al("sk_yakin")); window.scrollTo(0, 0); });
   $("#mod-degistir").addEventListener("click", () => { const y = !sakla.al("sk_yakin"); sakla.koy("sk_yakin", y ? 1 : 0); kayitModu(y); window.scrollTo(0, 0); });
 
   function iosAdimlari() {
@@ -1565,6 +1569,7 @@ Köksal YILMAZ
   $("#kayda-don").addEventListener("click", () => { sakla.sil("sk_tg"); girisEkrani(null); window.scrollTo(0, 0); });
   $("#sec-ortak").addEventListener("click", () => { sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); girisEkrani(false); window.scrollTo(0, 0); });
   $("#sec-tg").addEventListener("click", () => { sakla.koy("sk_tg", 1); sakla.koy("sk_yakin", 0); girisEkrani(true); window.scrollTo(0, 0); });
+  $("#sec-davet").addEventListener("click", () => { davetliElle = true; sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); girisEkrani(false); window.scrollTo(0, 0); });
   $("#sec-yakin").addEventListener("click", () => { sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 1); girisEkrani(false); window.scrollTo(0, 0); });
   // Davet kodu kutusuna harfli şahsi kod yazılırsa (TG / YK üyesi yanlış forma geldi): şahsi kodla girişe geç
   $("#kayit-form [name=davet_kodu]")?.addEventListener("input", (e) => {
@@ -1629,7 +1634,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     const d = e.target.querySelector("button[type=submit]"); d.disabled = true;
     try {
       const r = davetliForm
-        ? await api("ortak_kayit", { davetli: true, ad_soyad: String(f.get("ad_soyad")), telefon: String(f.get("telefon")), baskan_davet: String(f.get("baskan_davet") || "").trim() })
+        ? await api("ortak_kayit", { davetli: true, ad_soyad: String(f.get("ad_soyad")), telefon: String(f.get("telefon")), baskan_davet: ((s) => (s.match(/bd=([A-Za-z0-9]{8})/) || [, s])[1])(String(f.get("baskan_davet") || "").trim()) })
         : await api("ortak_kayit", { ad_soyad: String(f.get("ad_soyad")), ortak_no: String(f.get("ortak_no")), telefon: String(f.get("telefon")),
         yakin: !!sakla.al("sk_yakin"), ...(sakla.al("sk_yakin") ? { yakin_ad: String(f.get("yakin_ad") || "") } : {}),
       });
@@ -2120,6 +2125,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const bdMetni = (kod, alici, tel, gorev = "davetli") => `${alici ? `Sayın ${alici},
 ` : ""}Sporkent Asistan kurulum linkiniz (Görevi: ${DAVET_GOREV_ADI[gorev] || "Davetli"}):
 ${bdLink(kod, gorev)}
+
+iPhone kullanıyorsanız: uygulamayı ana ekrana ekleyip açınca “Özel Davetle Geldim”e dokunun ve şu kodu yazın: ${kod}
 
 ${oturum?.ad || ""}, YK Başkanı`;
   let bdSon = null; // son oluşturulan davet
