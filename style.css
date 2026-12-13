@@ -2545,3 +2545,6 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .numarator-ust span, .numarator-ust span:only-child { white-space: nowrap; font-size: clamp(11px, 3.75vw, 19px); letter-spacing: -.1px; }
 /* Harita zemini beyaz: haritanın kâğıdıyla aynı, boşluk göze batmaz */
 .numarator, .numarator.leaflet-container { background: #fff; }
+/* Restoran Menü tuşu mor (2026-12-13): kırmızı Duyurular'dan açıkça ayrılsın */
+.restoran-ust .restoran-sekme.sekme-menu { background: #6a1b9a; color: #fff; }
+.restoran-ust .restoran-sekme.sekme-menu.secili { box-shadow: inset 0 0 0 3px #38006b; }
