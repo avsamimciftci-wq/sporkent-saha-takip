@@ -2181,8 +2181,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // Yazan kişi sohbeti okumuş sayılır
       await db.from("tg_sohbet_okuma").upsert({ cihaz: u.cihaz, son_id: m.id, updated_at: new Date().toISOString() });
       const govde = metin ? metin.slice(0, 180) : ({ gorsel: "📷 Fotoğraf gönderdi", pdf: "📄 PDF gönderdi", excel: "📊 Excel gönderdi", ses: "🎤 Sesli mesaj gönderdi", video: "🎬 Video gönderdi" } as Record<string, string>)[tur];
-      const giden = await duyur({ cihazlar: await toplantiKitlesi(u.cihaz) }, `💬 TG Sohbeti · ${u.ad}`, govde, { sayfa: "tg-sohbet" });
-      return { id: m.id, ...giden };
+      // Bildirimler arka planda gider; mesaj beklemeden kaydedilmiş olur (2026-12-13: "gönderince hemen gitmiyor")
+      const bildirim = (async () => duyur({ cihazlar: await toplantiKitlesi(u.cihaz) }, `💬 TG Sohbeti · ${u.ad}`, govde, { sayfa: "tg-sohbet" }))().catch((e) => console.error(e));
+      const er = (globalThis as any).EdgeRuntime;
+      if (er?.waitUntil) er.waitUntil(bildirim); else await bildirim;
+      return { id: m.id };
     }
 
     case "tgsohbet_duzenle": {
@@ -2224,9 +2227,17 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const son = [o?.son_gorulme, x.son_gorulme].filter(Boolean).sort().at(-1) ?? null;
         m.set(k, { ad: o?.ad ?? x.ad, rol: o && sira(o.rol) <= sira(x.rol) ? o.rol : x.rol, unvan: o?.unvan ?? x.unvan, ben, son_gorulme: son });
       }
-      const uyeler = [...m.values()].map((x) => ({ ad: x.ad, ben: x.ben, son_gorulme: x.son_gorulme,
-        unvan: x.rol === "baskan" ? "YK Başkanı" : x.rol === "yonetim" ? "YK Üyesi" : (x.unvan || "TG Üyesi"), yonetici: x.rol === "baskan" }))
-        .sort((a, b) => Number(b.ben) - Number(a.ben) || sira(a.unvan === "YK Başkanı" ? "baskan" : a.unvan === "YK Üyesi" ? "yonetim" : "") - sira(b.unvan === "YK Başkanı" ? "baskan" : b.unvan === "YK Üyesi" ? "yonetim" : "") || a.ad.localeCompare(b.ad, "tr"));
+      // Fotoğraflar TG Üyeleri / Yönetim Kurulu kartlarından (yk_iletisim) ada göre eşleşir
+      const { data: kart } = await db.from("yk_iletisim").select("ad, resim").in("grup", ["yk", "tg"]).not("resim", "is", null);
+      const yollar = (kart ?? []).map((x: any) => x.resim);
+      const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
+      const imza = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
+      const resim = new Map((kart ?? []).map((x: any) => [kisiAnahtar(x.ad), imza.get(x.resim) ?? null]));
+      // Grup yöneticileri: YK Başkanı ve TG Başkanı. Sıra: siz, YK Başkanı, TG Başkanı, YK üyeleri, TG üyeleri (ada göre)
+      const derece = (x: any) => x.rol === "baskan" ? 0 : /^TG Başkanı/i.test(x.unvan ?? "") ? 1 : x.rol === "yonetim" ? 2 : 3;
+      const uyeler = [...m.values()].sort((a, b) => Number(b.ben) - Number(a.ben) || derece(a) - derece(b) || a.ad.localeCompare(b.ad, "tr"))
+        .map((x) => ({ ad: x.ad, ben: x.ben, son_gorulme: x.son_gorulme, resim_url: resim.get(kisiAnahtar(x.ad)) ?? null,
+          unvan: x.rol === "baskan" ? "YK Başkanı" : x.rol === "yonetim" ? "YK Üyesi" : (x.unvan || "TG Üyesi"), yonetici: derece(x) <= 1 }));
       return { uyeler };
     }
 

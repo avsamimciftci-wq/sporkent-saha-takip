@@ -4889,7 +4889,7 @@ ${TG_ADRESI}`;
       <div class="wa-ust">
         <button type="button" class="wa-geri" data-genel-geri aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
         <button type="button" class="wa-grup-tus" data-sohbet-bilgi aria-label="Grup bilgisi: katılımcılar">
-          <span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
+          <span class="wa-avatar wa-grup-av">${TG_GRUP_SIMGE}</span>
           <span class="wa-baslik"><b>TG Sohbeti</b><small id="sohbet-kisiler">Grup bilgisi için dokunun</small></span>
         </button>
       </div>
@@ -4938,6 +4938,8 @@ ${TG_ADRESI}`;
   }
   // TG Sohbeti katılımcıları (2026-12-13, kullanıcı isteği): WhatsApp grubu gibi başlıkta isimler, dokununca grup bilgisi
   let sohbetUyeler = null;
+  // Grup simgesi: WhatsApp'taki gibi sade gri daire, beyaz iki kişi silueti (2026-12-13, emoji kalabalık yerine)
+  const TG_GRUP_SIMGE = `<svg class="wa-grup-svg" viewBox="0 0 212 212" aria-hidden="true"><circle cx="106" cy="106" r="106" fill="#dfe5e7"/><path fill="#fff" d="M102.4 148.7c.8-5.5 2.6-10.4 5.5-14.8 4.3-6.5 10.6-11.3 18.9-14.3-4.6-3.6-7.6-9.2-7.6-15.5 0-10.9 8.8-19.7 19.7-19.7s19.7 8.8 19.7 19.7c0 6.3-3 11.9-7.6 15.5 8.2 3 14.6 7.8 18.9 14.3 2.9 4.4 4.7 9.3 5.5 14.8l.6 4.2H101.8l.6-4.2z"/><path fill="#fff" d="M43.6 151.4c1-7.2 3.4-13.6 7.2-19.3 5.6-8.5 13.9-14.8 24.7-18.7-6-4.7-9.9-12-9.9-20.2 0-14.2 11.5-25.7 25.7-25.7s25.7 11.5 25.7 25.7c0 8.2-3.9 15.5-9.9 20.2 10.8 3.9 19.1 10.2 24.7 18.7 3.8 5.7 6.2 12.1 7.2 19.3l.8 5.5H42.8l.8-5.5z"/></svg>`;
   async function sohbetUyeleriYukle() {
     try { sohbetUyeler = (await api("tgsohbet_uyeler")).uyeler; } catch { return; }
     const k = $("#sohbet-kisiler"); if (!k) return;
@@ -4958,13 +4960,14 @@ ${TG_ADRESI}`;
       <div class="wa-ust"><button type="button" class="wa-geri" data-sohbet-bilgi-kapat aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
         <span class="wa-baslik"><b>Grup bilgisi</b></span></div>
       <div class="wa-grup-kafa">
-        <span class="wa-grup-buyuk tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
+        <span class="wa-grup-buyuk">${TG_GRUP_SIMGE}</span>
         <b>TG Sohbeti</b><small>Grup · ${l.length} katılımcı</small>
       </div>
       <div class="wa-grup-liste">
         <h3>${l.length} katılımcı</h3>
         ${sohbetUyeler ? l.map((x) => `<div class="wa-katilimci">
-          <span class="wa-katilimci-av" style="background:${sohbetRenk(x.ad)}">${kac(basHarf(x.ad))}</span>
+          ${x.resim_url ? `<button type="button" class="wa-katilimci-av foto" data-resim="${kac(x.resim_url)}" aria-label="${kac(x.ad)} fotoğrafı"><img src="${kac(x.resim_url)}" alt="" loading="lazy"></button>`
+            : `<span class="wa-katilimci-av" style="background:${sohbetRenk(x.ad)}">${kac(basHarf(x.ad))}</span>`}
           <span class="wa-katilimci-ad"><b>${x.ben ? "Siz" : kac(x.ad)}</b><small>${kac(x.unvan)}${!x.ben && sohbetSonGorulme(x.son_gorulme) ? " · " + kac(sohbetSonGorulme(x.son_gorulme)) : ""}</small></span>
           ${x.yonetici ? `<em class="wa-yonetici">Grup yöneticisi</em>` : ""}</div>`).join("") : `<p class="wa-bilgi">Yükleniyor…</p>`}
       </div>`;
@@ -5346,6 +5349,17 @@ ${TG_ADRESI}`;
     e.preventDefault();
     const f = e.target, d = f.querySelector(".sohbet-satir .sohbet-gonder"), dosya = sohbetDosya, metin = f.metin.value.trim();
     if (!dosya && !metin && !sohbetDuzenle) return sesBasla();
+    // Yalnız yazı: balon hemen görünür (🕓), kutu boşalır; sunucu cevabı arka planda beklenir (2026-12-13)
+    if (!dosya && !sohbetDuzenle) {
+      const yanit = sohbetYanit, l = $("#sohbet-liste");
+      f.metin.value = ""; f.metin.style.height = ""; sohbetBantKapat(); sohbetDugme();
+      l.querySelector(":scope > .wa-bilgi")?.remove();
+      l.insertAdjacentHTML("beforeend", `<div class="sohbet-mesaj ben ilk bekliyor"><p>${linkliMetin(metin)}<span class="wa-alt">${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} 🕓</span></p></div>`);
+      const balon = l.lastElementChild; l.scrollTop = l.scrollHeight;
+      try { await api("tgsohbet_yaz", { tur: "metin", metin, yanit_id: yanit }); await sohbetYenile(true); }
+      catch (err) { balon.classList.add("gitmedi"); balon.querySelector(".wa-alt").textContent = "⚠️ Gitmedi"; if (!f.metin.value) f.metin.value = metin; sohbetDugme(); mesaj(err.message); }
+      return;
+    }
     d.disabled = true; d.textContent = "…";
     try {
       if (sohbetDuzenle) {
