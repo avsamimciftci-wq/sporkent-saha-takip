@@ -2651,3 +2651,9 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .tg-hesap-satir.bos small { color: #b45309; font-weight: 700; }
 .tg-hesap-satir input { width: 100%; padding: 8px; font-size: 16px; border-radius: 8px; border: 1.5px solid #c9c2b0; }
 .tg-hesap-satir span { text-align: left; align-items: flex-start; }
+/* Muhasebe Rutin İşler: ✏️ değiştir ve haftalık */
+.mis-duzenle { width: 40px; height: 38px; font-size: 20px; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
+.mis-hafta { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px 26px; }
+.mis-hafta select { font-size: 17px; padding: 8px; border-radius: 8px; max-width: 220px; }
+.mis-aylar .mis-ay-sonu { grid-column: 1 / -1; flex-basis: 100%; justify-content: flex-start; font-weight: 600; }
+.mis-duzen-form { border: 2px solid #2d6a8a; }
