@@ -1659,7 +1659,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "tgkarar") { if (!toplantiYonetir(u)) throw new Hata("Önceki TG kararlarını YK Başkanı ve TG Başkanı yükler.", 403); }
       else if (g.tur === "tgsohbet") { if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403); }
-      else if (g.tur === "yasam") { if (rol !== "baskan") throw new Hata("Site Yaşam Rehberine yalnızca YK Başkanı görsel ekler.", 403); }
+      else if (g.tur === "yasam") { if (rol !== "baskan") throw new Hata("Tadilat/Çöp Kurallarına yalnızca YK Başkanı görsel ekler.", 403); }
       else if (g.tur === "sokak") { if (rol !== "baskan") throw new Hata("Sokak haritasını yalnızca YK Başkanı değiştirir.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
@@ -2169,7 +2169,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         resim_url: !resim ? null : String(resim).startsWith("web:") ? String(resim).slice(4) : harita.get(resim) ?? null })) };
     }
     case "yasam_kaydet": {
-      if (rol !== "baskan") throw new Hata("Site Yaşam Rehberine yalnızca YK Başkanı veri girer.", 403);
+      if (rol !== "baskan") throw new Hata("Tadilat/Çöp Kurallarına yalnızca YK Başkanı veri girer.", 403);
       const baslik = temiz(g.baslik, 120), ozet = temiz(g.ozet, 400);
       if (!baslik) throw new Hata("Başlığı yazın (örn. Evcil Hayvanlar).");
       const yeniResim = g.resim ? temiz(g.resim, 200) : null;

@@ -1889,7 +1889,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Site Yaşam Rehberi"]];
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"]];
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
   const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
     ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
@@ -4073,7 +4073,7 @@ ${TG_ADRESI}`;
   const duyuruGorulduIsaretle = (v) => { yenilikIsaretle((y) => y.tip === "duyuru"); if (v.paylasimlar[0]) sakla.koy("sk_duyuru_gorulen", v.paylasimlar[0].created_at); };
 
   // ---------- Kullanım raporu (yalnızca YK Başkanı) ----------
-  const BOLUM_ADI = { yasam: "🏡 Site Yaşam Rehberi", duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
+  const BOLUM_ADI = { yasam: "🏡 Tadilat/Çöp Kuralları", duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler" };
@@ -4438,7 +4438,7 @@ ${TG_ADRESI}`;
     const x = e.target.closest("[data-yasam-sil]");
     if (x) {
       const y = yasamVeri.ogeler.find((o) => o.id === Number(x.dataset.yasamSil));
-      if (!confirm(`“${y?.baslik || ""}” maddesi Site Yaşam Rehberinden silinsin mi? Geri alınamaz.`)) return;
+      if (!confirm(`“${y?.baslik || ""}” maddesi Tadilat/Çöp Kurallarından silinsin mi? Geri alınamaz.`)) return;
       x.disabled = true;
       try { await api("yasam_sil", { id: Number(x.dataset.yasamSil) }); mesaj("Madde silindi."); await yasamAc(); } catch (err) { mesaj(err.message); x.disabled = false; }
     }

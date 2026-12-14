@@ -2699,3 +2699,8 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .yasam-form .dugmeler > * { flex: 1; }
 .yasam-ekle { width: 100%; }
 .yasam-ust { margin: 0; }
+/* 2026-12-14: Duyurular / Restoran zemini ekranın tamamını kaplar; çerçeve (köşe, gölge, gri kenar) yok */
+body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
+  background-image: radial-gradient(rgba(0,0,0,.045) 1.5px, transparent 1.6px), radial-gradient(rgba(0,0,0,.03) 1px, transparent 1.1px);
+  background-size: 22px 22px, 13px 13px; background-position: 0 0, 7px 9px; background-attachment: fixed; }
+.wa-sayfa { border-radius: 0; box-shadow: none; background: none; }
