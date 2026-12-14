@@ -196,7 +196,7 @@
     const BAGLANTI = "sporkentisletmekooperatifi.github.io"; // tarayıcının adres çubuğunda görünen
     const KIM = ({ tg: "tg", yk: "yk" })[new URLSearchParams(location.search).get("kim")] || "ortak"; // rehber.html?kim=tg | yk
     const KIM_ADI = { ortak: "Ortaklar", tg: "Temsilciler Grubu (TG) üyeleri", yk: "Yönetim Kurulu (YK) üyeleri" }[KIM];
-    const DAVET = KIM === "ortak" ? "tinyurl.com/sporkent-ortak" : "tinyurl.com/sporkent-asistan-tg"; // gönderilen kısa bağlantı
+    const DAVET = KIM === "ortak" ? "sporkentisletmekooperatifi.github.io/?giris=ortaklar" : "sporkentisletmekooperatifi.github.io/?giris=tg"; // gönderilen kısa bağlantı
     const bant = `<div class="durum-cubugu"></div><div class="e-bant"><img src="logo.png" alt="">SPORKENT ASİSTAN</div>`;
     const tarayiciAndroid = `<div class="durum-cubugu"></div><div class="e-tarayici"><span>🏠</span><div class="e-adres">${BAGLANTI}</div><b style="font-size:16px">⋮</b></div>`;
     const kurulum = `${bant}<div class="e-kart" style="text-align:center"><b style="font-size:15px">Ana ekrana ekleyin</b><div style="background:#fff4d6;border:1px solid #e0a800;border-radius:8px;padding:6px;margin:8px 0">Bu otomasyonu kullanmak için telefonunuzun <b>ana ekranına eklemek zorundasınız.</b></div><div class="e-dugme">📲 Ana Ekrana Ekle</div></div>`;

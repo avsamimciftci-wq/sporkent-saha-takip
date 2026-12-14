@@ -1491,7 +1491,7 @@ Köksal YILMAZ
       $("#kurulum").innerHTML = `<div class="kurulum-simge"><img src="icons/sk-mavi-192.png" alt="" width="84" height="84"></div>
         <h1>Telefonunuzdan açın</h1>
         <p class="kurulum-metin">Bu otomasyon <b>yalnızca telefondan</b> kullanılabilir. Bilgisayardan yalnızca YK Başkanı, muhasebe ve TG Başkanı, kendilerine gönderilen <b>bilgisayar linkiyle</b> girer.</p>
-        <p class="kur-adim">Aşağıdaki bağlantıyı telefonunuzda açın, sonra ana ekranınıza ekleyin:<br><b class="masaustu-link">tinyurl.com/sporkent-takip</b></p>`;
+        <p class="kur-adim">Aşağıdaki bağlantıyı telefonunuzda açın, sonra ana ekranınıza ekleyin:<br><b class="masaustu-link">sporkentisletmekooperatifi.github.io</b></p>`;
     }
     // Bilgisayar linkiyle gelen YK Başkanı / muhasebe: doğrudan kodla giriş, isterse bilgisayara uygulama olarak kurar
     const pc = $("#pc-giris"), pcRol = bilgisayarRol();
@@ -2412,7 +2412,7 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
   });
 
   // TG / YK üyesine davet: TG giriş linki + şahsi kod
-  const TG_ADRESI = "https://tinyurl.com/sporkent-asistan-tg";
+  const TG_ADRESI = "https://sporkentisletmekooperatifi.github.io/?giris=tg";
   const tgLinkMetni = `Sporkent Asistan kurulum linki (TG ve YK üyeleri):
 ${TG_ADRESI}`;
 
