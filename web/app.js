@@ -1814,6 +1814,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (!location.hash || location.hash === "#ana") anaAc(); else goster("liste");
     bildirimKutusu();
     await yenile();
+    if (!oturum) return; // açılışta oturum kapandıysa (ör. başka telefondan giriş) giriş ekranında kalır
     acilisSayfasi();
     yenilikHazir = true;
     // Bildirime dokunarak açılan bölümün yeniliği görülmüş sayılır
