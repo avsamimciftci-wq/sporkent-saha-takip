@@ -258,7 +258,7 @@
   // gezinmek (liste → kayıt → liste) tek açılış sayılır, ana sayfaya dönünce sıfırlanır.
   const EKRAN_BOLUM = { liste: "saha", detay: "saha", yeni: "saha", yonetim: "uyeler", yonetimisleri: "yonetim", yksaha: "yksaha", program: "program",
     gorevler: "gorevler", aidat: "aidat", iletisim: "iletisim", parsel: "parsel", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar",
-    sokaklar: "sokaklar", servis: "servis", duyuru: "duyuru", rapor: "rapor", masraf: "masraf", muavin: "muavin", muavinler: "muavinler", tgsohbet: "tgsohbet" };
+    sokaklar: "sokaklar", servis: "servis", yasam: "yasam", duyuru: "duyuru", rapor: "rapor", masraf: "masraf", muavin: "muavin", muavinler: "muavinler", tgsohbet: "tgsohbet" };
   let sonSayilan = null;
   function kullanimSay(ad) {
     if (ad === "ana") { sonSayilan = null; return; }
@@ -281,7 +281,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
+  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -1757,6 +1757,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
     if (location.hash === "#iletisim") return iletisimAc();
+    if (location.hash === "#site-yasam") return yasamAc();
     if (location.hash === "#yonetim-isleri") return yonetimIsleriAc();
     if (location.hash === "#yk-saha") return ykSahaAc();
     if (location.hash === "#program") return programAc();
@@ -3958,7 +3959,7 @@ ${TG_ADRESI}`;
   const duyuruGorulduIsaretle = (v) => { yenilikIsaretle((y) => y.tip === "duyuru"); if (v.paylasimlar[0]) sakla.koy("sk_duyuru_gorulen", v.paylasimlar[0].created_at); };
 
   // ---------- Kullanım raporu (yalnızca YK Başkanı) ----------
-  const BOLUM_ADI = { duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
+  const BOLUM_ADI = { yasam: "🏡 Site Yaşam Rehberi", duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler" };
@@ -4270,12 +4271,33 @@ ${TG_ADRESI}`;
       document.head.appendChild(l);
     }
   }
+  // ---------- Site Yaşam Rehberi: Yönetim Kurulunun görselleri (dokununca tam ekran büyür) ----------
+  const YASAM = [
+    { ad: "1_tadilat", baslik: "Basit Tadilat ve Tamirat", ozet: "Yalnız Çarşamba ve Perşembe. Pazar ile millî ve dinî bayramlarda yapılmaz." },
+    { ad: "2_cop", baslik: "Çöpe Yalnızca Evsel Atık", ozet: "Hafriyat, moloz ve benzeri malzemeler çöpe atılamaz." },
+    { ad: "3_bahce", baslik: "Bahçe Atıkları", ozet: "Yalnız Çarşamba ve Pazar günleri sokakta uygun alana bırakılır." },
+  ];
+  function yasamAc() {
+    siteyeHazirlan();
+    if (location.hash !== "#site-yasam") history.replaceState(history.state, "", "#site-yasam");
+    goster("yasam");
+    const k = $("#yasam");
+    if (!k.dataset.cizildi) {
+      k.innerHTML = YASAM.map((y, i) => `<section class="kart yasam-kart">
+        <h2><span class="yasam-no">${i + 1}</span>${y.baslik}</h2>
+        <p class="yasam-ozet">${y.ozet}</p>
+        <button type="button" class="yasam-resim" data-resim="yasam/${y.ad}.webp" aria-label="${y.baslik}: görseli tam ekran aç"><img src="yasam/${y.ad}.webp" alt="${y.baslik}" loading="lazy"></button>
+      </section>`).join("");
+      k.dataset.cizildi = 1;
+      k.addEventListener("click", (e) => { const r = e.target.closest("[data-resim]"); if (r) resimGoster(r.dataset.resim); });
+    }
+  }
   function iletisimAc() {
     siteyeHazirlan();
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     veriGirisi = false;
@@ -4354,7 +4376,7 @@ ${TG_ADRESI}`;
     // (duyuruları o da görür)
     // Restoran yetkilisi ve animatör: Duyurular, Restoran, Yönetim Kurulu kartları, Servis, Sokak Numaraları, İletişim
     if (["restoran", "animator"].includes(oturum?.rol)) for (const k of document.querySelectorAll("#ana-kutular .ana-kutu"))
-      k.hidden = !["ykiletisim", "duyuru", "restoran", "servis", "sokaklar", "iletisim"].includes(k.dataset.ac);
+      k.hidden = !["ykiletisim", "duyuru", "restoran", "servis", "sokaklar", "iletisim", "yasam"].includes(k.dataset.ac);
     // Restoran yetkilisi ve animatörde tuş adları: Kooperatif Duyuruları / Restoran Duyuruları
     const restoranGibi = ["restoran", "animator"].includes(oturum?.rol);
     for (const [ac, ozel, olagan] of [["duyuru", "Kooperatif Duyuruları", "Duyurular"], ["restoran", "Restoran Duyuruları", "Restoran"]]) {
@@ -4422,7 +4444,7 @@ ${TG_ADRESI}`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -7490,6 +7512,7 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#muavin") return muavinAc();
     if (location.hash === "#muavinler") return muavinlerAc();
     if (location.hash === "#iletisim") return iletisimAc();
+    if (location.hash === "#site-yasam") return yasamAc();
     if (location.hash === "#yonetim-isleri") return yonetimIsleriAc();
     if (location.hash === "#yk-saha") return ykSahaAc();
     if (location.hash === "#program" && $("#ekran-program").hidden) return programAc();
