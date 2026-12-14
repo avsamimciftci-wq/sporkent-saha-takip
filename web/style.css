@@ -2720,3 +2720,15 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .plaka-kayitli .plaka-yazi small { display: block; margin-top: 4px; color: var(--soluk, #666); font-size: 15px; }
 .plaka-sil-dugme { background: #ffebee; color: #c62828; border: 2px solid #ef9a9a; border-radius: 12px; padding: 10px 14px; font-size: 16px; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .plaka-dolu-uyari { background: #fff3e0; border: 2px solid #ffb74d; color: #6d3f00; border-radius: 12px; padding: 12px 14px; font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+
+/* Plaka Bildirimleri (YK Başkanı, muhasebe) */
+.plk-ara { display: block; margin: 10px 0 14px; font-size: 1.05rem; }
+.plk-ara input { width: 100%; font-size: 1.2rem; padding: 12px; margin-top: 6px; box-sizing: border-box; }
+.plk-kart { margin-bottom: 12px; }
+.plk-silindi { opacity: .75; border-left: 6px solid #c62828; }
+.plk-ust { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 1.1rem; }
+.plk-plaka { font: 700 1.35rem/1 monospace; background: #fff; color: #111; border: 3px solid #111; border-left: 14px solid #1d4ed8; border-radius: 6px; padding: 6px 10px; letter-spacing: 1px; }
+.plk-silindi .plk-plaka { text-decoration: line-through; }
+.plk-bilgi { font-size: 1.05rem; margin: 4px 0; }
+.plk-belgeler { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.plk-belgeler img { width: 130px; height: 95px; object-fit: cover; border-radius: 8px; border: 1px solid #ccc; }

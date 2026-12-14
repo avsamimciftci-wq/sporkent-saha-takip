@@ -98,6 +98,8 @@
       <button type="button" data-ac="yonetim" class="ana-kutu ak-yk" hidden>Yönetim Kurulu<small></small></button>
       <button type="button" data-ac="aidat" class="ana-kutu ak-aidat"><span>💳</span>Aidat</button>
       <button type="button" data-ac="plaka" class="ana-kutu ak-plaka" hidden><span>🚗</span>Plaka Bildirimi</button>
+      <!-- Kooperatif tarafı (2026-12-14): ortakların plaka bildirimleri ruhsat fotoğraflarıyla; e-posta yerine -->
+      <button type="button" data-ac="plakalar" class="ana-kutu ak-plaka ak-plakalar" hidden><span>🚘</span>Plaka Bildirimleri<small></small></button>
       <button type="button" data-ac="belgeler" class="ana-kutu ak-belgeler" hidden><span>🏛️</span>Genel Kurul / Bütçe</button>
       <button type="button" data-ac="tguyeleri" class="ana-kutu ak-tguyeleri" hidden><span>👥</span>TG Üyeleri</button>
       <button type="button" data-ac="genelkurul" class="ana-kutu ak-belgeler" hidden><span>📜</span>Genel Kurul Kararları</button>
@@ -423,7 +425,12 @@
     <div id="restoran"></div>
   </main>
 
-  <!-- Ortak: araç plakası giriş talebi (kooperatif e-posta adresine gider) -->
+  <!-- YK Başkanı ve muhasebe: ortakların plaka bildirimleri -->
+  <main id="ekran-plakalar" class="ekran" hidden>
+    <div id="plakalar"></div>
+  </main>
+
+  <!-- Ortak: araç plakası giriş talebi (Asistan'da YK Başkanına ve muhasebeye iletilir) -->
   <main id="ekran-plaka" class="ekran" hidden>
     <!-- Kayıtlı plakalar (ortak ve yakınları birlikte en çok 2); dolunca yeni bildirim için önce biri silinir -->
     <div id="plaka-kayitli" class="kart plaka-kayitli" hidden></div>
@@ -463,8 +470,8 @@
         <label class="ikincil plaka-belge-dugme">📷 Fotoğraf çek<input id="plaka-belge-kamera" type="file" accept="image/*" capture="environment" hidden></label>
         <label class="ikincil plaka-belge-dugme">🖼️ Galeriden seç<input id="plaka-belge-galeri" type="file" accept="image/*" hidden></label>
       </div>
-      <button class="ana-dugme" type="submit">📧 Kooperatife Gönder</button>
-      <p class="ipucu">Bildiriminiz <b>kooperatif@sporkentsitesi.com</b> adresine gider.</p>
+      <button class="ana-dugme" type="submit">📨 Kooperatife Gönder</button>
+      <p class="ipucu">Bildiriminiz Asistan üzerinden <b>YK Başkanına ve muhasebeye</b> iletilir.</p>
     </form>
   </main>
 

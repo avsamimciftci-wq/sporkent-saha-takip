@@ -2131,7 +2131,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ekler = (bu ?? []).filter((x: any) => x.signedUrl).map((x: any, i: number) => ({ filename: `ruhsat-${plaka.replace(/\s/g, "")}-${i + 1}.jpg`, path: x.signedUrl }));
       const gitti = await epostaGonder(PLAKA_EPOSTA, konu, metin, ekler);
       if (gitti) await db.from("plaka_talepleri").update({ eposta_gitti: true }).eq("id", t.id);
-      await duyur(["baskan", "muhasebe"], "🚗 Plaka Bildirimi", `${plaka} · ${u.ad} (${kimlik})${arac === "yakin" ? " · yakınının aracı" : ""}`);
+      await duyur(["baskan", "muhasebe"], "🚗 Plaka Bildirimi", `${plaka} · ${u.ad} (${kimlik})${arac === "yakin" ? " · yakınının aracı" : ""}`, { sayfa: "plakalar" });
       return { tamam: true, eposta: gitti, kime: PLAKA_EPOSTA, konu, metin, no: kayitNo, tel: kayitTel };
     }
 
@@ -2155,8 +2155,27 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         `SPORKENT ASİSTAN · ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}`,
       ].join("\n");
       const gitti = await epostaGonder(PLAKA_EPOSTA, konu, metin);
-      await duyur(["baskan", "muhasebe"], "🚗 Plaka silindi", `${r.plaka} · ${u.ad} (${no} No'lu Ortak)`);
+      await duyur(["baskan", "muhasebe"], "🚗 Plaka silindi", `${r.plaka} · ${u.ad} (${no} No'lu Ortak)`, { sayfa: "plakalar" });
       return { tamam: true, eposta: gitti, kime: PLAKA_EPOSTA, konu, metin, plakalar: await plakaListesi(no) };
+    }
+
+    case "plaka_listesi": {
+      // Kooperatif tarafı (YK Başkanı, muhasebe): bütün plaka bildirimleri ruhsat fotoğraflarıyla; e-posta yerine (2026-12-14)
+      if (!["baskan", "muhasebe"].includes(rol)) throw new Hata("Plaka bildirimlerini YK Başkanı ve muhasebe görür.", 403);
+      const alan = "id, ortak_no, ad, telefon, arac, plaka, arac_sahibi, arac_sahibi_tel, belgeler, created_at, silindi, silen";
+      const [{ data: etkin, error }, { data: silinen }] = await Promise.all([
+        db.from("plaka_talepleri").select(alan).is("silindi", null).order("created_at", { ascending: false }).limit(1000),
+        db.from("plaka_talepleri").select(alan).not("silindi", "is", null).gte("silindi", new Date(Date.now() - 60 * 864e5).toISOString()).order("silindi", { ascending: false }).limit(200),
+      ]);
+      if (error) throw error;
+      const yollar = [...new Set([...(etkin ?? []), ...(silinen ?? [])].flatMap((r: any) => r.belgeler ?? []))].filter((x) => PLAKA_BELGE.test(x));
+      const adres: Record<string, string> = {};
+      if (yollar.length) {
+        const { data: im } = await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6);
+        for (const x of im ?? []) if (x.signedUrl && x.path) adres[x.path] = x.signedUrl;
+      }
+      const hazirla = (r: any) => ({ ...r, belgeler: (r.belgeler ?? []).map((y: string) => adres[y]).filter(Boolean) });
+      return { plakalar: (etkin ?? []).map(hazirla), silinenler: (silinen ?? []).map(hazirla) };
     }
 
     case "yakin_onayla":

@@ -310,7 +310,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
+  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip", "plakalar"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -339,7 +339,7 @@
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
     for (const e of document.querySelectorAll(".ekran")) e.hidden = e.id !== "ekran-" + ad;
     kullanimSay(ad);
-    const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
+    const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"], plakalar: ["plaka"] }[ad];
     if (ad === "ana" && yenilikHazir) setTimeout(yenilikKontrol, 0); // ana sayfada görülmemiş yenilik varsa pencere hep önde
     if (bolumTip && onayli() && yenilikHazir) yenilikIsaretle((y) => bolumTip.includes(y.tip));
     document.documentElement.classList.toggle("ana-acik", ad === "ana");
@@ -511,7 +511,7 @@
         <span class="yenilik-ust"><b>${simge} ${ad}</b><small>${tarihSaat(y.at)}</small></span>
         <span class="yenilik-ic">${foto ? `<img src="${kac(foto)}" alt="" loading="lazy">` : ""}<span>
           ${y.kayit ? `<b class="yenilik-yer">${kac(y.kayit.yer)}</b>` : ""}<span class="yenilik-metin${y.tip === "yapildi" && y.kayit?.sonuc ? " yapildi-not" : ""}">${kac(y.metin)}</span>${y.kim ? `<small>${kac(y.kim)}${y.kayit?.gizli && y.tip !== "emir" ? " · 🔒 YK" : ""}</small>` : ""}</span></span>
-        <span class="yenilik-ac">${y.tip === "plaka" ? "Gördüm ✓" : "Açmak için dokunun ›"}</span></button>`;
+        <span class="yenilik-ac">Açmak için dokunun ›</span></button>`;
     }).join("");
   }
   $("#yenilik").addEventListener("click", (e) => {
@@ -519,7 +519,6 @@
       yapildiGorduGonder(gl.filter((y) => y.tip === "yapildi" && y.kayit).map((y) => y.kayit.id)); return yenilikIsaretle((y) => l.has(y.a)); }
     const b = e.target.closest("[data-yenilik]"); if (!b) return;
     const y = gorulmemis().find((x) => x.a === b.dataset.yenilik); if (!y) return yenilikCiz();
-    if (y.tip === "plaka") return yenilikIsaretle((x) => x.a === y.a); // ayrıntısı e-postada, açılacak sayfası yok
     $("#yenilik").hidden = true;
     history.pushState({ ana: 1 }, "", location.hash || "#ana");
     yenilikIsaretle((x) => x.a === y.a);
@@ -528,6 +527,7 @@
       if (y.tip === "cevap") setTimeout(() => $(".yk-cevaplar")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
     } else if (y.tip === "program") programAc();
     else if (y.tip === "devriye") gorevlerAc("gunluk");
+    else if (y.tip === "plaka") plakalarAc();
     else if (YENILIK_AC[y.tip]) MODUL_AC[YENILIK_AC[y.tip]]();
   });
 
@@ -1783,6 +1783,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "yk-toplanti") { if (!$("#ekran-yktoplanti").hidden) ykToplantiAc(); else ykRozetYenile(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
+        else if (e.data.sayfa === "plakalar") { if (!$("#ekran-plakalar").hidden) plakalarAc(); else yenile(); }
         else if (e.data.sayfa === "program") { if (!$("#ekran-program").hidden) programAc(); }
         else if (e.data.sayfa === "faaliyet") { if (yonetici()) faaliyetAc(); }
         else if (["duyuru", "restoran", "muhasebe"].includes(e.data.sayfa)) { if (!$("#ekran-" + e.data.sayfa).hidden) paylasimAc(e.data.sayfa); else yenile(); }
@@ -1829,6 +1830,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#parsel") return parselAc();
     if (location.hash === "#yakinlar") return yakinlarAc();
     if (location.hash === "#plaka") return plakaAc();
+    if (location.hash === "#plakalar") return plakalarAc();
     if (location.hash === "#restoran") return restoranAc();
     if (location.hash === "#muhasebe" && MUHASEBE_GOREN.includes(oturum?.rol)) return muhasebeAc();
     if (location.hash === "#duyuru") return duyuruAc();
@@ -4248,14 +4250,13 @@ ${TG_ADRESI}`;
   $("#plaka-kayitli").addEventListener("click", async (e) => {
     const d = e.target.closest("[data-plaka-sil]"); if (!d) return;
     const satir = d.closest("[data-plaka-id]"), plaka = satir.querySelector("b").textContent;
-    if (!confirm(`${plaka} plakası silinsin mi? Kooperatife, site girişindeki listeden çıkarılması için e-posta gider.`)) return;
+    if (!confirm(`${plaka} plakası silinsin mi? Site girişindeki listeden çıkarılması için kooperatife bildirilir.`)) return;
     d.disabled = true; d.textContent = "Siliniyor…";
     try {
       const r = await api("plaka_sil", { id: Number(satir.dataset.plakaId) });
       plakaBilgi = { ...plakaBilgi, plakalar: r.plakalar ?? [] };
       plakaKayitliCiz();
-      if (r.eposta) mesaj(`${plaka} plakası silindi. Kooperatife bildirildi; şimdi yeni plaka bildirebilirsiniz.`);
-      else { mesaj("Plaka silindi. Açılan e-postada “Gönder”e dokunun."); location.href = `mailto:${r.kime}?subject=${encodeURIComponent(r.konu)}&body=${encodeURIComponent(r.metin)}`; }
+      mesaj(`${plaka} plakası silindi. Kooperatife bildirildi; şimdi yeni plaka bildirebilirsiniz.`);
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "🗑️ Sil"; }
   });
   // Ruhsat / kiralama belgesi fotoğrafları (en çok 3; ön ve arka yüz için)
@@ -4304,13 +4305,8 @@ ${TG_ADRESI}`;
       for (const b of plakaBelgeler) b.yol ??= await fotoYukle(b.blob, "plaka"), belgeler.push(b.yol);
       const r = await api("plaka_talebi", { arac: f.arac.value, plaka: f.plaka.value, arac_sahibi: f.arac_sahibi.value, arac_sahibi_tel: f.arac_sahibi_tel.value,
         daire: $("#plaka-no-alan").hidden ? undefined : f.daire.value, kendi_tel: $("#plaka-kendi-tel-alan").hidden ? undefined : f.kendi_tel.value, belgeler });
-      if (r.eposta) {
-        mesaj("Bildiriminiz kooperatife e-postayla gönderildi.");
-      } else {
-        // Sunucuda e-posta hizmeti yoksa telefonun e-posta uygulaması hazır metinle açılır
-        mesaj("Bildiriminiz kaydedildi. Açılan e-postada “Gönder”e dokunun.");
-        location.href = `mailto:${r.kime}?subject=${encodeURIComponent(r.konu)}&body=${encodeURIComponent(r.metin)}`;
-      }
+      // Bildirim Asistan'da YK Başkanına ve muhasebeye düşer (e-posta gerekmez, 2026-12-14)
+      mesaj(`${r.konu?.match(/: (.+?) \(/)?.[1] ?? "Plaka"} bildiriminiz kooperatife iletildi.`);
       plakaBelgeler = []; plakaBelgeCiz();
       f.reset(); plakaBilgi = plakaBilgi?.degisir ? { ...plakaBilgi, no: r.no ?? plakaBilgi.no, tel: r.tel ?? plakaBilgi.tel } : plakaBilgi; plakaDegistir = false; plakaAlanlari();
       setTimeout(anaAc, 1500);
@@ -4319,7 +4315,47 @@ ${TG_ADRESI}`;
       // Sınır dolmuşsa (başka telefondan bildirim yapılmış olabilir) kayıtlı plakalar ve silme tuşları gösterilir
       if (err.durum === 409 || /En çok/.test(err.message)) { try { plakaBilgi = await api("plaka_bilgi"); plakaKayitliCiz(); } catch { /* ekran olduğu gibi kalır */ } }
     }
-    finally { d.disabled = false; d.textContent = "📧 Kooperatife Gönder"; }
+    finally { d.disabled = false; d.textContent = "📨 Kooperatife Gönder"; }
+  });
+
+  // ---------- Kooperatif: ortakların plaka bildirimleri (YK Başkanı, muhasebe; e-posta yerine, 2026-12-14) ----------
+  const PLAKA_GOREN = ["baskan", "muhasebe"];
+  let plakalarVeri = null, plakalarAra = "";
+  async function plakalarAc() {
+    if (!PLAKA_GOREN.includes(oturum?.rol)) return anaAc();
+    if (location.hash !== "#plakalar") history.replaceState(history.state, "", "#plakalar");
+    goster("plakalar");
+    if (!plakalarVeri) $("#plakalar").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { plakalarVeri = await api("plaka_listesi"); plakalarCiz(); }
+    catch (e) { $("#plakalar").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function plakaKart(p, silindi) {
+    const sahip = p.arac === "yakin" ? `👨‍👩‍👧 Yakınının aracı: <b>${kac(p.arac_sahibi || "-")}</b>${p.arac_sahibi_tel ? ` · 📞 <a href="tel:${kac(p.arac_sahibi_tel)}">${kac(p.arac_sahibi_tel)}</a>` : ""}` : "🙋 Kendi aracı";
+    return `<div class="kart plk-kart${silindi ? " plk-silindi" : ""}">
+      <div class="plk-ust"><span class="plk-plaka">${kac(p.plaka)}</span><b>${p.ortak_no ? `${kac(p.ortak_no)} No'lu Ortak` : "Ortak no yok"}</b></div>
+      <div class="plk-bilgi">👤 ${kac(p.ad)}${p.telefon ? ` · 📞 <a href="tel:${kac(p.telefon)}">${kac(p.telefon)}</a>` : ""}</div>
+      <div class="plk-bilgi">${sahip}</div>
+      <small class="ipucu">Bildirim: ${tarihSaat(p.created_at)}${silindi ? ` · 🗑️ Silindi: ${tarihSaat(p.silindi)} (${kac(p.silen || "")})` : ""}</small>
+      ${p.belgeler?.length ? `<div class="plk-belgeler">${p.belgeler.map((u, i) => `<a href="${kac(u)}" target="_blank" rel="noopener"><img src="${kac(u)}" alt="Ruhsat ${i + 1}" loading="lazy"></a>`).join("")}</div>`
+        : `<small class="ipucu">📄 Ruhsat fotoğrafı yok (bu bildirim fotoğraf zorunlu olmadan önce yapılmış).</small>`}
+    </div>`;
+  }
+  function plakalarCiz() {
+    const v = plakalarVeri, a = plakalarAra.toLocaleLowerCase("tr").replace(/\s/g, "");
+    const uyar = (p) => !a || [p.plaka, p.ad, p.ortak_no, p.arac_sahibi].some((x) => String(x ?? "").toLocaleLowerCase("tr").replace(/\s/g, "").includes(a));
+    const etkin = v.plakalar.filter(uyar), sil = v.silinenler.filter(uyar);
+    $("#plakalar").innerHTML = `
+      <h2 class="modul-baslik">🚘 Plaka Bildirimleri</h2>
+      <p class="ipucu">Ortakların site girişi için bildirdiği araçlar. Ruhsat fotoğrafına dokununca büyür. Yeni bildirim ve silme olunca telefonunuza bildirim gelir.</p>
+      <label class="plk-ara"><span>🔎 Plaka, ad ya da ortak no ile arayın</span><input type="search" id="plakalar-ara" value="${kac(plakalarAra)}" autocomplete="off"></label>
+      <h3>Kayıtlı plakalar (${etkin.length})</h3>
+      ${etkin.length ? etkin.map((p) => plakaKart(p, false)).join("") : `<p class="bos">Plaka bildirimi yok.</p>`}
+      ${sil.length ? `<h3>🗑️ Son 60 günde silinenler (${sil.length})</h3><p class="ipucu">Bu plakalar site girişindeki listeden çıkarılmalı.</p>${sil.map((p) => plakaKart(p, true)).join("")}` : ""}`;
+  }
+  $("#plakalar").addEventListener("input", (e) => {
+    if (e.target.id !== "plakalar-ara") return;
+    plakalarAra = e.target.value; const yer = e.target.selectionStart;
+    plakalarCiz(); const k = $("#plakalar-ara"); k.focus(); k.setSelectionRange(yer, yer);
   });
 
   // ---------- Parsel temsilcisi: ortak yakınlarının katılma başvuruları ----------
@@ -4515,7 +4551,7 @@ ${TG_ADRESI}`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, plakalar: () => plakalarAc(), yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     veriGirisi = false;
@@ -4536,6 +4572,10 @@ ${TG_ADRESI}`;
     // Plaka girişi talebi: yalnızca ortaklar (ve ortak yakınları)
     // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı
     $("#ana-kutular [data-ac=plaka]").hidden = !(ortakMi() || ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi());
+    // Plaka Bildirimleri listesi (ruhsat fotoğraflarıyla): YK Başkanı ve muhasebe
+    const pl = $("#ana-kutular [data-ac=plakalar]");
+    pl.hidden = !PLAKA_GOREN.includes(oturum?.rol);
+    if (!pl.hidden) { const yeni = gorulmemis().filter((y) => y.tip === "plaka").length; pl.querySelector("small").textContent = yeni ? `🆕 ${yeni} yeni bildirim` : ""; }
     // Restoran herkese açık (paylaşımları herkese bildirilir)
     $("#ana-kutular [data-ac=restoran]").hidden = false;
     // Parsel temsilcisine: ortak yakını onayları
@@ -4662,7 +4702,7 @@ ${TG_ADRESI}`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", plakalar: "plakalar", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -7705,6 +7745,7 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#parsel") return parselAc();
     if (location.hash === "#yakinlar") return yakinlarAc();
     if (location.hash === "#plaka") return plakaAc();
+    if (location.hash === "#plakalar") return plakalarAc();
     if (location.hash === "#restoran") return restoranAc();
     if (location.hash === "#saha" || (location.hash === "" && $("#ekran-liste").hidden)) return sahaAc();
     if (location.hash === "#servis" && $("#ekran-servis").hidden) return servisAc();
