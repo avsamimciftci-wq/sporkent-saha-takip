@@ -2741,3 +2741,15 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .kl-satir { padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
 .kl-satir > span { display: flex; flex-direction: column; margin-bottom: 6px; }
 .kl-satir small { opacity: .8; }
+
+/* Özel davet ekranı (2026-12-14): sade, pastel */
+.kisisel-form { background: #efe8f5; border: 1.5px solid #4d246822; text-align: center; }
+.kisisel-form h1 { color: #4d2468; margin: 4px 0 6px; }
+.kisisel-form .davet-rozet { font-size: 46px; line-height: 1; margin-top: 4px; }
+.kisisel-form .davet-adim { text-align: left; margin: 14px 0 4px; padding-left: 22px; line-height: 1.5; font-size: 17px; color: var(--yazi); }
+.kisisel-form .davet-adim li { margin: 6px 0; }
+.kisisel-form .ana-dugme { background: #6b4a86; border-color: #6b4a86; }
+.kisisel-form #kisisel-kutu { margin-top: 10px; }
+.baskana-sms { display: block; margin-top: 12px; text-align: center; text-decoration: none; }
+@media (prefers-color-scheme: dark) { .kisisel-form { background: #2a2233; } .kisisel-form h1 { color: #d9c6ea; } }
+.kisisel-form .kurulum-metin { background: #fbf8fd; border: 1px solid #4d246822; color: var(--yazi); }

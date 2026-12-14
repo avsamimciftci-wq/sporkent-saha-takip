@@ -11,7 +11,7 @@
   <!-- 2026-12-14: ortak linki ana ekrandan da yalnız "Ortağım / Ortak yakınıyım" ile açılsın; kişisel link (?k=KOD) yalnız kod kutusuyla -->
   <script>if (/[?&]giris=ortaklar\b/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-ortak.json";
     if (/[?&](k=[A-Za-z0-9-]{4,40}|kisisel=1)(?![A-Za-z0-9-])/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-kisisel.json";</script>
-  <script>{ const d = location.search.match(/[?&]davet=(davetli|restoran|animator)(?![A-Za-z])/); if (d) document.querySelector('link[rel=manifest]').href = "manifest-davet-" + d[1] + ".json"; }</script>
+  <script>if (/[?&](davet=|bd=)/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-kisisel.json";</script>
   <link rel="icon" href="icons/sk-mavi-192.png">
   <link rel="apple-touch-icon" href="icons/sk-mavi-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -146,10 +146,10 @@
       <button id="sec-ortak" class="secim-dugme secim-ortak" type="button"><span>🏠</span><b>Kooperatif Ortağıyım</b><small>Kendi ortaklık numaramla kayıt oluyorum</small></button>
       <button id="sec-yakin" class="secim-dugme secim-yakin" type="button"><span>👨‍👩‍👧</span><b>Ortağın Yakınıyım</b><small>Ortağın eşi, çocuğu, damadı, gelini, misafiri…</small></button>
       <!-- 2026-12-14: iPhone'da ana ekran uygulaması Safari'de açılan davet linkini göremez; davetli buradan kodla kayıt olur -->
-      <button id="sec-davet" class="secim-dugme secim-davet" type="button"><span>👑</span><b>Özel Davetle Geldim</b><small>YK Başkanının gönderdiği davet mesajıyla</small></button>
+      <button id="sec-davet" class="secim-dugme secim-davet" type="button"><span>👑</span><b>Özel Davetle Geldim</b><small>YK Başkanının gönderdiği davet kodum var</small></button>
       <!-- 2026-12-14 adres değişikliği: eski simgeden gelen (özellikle iPhone) geçiş koduyla oturumunu taşır -->
       <button id="sec-devir" class="secim-dugme secim-devir" type="button"><span>🔁</span><b>Eski Sporkent Simgesinden Geçiyorum</b><small>Eski simgede gördüğüm 6 haneli geçiş kodum var</small></button>
-      <button id="sec-tg" class="metin-dugme sec-tg" type="button">🔑 Temsilciler Grubu (TG) ya da Yönetim Kurulu üyesiyseniz <b>buraya dokunun</b></button>
+      <button id="sec-tg" class="metin-dugme sec-tg" type="button" hidden>🔑 Temsilciler Grubu (TG) ya da Yönetim Kurulu üyesiyseniz <b>buraya dokunun</b></button>
     </section>
 
     <form id="devir-form" class="kart devir-form" hidden>
@@ -190,17 +190,25 @@
       <p id="kayit-hata" class="hata" hidden></p>
     </form>
 
-    <!-- 2026-12-14: kişisel link (?k=KOD) ile gelen TG / YK / DK üyesi, animatör, restoran yetkilisi: soru yok, yalnız kod (Android'de kendiliğinden dolar) -->
+    <!-- 2026-12-14 (YK Başkanı isteği): özel davet linki (?k=KOD) — davetli, YK, TG, DK, animatör, restoran, müdür, şef, muhasebe.
+         Ortağım / yakınıyım sorulmaz; kişi YK Başkanından SMS ile giriş kodu ister, kodla girer. -->
     <form id="kisisel-form" class="kart kisisel-form" hidden>
-      <h1>🔑 Sporkent Asistan'a giriş</h1>
-      <p class="kurulum-metin">“Giriş kodu iste”ye dokunun. YK Başkanı, <b>telefonunuza SMS ile</b> 6 haneli bir giriş kodu gönderecek.</p>
+      <div class="davet-rozet" aria-hidden="true">👑</div>
+      <h1>Özel Davet</h1>
+      <p class="kurulum-metin">YK Başkanı sizi <b>Sporkent Asistan</b>'a davet etti.</p>
       <div id="kisisel-kutu" hidden>
-        <label class="sms-kod-etiket" for="kisisel-kod">👇 Mesajdaki 8 haneli bağlantı kodunu yazın</label>
+        <label class="sms-kod-etiket" for="kisisel-kod">👇 Davet mesajınızdaki 8 haneli davet kodunu yazın</label>
         <input id="kisisel-kod" name="link" class="sms-kod kisisel-kod" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
       </div>
-      <button class="ana-dugme" type="submit">📩 Giriş kodu iste</button>
+      <ol class="davet-adim">
+        <li>Aşağıdaki tuşa dokunun.</li>
+        <li>Mesaj uygulamanız YK Başkanına hazır bir mesajla açılır; <b>Gönder</b>'e dokunun.</li>
+        <li>YK Başkanı size <b>6 haneli giriş kodunu</b> SMS ile gönderir. Kodu açılan ekrana yazarsınız.</li>
+      </ol>
+      <button class="ana-dugme" type="submit">📩 YK Başkanından giriş kodu iste</button>
       <p id="kisisel-bekle" class="ipucu" hidden>⏳ Gönderiliyor…</p>
       <p id="kisisel-hata" class="hata" hidden></p>
+      <button id="kisisel-geri" class="metin-dugme" type="button" hidden><span class="geri-ok" aria-hidden="true">←</span> Geri dön</button>
     </form>
 
     <form id="giris-form" class="kart" hidden>

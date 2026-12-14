@@ -766,7 +766,8 @@ async function kisiselGiris(g: any, ip: string) {
       await smsTalepAc({ cihaz, ad: t.ad, ortak_no: null, telefon: t.telefon ?? "", eslesti: !!t.telefon, tg_id: t.id, unvan: t.unvan }, "kayit", true);
     }
   }
-  return { rol: t.rol, durum: ayni ? "onayli" : "bekliyor", anahtar, ad: t.ad, unvan: t.unvan, vapid: VAPID_PUBLIC || null, sms: !ayni || undefined, sms_baskan: !ayni || undefined };
+  return { rol: t.rol, durum: ayni ? "onayli" : "bekliyor", anahtar, ad: t.ad, unvan: t.unvan, vapid: VAPID_PUBLIC || null, sms: !ayni || undefined, sms_baskan: !ayni || undefined,
+    baskan_tel: ayni ? undefined : await baskanTelefonu() };
 }
 
 // ---------- Gruba katılma ----------
@@ -817,7 +818,13 @@ async function giris(g: any, ip: string) {
       throw new Hata("Telefondan giriş artık YK Başkanının size gönderdiği kişisel linkle yapılıyor. Linke dokunun; giriş kodu SMS ile gelir. Link elinizde yoksa YK Başkanından isteyin.", 403);
     }
   }
-  if (!rol) rol = await rolBul(g.kod);
+  if (!rol) {
+    rol = await rolBul(g.kod);
+    // 2026-12-14 (YK Başkanı isteği): telefondan görev koduyla giriş kapandı; YK Başkanı dışındakiler özel davet linki + SMS koduyla girer
+    if (rol && rol !== "baskan" && g.masaustu !== true) {
+      throw new Hata("Telefondan giriş artık YK Başkanının size gönderdiği özel davet linkiyle yapılıyor. Linke dokunun, YK Başkanından giriş kodu isteyin. Link elinizde yoksa YK Başkanından isteyin.", 403);
+    }
+  }
   if (!rol) { await denemeHata(cihaz, ip); throw new Hata("Kullanıcı adı ya da şifre / kod hatalı.", 401); }
   // Bilgisayardan giriş: yalnızca linkin sahibi (YK Başkanı, muhasebe ya da TG Başkanı) kendi koduyla girer
   if (g.masaustu === true) {
@@ -1348,7 +1355,17 @@ const KISISEL_GOREV: Record<string, { rol: string; unvan: string }> = {
   dk: { rol: "uye", unvan: "Denetim Kurulu Üyesi" },
   animator: { rol: "animator", unvan: "Animatör" },
   restoran: { rol: "restoran", unvan: "Restoran Yetkilisi" },
+  mudur: { rol: "mudur", unvan: "Müdür" },
+  sef: { rol: "sef", unvan: "Şef" },
+  muhasebe: { rol: "muhasebe", unvan: "Muhasebe" },
+  davetli: { rol: "uye", unvan: DAVETLI_UNVAN },
 };
+// Özel davetle gelen kişinin giriş kodu istemek için SMS atacağı YK Başkanı telefonu (Yönetim Kurulu kartlarından)
+async function baskanTelefonu(): Promise<string | null> {
+  const { data } = await db.from("yk_iletisim").select("gorev, telefon").eq("grup", "yk").not("telefon", "is", null).order("sira");
+  const b = (data ?? []).find((x: any) => /^(YK |Yönetim Kurulu )?Başkan(ı)?$/i.test(String(x.gorev ?? "").trim())) ?? null;
+  return b?.telefon ?? null;
+}
 async function davetliKayit(g: any, telDavet: any = null) {
   // Yanlışlıkla "ortağın yakını" formunu dolduran davetlinin kendi adı yakin_ad'dadır
   const yakinForm = g.yakin === true || g.yakin === "true";
@@ -1362,7 +1379,7 @@ async function davetliKayit(g: any, telDavet: any = null) {
   const gv = DAVET_GOREV[ozelDavet.gorev] ?? DAVET_GOREV.davetli;
   const { data: kodlular } = await db.from("tg_uyeleri").select("ad, unvan");
   const kodlu = gv.rol === "uye" ? (kodlular ?? []).find((t: any) => adNorm(t.ad) === adNorm(ad)) : null;
-  if (kodlu) throw new Hata(`${kodlu.unvan} olduğunuzdan size verilen şahsi kodunuz ile giriş yapmak zorundasınız. Size gönderilen TG / YK giriş bağlantısını kullanın.`, 403);
+  if (kodlu) throw new Hata(`${kodlu.unvan} olarak YK Başkanının size gönderdiği özel davet linkiyle girmelisiniz. Link elinizde yoksa YK Başkanından isteyin.`, 403);
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
   const ayni = var_ && var_.durum === "onayli" && var_.rol === gv.rol && !var_.ortak_no && var_.unvan === gv.unvan && var_.ad === ad && var_.telefon === telefon;
   if (!ayni) {
@@ -1421,7 +1438,7 @@ async function ortakKayit(g: any) {
   // YK Başkanının özel daveti: yalnız ortak kaydında geçerli; SMS kodu talebi yalnız YK Başkanına gider
   const ozelDavet = !yakinlik && g.baskan_davet ? await bDavetBul(g.baskan_davet, cihaz) : null;
   if (!yakinlik && g.baskan_davet && !ozelDavet) throw new Hata("Özel davet kodunuz geçersiz ya da süresi dolmuş. YK Başkanından yeni davet isteyin.", 403);
-  if (kodlu) throw new Hata(`${kodlu.unvan} olduğunuzdan size verilen şahsi kodunuz ile giriş yapmak zorundasınız. Size gönderilen TG / YK giriş bağlantısını kullanın.`, 403);
+  if (kodlu) throw new Hata(`${kodlu.unvan} olarak YK Başkanının size gönderdiği özel davet linkiyle girmelisiniz. Link elinizde yoksa YK Başkanından isteyin.`, 403);
 
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
   // Erişimi kaldırılmış telefon da yeniden başvurabilir: kayıt baştan onay bekler.
