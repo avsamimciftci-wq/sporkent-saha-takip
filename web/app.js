@@ -732,7 +732,7 @@
     const ykYanar = ykYanarSay = ykGeciken;
     for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [ykAnaKutu, ykYanar + smsYanar() + misGeciken.length]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     kutuYanipSon();
-    $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : ykAcik ? `${ykAcik} iş yapılmadı` : "";
+    $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : "";
     // Alt menüdeki Yönetim Kurulu düğmesinde yapılmayan iş emri sayısı
     const rozet = $("#yk-rozet");
     rozet.textContent = ykAcik > 99 ? "99+" : String(ykAcik);
