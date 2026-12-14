@@ -1,37 +1,14 @@
-﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v345";
-const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
-const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "icons/sk-mavi-192.png"];
+// 2026-12-14: Sporkent Asistan yeni adrese taşındı (sporkentisletmekooperatifi.github.io).
+// Bu eski adresin hizmet çalışanı artık hiçbir şeyi önbelleğe almaz (sayfalar hep sunucudan, yönlendirme sayfası gelsin);
+// telefon yeni adrese geçip bildirim iznini orada verene kadar eski abonelikle gelen bildirimleri göstermeye devam eder.
+const SURUM = "sk-eski-adres-1";
+const DURUM = "sk-durum";
 
-self.addEventListener("install", (e) => {
-  // GitHub Pages dosyalarÄ± 10 dk tarayÄ±cÄ± Ã¶nbelleÄŸinde tutar; "reload" ile her zaman sunucudan alÄ±nÄ±r.
-  e.waitUntil(caches.open(SURUM)
-    .then((c) => c.addAll(KABUK.map((u) => new Request(u, { cache: "reload" }))))
-    .then(() => self.skipWaiting()));
-});
-
+self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((adlar) => Promise.all(adlar.filter((a) => a !== SURUM && a !== DURUM).map((a) => caches.delete(a))))
-      .then(() => self.clients.claim())
-  );
-});
-
-// Ã–nce aÄŸ, olmazsa Ã¶nbellek: gÃ¼ncel sÃ¼rÃ¼m her zaman Ã¶ncelikli.
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.includes("/video/")) return; // videolar parça parça iner, önbelleğe alınmaz
-  e.respondWith(
-    fetch(e.request, { cache: "no-cache" })
-      .then((r) => {
-        const kopya = r.clone();
-        caches.open(SURUM).then((c) => c.put(e.request, kopya));
-        return r;
-      })
-      .catch(() => caches.match(e.request))
-  );
+  e.waitUntil(caches.keys()
+    .then((adlar) => Promise.all(adlar.filter((a) => a !== DURUM).map((a) => caches.delete(a))))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener("push", (e) => {
