@@ -4329,25 +4329,32 @@ function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemle
   })].sort((a, b) => a.son_gun.localeCompare(b.son_gun));
 }
 // 2026-12-14 (YK Başkanı kararı): son gün, işin saatinden 1 saat sonra "yapıldı" işaretlenmemişse. Bütün işlerin saati kendiliğinden 10:00'dır.
-// YK Başkanı, YK üyeleri, müdür ve muhasebeye AYNI GÜN bildirim gider; ertesi güne bildirim bırakılmaz. Her iş için bir kez.
+// YK Başkanı, YK üyeleri, müdür ve muhasebeye AYNI GÜN bildirim gider; ertesi güne bildirim bırakılmaz.
+// Günde en çok iki bildirim (YK Başkanı kararı): işin saatinden 1 saat sonra (10:00 → 11:00) ve iş hâlâ yapılmadıysa 16:00'da.
 const MIS_VARSAYILAN_SAAT = "10:00";
 const trSaat = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(11, 16);
 // Bildirim saati: işin saati (yoksa 10:00) + 1 saat; gece yarısını geçmez
 const misBildirimSaati = (saat: string | null) => { const [h, m] = (saat || MIS_VARSAYILAN_SAAT).split(":").map(Number); return h >= 23 ? "23:59" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
 async function misGecikmeBildir() {
-  const bugun = sonGun(new Date(), 0), simdi = trSaat(), kalemler = await misKalemleri();
+  const bugun = sonGun(new Date(), 0), simdi = trSaat();
+  const kalemler = await misKalemleri();
   const gecen = misOdemeleri(bugun.slice(0, 7), kalemler).filter((o) => o.son_gun === bugun && misBildirimSaati(o.saat) <= simdi);
   if (!gecen.length) return { rutin_gecikme: 0 };
   const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, gecikme_at").in("ay", [...new Set(gecen.map((o) => o.anahtar))]).in("kalem", gecen.map((o) => o.kod));
   const d = new Map((data ?? []).map((x: any) => [x.ay + "|" + x.kalem, x]));
-  const yapilmayan = gecen.filter((o) => { const x: any = d.get(o.anahtar + "|" + o.kod); return !x?.yapildi_at && !x?.gecikme_at; });
+  // Birinci bildirim: hiç gönderilmediyse. İkinci: saat 16:00 olduysa ve birincisi 16:00'dan önce gittiyse (bugün)
+  const ilkSaat = (t: string) => new Date(Date.parse(t) + 3 * 3600e3).toISOString();
+  const yapilmayan = gecen.filter((o) => { const x: any = d.get(o.anahtar + "|" + o.kod); if (x?.yapildi_at) return false;
+    if (!x?.gecikme_at) return true;
+    const once = ilkSaat(x.gecikme_at);
+    return simdi >= "16:00" && once.slice(0, 10) === bugun && once.slice(11, 16) < "15:55"; });
   if (!yapilmayan.length) return { rutin_gecikme: 0 };
-  // Önce işaretlenir: bildirim iki kez gitmesin
+  // Önce işaretlenir: aynı saatte iki kez gitmesin
   const an = new Date().toISOString();
   const { error } = await db.from("muhasebe_is_takip").upsert(yapilmayan.map((o) => ({ ay: o.anahtar, kalem: o.kod, gecikme_at: an, updated_at: an })));
   if (error) throw error;
   await bildir(MIS_GOREN, yapilmayan.length === 1 ? `⚠ Yapılmadı: ${yapilmayan[0].ad}`.slice(0, 80) : `⚠ ${yapilmayan.length} rutin iş yapılmadı`,
-    `${yapilmayan.map((o) => `• ${o.ad} (bugün saat ${o.saat || MIS_VARSAYILAN_SAAT}'e kadar)`).join("\n")}\nMuhasebe Rutin İşler'de “yapıldı” işaretlenmedi. Bugün yapılması gerekiyor.`.slice(0, 400), { sayfa: "muhasebe-rutin" });
+    `${yapilmayan.map((o) => `• ${o.ad} (bugün saat ${o.saat || MIS_VARSAYILAN_SAAT}'e kadar)`).join("\n")}\nMuhasebe Rutin İşler'de “yapıldı” işaretlenmedi. ${simdi >= "16:00" ? "Bugünkü son hatırlatma." : "Yapılmazsa saat 16:00'da yeniden hatırlatılır."}`.slice(0, 400), { sayfa: "muhasebe-rutin" });
   return { rutin_gecikme: yapilmayan.length };
 }
 // Süresi geçip "yapıldı" işaretlenmemiş işler (bu ay ve geçen ay): ana ekrandaki tuşlar yapılana kadar kırmızı yanıp söner, ses çalar
