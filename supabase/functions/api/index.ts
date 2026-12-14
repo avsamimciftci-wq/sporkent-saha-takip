@@ -770,6 +770,30 @@ async function kisiselGiris(g: any, ip: string) {
     baskan_tel: ayni ? undefined : await baskanTelefonu() };
 }
 
+// ---------- Davet linkinin iPhone ana ekran uygulamasına taşınması (2026-12-14) ----------
+// Link Safari'de açılınca aynı internet bağlantısı (IP özeti) için 2 saat not edilir; ana ekrandaki simge açılınca bulunur.
+// Link tek başına giriş sağlamaz: kişisel linkte YK Başkanının SMS kodu, ortakta muhasebenin SMS kodu gerekir.
+const DAVET_ACILIS_SAAT = 2;
+async function davetAcildi(g: any, ip: string) {
+  const tur = g.tur === "ortak" ? "ortak" : "kisisel";
+  let link: string | null = null;
+  if (tur === "kisisel") {
+    link = temiz(g.link, 20).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const { data: t } = link.length >= 6 ? await db.from("tg_uyeleri").select("id").eq("link", link).maybeSingle() : { data: null };
+    if (!t) return { tamam: false };
+  }
+  const ip_ozet = await anahtarOzeti("davetip:" + ip);
+  await db.from("davet_acilis").delete().lt("created_at", new Date(Date.now() - DAVET_ACILIS_SAAT * 3600e3).toISOString());
+  await db.from("davet_acilis").insert({ ip_ozet, tur, link });
+  return { tamam: true };
+}
+async function davetBul(ip: string) {
+  const { data } = await db.from("davet_acilis").select("tur, link").eq("ip_ozet", await anahtarOzeti("davetip:" + ip))
+    .gte("created_at", new Date(Date.now() - DAVET_ACILIS_SAAT * 3600e3).toISOString()).order("created_at", { ascending: false }).limit(1);
+  const d = data?.[0];
+  return d ? { tur: d.tur, link: d.link ?? undefined } : { tur: null };
+}
+
 // ---------- Gruba katılma ----------
 // 2026-12-14 (YK Başkanı kararı): herkesin tek girişi olur; aynı kişi (aynı ad, rol ve ortak no) yeni bir cihazdan
 // girip onaylanınca eski girişleri kapanır. Bilgisayarı da kullanan YK Başkanı, muhasebe ve TG Başkanı en çok
@@ -4591,6 +4615,8 @@ Deno.serve(async (req) => {
     if (g.eylem === "giris") return yanit(await giris(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "ortak_kayit") return yanit(await ortakKayit(g));
     if (g.eylem === "kisisel_giris") return yanit(await kisiselGiris(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
+    if (g.eylem === "davet_acildi") return yanit(await davetAcildi(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
+    if (g.eylem === "davet_bul") return yanit(await davetBul((req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "devir_kodu") return yanit(await devirKodu(g));
     if (g.eylem === "devir_al") return yanit(await devirAl(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "bilgisayar_kontrol") return yanit(await bilgisayarKontrol(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));

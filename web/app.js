@@ -1482,6 +1482,22 @@ Köksal YILMAZ
     sakla.koy("sk_kisisel", 1); sakla.sil("sk_ortak_linki"); sakla.sil("sk_davet_gorev"); sakla.sil("sk_baskan_davet"); sakla.sil("sk_tg");
   }
   let kisiselDenendi = false;
+  // iPhone (2026-12-14): Safari'de açılan link ana ekran uygulamasına geçmez. Link açılınca sunucuya not edilir;
+  // linksiz açılan ana ekran uygulaması aynı internet bağlantısından açılan daveti bulur (ortağım / yakınıyım sorulmaz).
+  if (!oturum?.anahtar && !anaEkranda()) {
+    if (kisiselLink) api("davet_acildi", { tur: "kisisel", link: kisiselLink[1] }).catch(() => {});
+    else if (/[?&]giris=ortaklar\b/.test(location.search)) api("davet_acildi", { tur: "ortak" }).catch(() => {});
+  }
+  let davetArandi = false;
+  async function davetAra() {
+    if (davetArandi) return; davetArandi = true;
+    try {
+      const r = await api("davet_bul");
+      if (oturum?.anahtar || !$("#giris-secim") || $("#giris-secim").hidden) return;
+      if (r.tur === "kisisel" && r.link) { sakla.koy("sk_kisisel", 1); sakla.koy("sk_kisisel_link", r.link); girisEkrani(); }
+      else if (r.tur === "ortak") { sakla.koy("sk_ortak_linki", 1); girisEkrani(null); }
+    } catch { /* seçim ekranı kalır */ }
+  }
   // kodla: true = şahsi kodla giriş, false = ortak kaydı, null = önce seçim ekranı
   function girisEkrani(kodla = ({ 1: true, 0: false })[sakla.al("sk_tg")] ?? null) {
     const kurulmali = kurulumGerekli();
@@ -1493,8 +1509,9 @@ Köksal YILMAZ
     if (kisisel) {
       for (const id of ["#giris-secim", "#kayit-form", "#giris-form"]) $(id).hidden = true;
       if (kurulmali && iosCihaz) { $("#kur-dugme").hidden = true; kurAdim(iosAdimlari()); }
+      if (kurulmali && !sakla.al("sk_tasindi")) { const km = $("#kurulum .kurulum-metin"); if (km) km.innerHTML = "👑 <b>Özel davetiniz var.</b><br>Telefonunuzda <b>Sporkent simgesi zaten varsa</b> bu sayfayı kapatıp simgeyi açın; davetiniz orada açılır.<br>Simge yoksa önce ana ekrana ekleyin:"; }
       const alt = $("#kurulum .kurulum-alt");
-      if (alt && !sakla.al("sk_tasindi")) alt.innerHTML = "Ekledikten sonra bu sayfayı kapatın ve ana ekrandaki <b>Sporkent</b> simgesine dokunun. <b>Kayıt olmanız gerekmez.</b>";
+      if (alt && !sakla.al("sk_tasindi")) alt.innerHTML = "Ekledikten sonra bu sayfayı kapatın ve ana ekrandaki <b>Sporkent</b> simgesine dokunun. <b>Sporkent simgesi telefonunuzda zaten varsa</b> eklemeden doğrudan onu açın; özel davetiniz kendiliğinden açılır.";
       // Android: bağlantı kodu linkten gelir, kutu gizli; iPhone ana ekran uygulaması linki görmez, kutu açılır
       const link = sakla.al("sk_kisisel_link");
       if (link) $("#kisisel-kod").value = link;
@@ -1505,6 +1522,8 @@ Köksal YILMAZ
     // Eski simgeden geçiş tuşu yalnız linksiz açılan uygulamada (ortak / davet linkinde görünmez)
     $("#sec-devir").hidden = !!sakla.al("sk_ortak_linki") || !!sakla.al("sk_davet_gorev");
     $("#giris-secim").hidden = kurulmali || kodla !== null;
+    // Linksiz açılan ana ekran uygulaması: az önce açılan davet ya da ortak linki varsa ona geçer
+    if (!$("#giris-secim").hidden && anaEkranda() && !sakla.al("sk_ortak_linki")) davetAra();
     // Ortak linkiyle gelende TG / YK / görevli girişi gösterilmez (onların kendi linki ve kişisel kodu var)
     $("#sec-tg").hidden = true; // 2026-12-14: görevliler özel davet linkiyle girer
     // Ortaklar linkiyle gelende davet seçeneği gerekmez; linksiz açılan (iPhone ana ekran) uygulamada görünür
@@ -1636,7 +1655,9 @@ Köksal YILMAZ
   $("#kisisel-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const kutu = $("#kisisel-kod"), hata = $("#kisisel-hata"), dugme = e.target.querySelector("[type=submit]");
-    const link = kutu.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    // Davet mesajının tamamı yapıştırılsa da kod bulunur (linkteki k=… ya da mesajın sonundaki 8 haneli kod)
+    const ham = kutu.value.trim(), m = ham.match(/[?&]k=([A-Za-z0-9]{6,12})/) || ham.match(/kodu?[^:]*:\s*([A-Za-z0-9]{6,12})\s*$/i);
+    const link = (m ? m[1] : ham).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
     hata.hidden = true;
     if (!link) { hata.textContent = "Önce YK Başkanının mesajındaki 8 haneli bağlantı kodunu kutuya yazın."; hata.hidden = false; $("#kisisel-kutu").hidden = false; kutu.focus(); return; }
     if (dugme.disabled) return;
@@ -2438,7 +2459,7 @@ Sporkent Asistan özel davetiniz (${t.unvan}):
 ${SITE_ADRESI}?k=${t.link}
 
 1. Linke dokunun.
-2. "Ana Ekrana Ekle"ye dokunun. (iPhone'da: alttaki Paylaş → Ana Ekrana Ekle)
+2. Telefonunuzda Sporkent simgesi yoksa "Ana Ekrana Ekle"ye dokunun. (iPhone'da: alttaki Paylaş → Ana Ekrana Ekle)
 3. Ana ekrandaki Sporkent simgesini açın, "YK Başkanından giriş kodu iste"ye dokunun ve açılan mesajı gönderin.
 4. Size SMS ile gelen 6 haneli kodu yazın.
 Davet kodu sorulursa: ${t.link}`;
