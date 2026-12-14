@@ -2047,21 +2047,26 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <section class="davet-bolum">
         <h2>🔗 Kurulum linkleri</h2>
         ${sadeLinkKarti("🏠 Ortaklar ve ortak yakınları", UYGULAMA_ADRESI, genelDavetMetni)}
-        <div class="tg-link-kutu link-karti"><b>🏅 YK, TG, DK üyeleri, animatör, restoran yetkilisi</b>
-          <small>Bu kişilerin her birine ayrı, kişisel link gönderilir: <b>Kişisel kodlar</b> bölümünde kişinin altındaki WhatsApp / SMS tuşları.</small></div>
+        <!-- 2026-12-14 (kullanıcı isteği): YK, TG, DK üyesi, animatör, restoran ve davetli linki tek yerden; hepsi SMS koduyla girer -->
         <div class="tg-link-kutu bd-kutu">
-          <b>👑 Özel davet</b>
+          <b>👤 Kişiye özel link</b>
+          <small class="kl-aciklama">YK, TG, DK üyeleri, animatör, restoran yetkilisi ve davetliler için. Kişi linke dokunur, “Giriş kodu iste”ye basar; <b>6 haneli giriş kodunu siz SMS ile gönderirsiniz</b>.</small>
           <form class="bd-form" data-bd-form>
-            <select name="gorev" aria-label="Görevi">
-              <option value="davetli">Görevi: Davetli</option>
-              <option value="restoran">Görevi: Restoran Yetkilisi</option>
+            <select name="gorev" aria-label="Görevi" required>
+              <option value="" selected disabled>Görevini seçin…</option>
+              <option value="yk">Görevi: YK Üyesi</option>
+              <option value="tg">Görevi: TG Üyesi</option>
+              <option value="dk">Görevi: DK Üyesi</option>
               <option value="animator">Görevi: Animatör</option>
+              <option value="restoran">Görevi: Restoran Yetkilisi</option>
+              <option value="davetli">Görevi: Davetli (ortak değil)</option>
             </select>
             <input name="alici" maxlength="80" required placeholder="Adı soyadı" aria-label="Adı soyadı">
             <input name="telefon" type="tel" maxlength="20" required placeholder="Cep telefonu" aria-label="Cep telefonu">
-            <button type="submit" class="ana-dugme">👑 Link oluştur</button>
+            <button type="submit" class="ana-dugme">🔗 Link oluştur</button>
           </form>
           <div data-bd-sonuc></div>
+          <div data-kl-liste>${kisiselListeHtml(tg)}</div>
           <div data-bd-liste></div>
         </div>
         <h2>🎬 Tanıtım videoları</h2>
@@ -2147,15 +2152,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
       <div data-bolum="kisisel" hidden>
       <h2>Kişisel kodlar: YK ve TG (${tg.length})</h2>
-      <p class="ipucu">YK, TG ve DK üyelerine, animatöre ve restoran yetkilisine <b>kendi kişisel linkini</b> gönderin (WhatsApp / SMS). Linke dokunan kişi “Giriş kodu iste”ye dokunur; istek <b>yalnız size</b> gelir. Siz <b>SMS Giriş Kodları</b>'ndan 6 haneli kodu o kişinin telefonuna gönderirsiniz. Kod tek kullanımlıktır; link başkasının eline geçse de kod olmadan girilemez.</p>
+      <p class="ipucu">Link göndermek ve yeni kişi eklemek için: <b>Kurulum linkleri → 👤 Kişiye özel link</b>. Linke dokunan kişi “Giriş kodu iste”ye dokunur; istek <b>yalnız size</b> gelir, siz <b>SMS Giriş Kodları</b>'ndan 6 haneli kodu gönderirsiniz.</p>
       <details class="ortak-liste" open>
-        <summary>📋 Kişisel linkler ve kodlar</summary>
+        <summary>📋 Kişisel kodlar</summary>
         <table><thead><tr><th>Ad</th><th>Kod</th><th>Durum</th></tr></thead><tbody>
-        ${tg.map((t) => `<tr><td>${kac(t.ad)}<br><small>${kac(t.unvan)}</small></td><td><code>${kac(t.kod)}</code></td><td>${t.kullaniliyor ? "✔ Giriş yaptı" : "—"}</td></tr>
-          ${t.link ? "" : "<!--"}<tr class="kisisel-link-satir"><td colspan="3"><div class="davet-tel">
-            <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(kisiselMetni(t))}" target="_blank" rel="noopener">WhatsApp</a>
-            <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(kisiselMetni(t))}">SMS</a>
-            <button type="button" class="davet-dugme kopya" data-link-kopya="${encodeURIComponent(kisiselMetni(t))}">📋 Kopyala</button></div></td></tr>${t.link ? "" : "-->"}`).join("")}
+        ${tg.map((t) => `<tr><td>${kac(t.ad)}<br><small>${kac(t.unvan)}</small></td><td><code>${kac(t.kod)}</code></td><td>${t.kullaniliyor ? "✔ Giriş yaptı" : "—"}</td></tr>`).join("")}
         </tbody></table>
       </details>
       <details class="ortak-liste tg-hesap" ${tg.some((t) => !t.hesap_nolari?.length) ? "open" : ""}>
@@ -2236,12 +2237,27 @@ ${bdLink(kod, gorev)}
 iPhone kullanıyorsanız: uygulamayı ana ekrana ekleyip açınca “Özel Davetle Geldim”e dokunun ve şu kodu yazın: ${kod}
 
 ${oturum?.ad || ""}, YK Başkanı`;
-  let bdSon = null; // son oluşturulan davet
+  let bdSon = null; // son oluşturulan davet ya da kişisel link ({ kl: true, ... })
+  // Kişiye özel link: WhatsApp / SMS kişinin telefonuna hazır açılır
+  const klDugmeler = (t) => { const m = encodeURIComponent(kisiselMetni(t)), tel = t.telefon ? smsTel(t.telefon) : "";
+    return `<div class="davet-tel">
+      <a class="davet-dugme wa" href="https://wa.me/${tel.replace("+", "")}?text=${m}" target="_blank" rel="noopener">WhatsApp</a>
+      <a class="davet-dugme sms" href="sms:${tel}${iosCihaz ? "&" : "?"}body=${m}">SMS</a>
+      <button type="button" class="davet-dugme kopya" data-link-kopya="${m}">📋 Kopyala</button></div>`; };
+  function kisiselListeHtml(tg) {
+    const l = (tg || []).filter((t) => t.link && t.rol !== "baskan");
+    if (!l.length) return "";
+    return `<details class="kl-liste"><summary>📋 Kişisel linkler (${l.length}) · yeniden göndermek için</summary>
+      ${l.map((t) => `<div class="kl-satir"><span><b>${kac(t.ad)}</b><small>${kac(t.unvan)}${t.telefon ? ` · 📞 ${kac(t.telefon)}` : ""} · ${t.kullaniliyor ? "✔ Giriş yaptı" : "⏳ Henüz girmedi"}</small></span>${klDugmeler(t)}</div>`).join("")}</details>`;
+  }
   const bdDurum = (d) => d.kullanildi_at ? `✅ Kullanıldı${d.kullanan_ad ? ` · ${kac(d.kullanan_ad)}` : ""}` : d.iptal_at ? "⛔ İptal edildi" : Date.parse(d.son_tarih) < Date.now() ? "⌛ Süresi doldu" : `⏳ Bekliyor · ${tarihSaat(d.son_tarih).slice(0, 10)} tarihine kadar`;
   async function bdListeCiz() {
     const k = $("[data-bd-liste]"); if (!k) return;
     const so = $("[data-bd-sonuc]");
-    if (so) so.innerHTML = bdSon ? `<div class="bd-yeni">
+    if (so && bdSon?.kl) so.innerHTML = `<div class="bd-yeni">
+        <p class="kl-hazir">${bdSon.yeni ? "✅" : "ℹ️"} <b>${kac(bdSon.ad)}</b> (${kac(bdSon.unvan)}) ${bdSon.yeni ? "için link hazır." : "zaten kayıtlı; linki aşağıda. Telefonu güncellendi."} Gönderin:</p>
+        ${klDugmeler(bdSon)}</div>`;
+    else if (so) so.innerHTML = bdSon ? `<div class="bd-yeni">
         <div class="davet-satir"><span>Link</span><b>${kac(bdLink(bdSon.kod, bdSon.gorev).replace(/^https:\/\//, ""))}</b></div>
         <div class="davet-tel">
           <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(bdMetni(bdSon.kod, bdSon.alici, bdSon.telefon, bdSon.gorev))}" target="_blank" rel="noopener">WhatsApp</a>
@@ -2249,7 +2265,7 @@ ${oturum?.ad || ""}, YK Başkanı`;
           <button type="button" class="davet-dugme kopya" data-bd-kopya>📋 Kopyala</button></div></div>` : "";
     try {
       const r = await api("baskan_davetleri");
-      k.innerHTML = r.davetler.length ? `<b class="bd-liste-baslik">Gönderdiğiniz özel davetler</b><ul class="bd-liste">${r.davetler.map((d) => `<li>
+      k.innerHTML = r.davetler.length ? `<b class="bd-liste-baslik">Gönderdiğiniz davetli linkleri</b><ul class="bd-liste">${r.davetler.map((d) => `<li>
           <span><b>${kac(d.alici || "İsimsiz davet")}</b>${DAVET_GOREV_ADI[d.gorev] ? `<small>Görevi: ${DAVET_GOREV_ADI[d.gorev]}</small>` : ""}${d.telefon ? `<small>📞 ${kac(d.telefon)}</small>` : ""}<small>${bdDurum(d)}</small></span>
           ${!d.kullanildi_at && !d.iptal_at && Date.parse(d.son_tarih) > Date.now() ? `<button type="button" class="kucuk-dugme tehlike" data-bd-iptal="${d.id}">İptal</button>` : ""}</li>`).join("")}</ul>` : "";
     } catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
@@ -2260,9 +2276,17 @@ ${oturum?.ad || ""}, YK Başkanı`;
     const d = f.querySelector("button[type=submit]"); d.disabled = true;
     try {
       const alici = f.alici.value.trim(), telefon = f.telefon.value.trim(), gorev = f.gorev.value;
-      const r = await api("baskan_davet_olustur", { alici, telefon, gorev });
-      bdSon = { kod: r.kod, alici, telefon, gorev }; f.reset();
-      await bdListeCiz(); mesaj("Özel davet linki hazır. WhatsApp ya da SMS ile gönderin.");
+      if (!gorev) throw new Error("Görevini seçin.");
+      if (gorev === "davetli") {
+        const r = await api("baskan_davet_olustur", { alici, telefon, gorev });
+        bdSon = { kod: r.kod, alici, telefon, gorev };
+      } else {
+        const r = await api("kisisel_link_olustur", { ad: alici, telefon, gorev });
+        bdSon = { kl: true, ...r };
+        try { const { tg } = await api("tg_listesi"); const k = $("[data-kl-liste]"); if (k) k.innerHTML = kisiselListeHtml(tg); } catch { /* liste eski kalır */ }
+      }
+      f.reset();
+      await bdListeCiz(); mesaj("Link hazır. WhatsApp ya da SMS ile gönderin.");
     } catch (err) { mesaj(err.message); }
     d.disabled = false;
   });
@@ -7156,7 +7180,7 @@ ${f.ham.value.trim()}`;
           <div class="sms-talep-ust"><b>${t.ortak_no ? `${kac(t.ortak_no)} No'lu Ortak` : t.tg_id ? "🔑 Kişisel link" : "👑 Davetliniz"}</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
           ${t.tg_id ? `<p class="sms-ozel">🔑 Kişisel linkiyle giriş kodu istiyor · yalnız siz görürsünüz, muhasebe görmez</p>` : t.yalniz_baskan ? `<p class="sms-ozel">👑 Özel davetinizle geldi · yalnız siz görürsünüz, muhasebe görmez</p>` : ""}
           <div>${kac(t.ad)}${t.telefon ? ` · 📞 ${kac(t.telefon)}` : ""}</div>
-          ${t.tg_id ? `<p class="sms-uyari">“Kodu gönder”e basınca mesaj uygulaması açılır; alıcı olarak <b>${kac(t.ad)}</b> kişisini rehberinizden seçin.</p>` : t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
+          ${t.tg_id && !t.telefon ? `<p class="sms-uyari">“Kodu gönder”e basınca mesaj uygulaması açılır; alıcı olarak <b>${kac(t.ad)}</b> kişisini rehberinizden seçin.</p>` : t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
           <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}${t.suresi_doldu ? " · ⌛ süresi doldu" : ""}${t.kilitli ? " · ⛔ çok yanlış deneme" : ""}</small>
           <div class="sms-hazir" data-sms-hazir></div>
           ${v.gonderebilir === false ? "" : `<div class="dugmeler">

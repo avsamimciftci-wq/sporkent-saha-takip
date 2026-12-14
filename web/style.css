@@ -2732,3 +2732,12 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .plk-bilgi { font-size: 1.05rem; margin: 4px 0; }
 .plk-belgeler { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .plk-belgeler img { width: 130px; height: 95px; object-fit: cover; border-radius: 8px; border: 1px solid #ccc; }
+
+/* Kişiye özel link (2026-12-14) */
+.kl-aciklama { display: block; margin: 4px 0 10px; line-height: 1.4; }
+.kl-hazir { margin: 6px 0; font-size: 1.05rem; }
+.kl-liste { margin-top: 14px; border-top: 1px solid rgba(0,0,0,.12); padding-top: 8px; }
+.kl-liste summary { font-weight: 700; cursor: pointer; padding: 8px 0; font-size: 1.05rem; }
+.kl-satir { padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
+.kl-satir > span { display: flex; flex-direction: column; margin-bottom: 6px; }
+.kl-satir small { opacity: .8; }

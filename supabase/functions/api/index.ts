@@ -744,7 +744,7 @@ async function kisiselGiris(g: any, ip: string) {
   const cihaz = cihazAl(g.cihaz);
   await denemeKontrol(cihaz, ip);
   const link = temiz(g.link, 20).toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const { data: t } = link.length >= 6 ? await db.from("tg_uyeleri").select("id, ad, unvan, rol").eq("link", link).maybeSingle() : { data: null };
+  const { data: t } = link.length >= 6 ? await db.from("tg_uyeleri").select("id, ad, unvan, rol, telefon").eq("link", link).maybeSingle() : { data: null };
   if (!t) { await denemeHata(cihaz, ip); throw new Hata("Bu bağlantı kodu geçersiz. YK Başkanından yeni link isteyin.", 404); }
   await denemeTemizle(cihaz);
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
@@ -763,7 +763,7 @@ async function kisiselGiris(g: any, ip: string) {
     // Bekleyen geçerli talep varsa YK Başkanına yeniden haber verilmez
     const s = await smsTalebi(cihaz);
     if (!s || s.suresi_doldu || s.deneme >= SMS_DENEME || s.tg_id !== t.id) {
-      await smsTalepAc({ cihaz, ad: t.ad, ortak_no: null, telefon: "", eslesti: false, tg_id: t.id, unvan: t.unvan }, "kayit", true);
+      await smsTalepAc({ cihaz, ad: t.ad, ortak_no: null, telefon: t.telefon ?? "", eslesti: !!t.telefon, tg_id: t.id, unvan: t.unvan }, "kayit", true);
     }
   }
   return { rol: t.rol, durum: ayni ? "onayli" : "bekliyor", anahtar, ad: t.ad, unvan: t.unvan, vapid: VAPID_PUBLIC || null, sms: !ayni || undefined, sms_baskan: !ayni || undefined };
@@ -1340,6 +1340,14 @@ const DAVET_GOREV: Record<string, { rol: Rol; unvan: string; ad: string }> = {
   davetli: { rol: "uye", unvan: DAVETLI_UNVAN, ad: "davetliniz" },
   restoran: { rol: "restoran", unvan: "Restoran Yetkilisi", ad: "Restoran Yetkilisi" },
   animator: { rol: "animator", unvan: "Animatör", ad: "Animatör" },
+};
+// Kişiye özel link görevleri → tg_uyeleri rol ve unvanı
+const KISISEL_GOREV: Record<string, { rol: string; unvan: string }> = {
+  yk: { rol: "yonetim", unvan: "YK Üyesi" },
+  tg: { rol: "uye", unvan: "TG Üyesi" },
+  dk: { rol: "uye", unvan: "Denetim Kurulu Üyesi" },
+  animator: { rol: "animator", unvan: "Animatör" },
+  restoran: { rol: "restoran", unvan: "Restoran Yetkilisi" },
 };
 async function davetliKayit(g: any, telDavet: any = null) {
   // Yanlışlıkla "ortağın yakını" formunu dolduran davetlinin kendi adı yakin_ad'dadır
@@ -3929,6 +3937,29 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (error) throw error;
       return { kod, gun: BDAVET_GUN };
     }
+    // Kişiye özel link (2026-12-14): YK, TG, DK üyesi, animatör, restoran yetkilisi tek formdan; kişi linkle "giriş kodu iste"r,
+    // YK Başkanı 6 haneli kodu SMS ile gönderir. Aynı adla kayıtlı kişi varsa yenisi açılmaz, telefonu güncellenir.
+    case "kisisel_link_olustur": {
+      yonetici();
+      const gv = KISISEL_GOREV[String(g.gorev)];
+      if (!gv) throw new Hata("Görevi seçin.");
+      const ad = temiz(g.ad, 80).replace(/\s+/g, " ").trim();
+      if (ad.split(" ").length < 2) throw new Hata("Kişinin adını ve soyadını yazın.");
+      const telefon = telefonCoz(g.telefon);
+      const { data: hepsi } = await db.from("tg_uyeleri").select("id, ad, unvan, rol, link");
+      const var_ = (hepsi ?? []).find((t: any) => adNorm(t.ad) === adNorm(ad));
+      if (var_) {
+        await db.from("tg_uyeleri").update({ telefon }).eq("id", var_.id);
+        return { ...var_, telefon, yeni: false };
+      }
+      for (let i = 0; i < 5; i++) {
+        let kod = ""; for (const b of crypto.getRandomValues(new Uint8Array(6))) kod += BDAVET_HARF[b % BDAVET_HARF.length];
+        const { data, error } = await db.from("tg_uyeleri").insert({ ad, unvan: gv.unvan, rol: gv.rol, kod, telefon }).select("id, ad, unvan, rol, link").single();
+        if (!error) return { ...data, telefon, yeni: true };
+        if (!/duplicate|unique/i.test(error.message)) throw error;
+      }
+      throw new Hata("Link üretilemedi, tekrar deneyin.");
+    }
     case "baskan_davetleri": {
       yonetici();
       const { data } = await db.from("baskan_davetleri").select("id, alici, telefon, gorev, son_tarih, iptal_at, kullanildi_at, kullanan_ad, created_at").order("created_at", { ascending: false }).limit(20);
@@ -4027,7 +4058,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "tg_listesi": {
       yonetici();
-      const { data, error } = await db.from("tg_uyeleri").select("id, ad, unvan, kod, link, rol, hesap_nolari").order("rol", { ascending: false }).order("id");
+      const { data, error } = await db.from("tg_uyeleri").select("id, ad, unvan, kod, link, rol, hesap_nolari, telefon").order("rol", { ascending: false }).order("id");
       if (error) throw error;
       // Hesap numarası tanımlı olmayanlara öneri: adının resmi ortak listesinde geçtiği numaralar (YK Başkanı doğrulayıp kaydeder)
       for (const t of data ?? []) {
