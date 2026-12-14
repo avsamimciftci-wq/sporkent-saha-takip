@@ -2756,3 +2756,8 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 /* Özel davet: ad yazılınca ortak listesinden bulunan bilgi (2026-12-14) */
 .bd-bulunan { background: #eef6ef; border: 1px solid #b9d8bf; border-radius: 12px; padding: 10px 12px; font-size: 1rem; color: #24452c; }
 .bd-secenek { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* Rutin iş saati (2026-12-14) */
+.mis-saat { display: grid; gap: 4px; font-weight: 600; }
+.mis-saat small { font-weight: 400; color: #5b6470; }
+/* Süresi geçip yapılmayan rutin iş: yapılana kadar kırmızı yanıp söner (2026-12-14) */
+.mis-satir.gecikti { border: 2px solid var(--acil); animation: satir-yanip 1.2s ease-in-out infinite; }

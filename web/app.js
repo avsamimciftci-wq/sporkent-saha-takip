@@ -114,14 +114,14 @@
   // ---------- Yanıp sönen tuşlar (2026-11-30, kullanıcı isteği): bildirim gelen her bölümün tuşu, bölüm açılana kadar
   // kırmızı yanıp söner. Bildirimi servis çalışanı (sw.js) "yeniler" kaydına yazar; bölüm açılınca silinir. ----------
   const rozetYanar = new Set();
-  let sahaGeciken = 0, ykGeciken = 0, ykYanarSay = 0;
+  let sahaGeciken = 0, ykGeciken = 0, ykYanarSay = 0, misGeciken = [];
   // Kodu gönderilmemiş SMS talebi varsa (YK Başkanı / muhasebe) SMS Giriş Kodları tuşu ve Yönetim Kurulu tuşu
   // kod gönderilene kadar kırmızı yanıp söner (2026-12-07, kullanıcı isteği)
   const smsYanar = () => (["muhasebe", "baskan"].includes(oturum?.rol) ? smsBekleyen : 0);
   function smsRozet() {
     const n = smsYanar();
     for (const el of [$("#smskod-ac"), $("#ana-kutular [data-ac=msms]")]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
-    const yk = $(YK); if (yk) { if (n || ykYanarSay) rozetYanar.add(yk); else rozetYanar.delete(yk); }
+    const yk = $(YK); if (yk) { if (n || ykYanarSay || misGeciken.length) rozetYanar.add(yk); else rozetYanar.delete(yk); }
     kutuYanipSon();
   } // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
   let yeniler = {};
@@ -160,8 +160,22 @@
     parsel: { e: ["parsel"], k: ["#ana-kutular [data-ac=parsel]"] },
     yakinlar: { e: ["yakinlar"], k: ["#ana-kutular [data-ac=yakinlar]"] },
   };
+  // Muhasebe Rutin İşler (2026-12-14, YK Başkanı isteği): süresi geçip yapılmayan iş varsa Yönetim Kurulu, Muhasebe Rutin İşler
+  // tuşları yapılana kadar kırmızı yanıp söner; her yeni geciken iş için bu telefonda bir kez ses çalar ve ekran yanıp söner.
+  const MIS_TUSLAR = [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"];
+  function misGecikenIsle(l) {
+    misGeciken = l;
+    const duyulan = new Set(sakla.al("sk_mis_ses") || []), yeni = l.filter((x) => !duyulan.has(x.kod + "|" + x.anahtar));
+    if (yeni.length) {
+      sesCal(true);
+      mesaj(yeni.length === 1 ? `⚠ Yapılmadı: ${yeni[0].ad}` : `⚠ ${yeni.length} rutin iş yapılmadı`);
+      sakla.koy("sk_mis_ses", [...l.map((x) => x.kod + "|" + x.anahtar)].slice(-100));
+    }
+    smsRozet(); // Yönetim Kurulu tuşu ve diğerleri kutuYanipSon içinde (ekran yeniden çizilse de) yakılır
+  }
   function kutuYanipSon() {
     const yanan = new Set(rozetYanar);
+    if (misGeciken.length) for (const q of MIS_TUSLAR) for (const el of document.querySelectorAll(q)) yanan.add(el);
     for (const [s, v] of Object.entries(YENI)) if (yeniler[s]) for (const q of v.k) for (const el of document.querySelectorAll(q)) yanan.add(el);
     for (const el of document.querySelectorAll(".yeni-bildirim")) if (!yanan.has(el)) el.classList.remove("yeni-bildirim");
     for (const el of yanan) el.classList.add("yeni-bildirim");
@@ -390,6 +404,7 @@
       if (r.okunmamis) { okunmamis = r.okunmamis; if (!$("#ekran-ana").hidden) duyuruRozeti(); }
       if (typeof r.sms_bekleyen === "number" && r.sms_bekleyen !== smsBekleyen) { smsBekleyen = r.sms_bekleyen; if (!$("#ekran-ana").hidden) anaAc(); }
       smsRozet();
+      if (Array.isArray(r.mis_geciken)) misGecikenIsle(r.mis_geciken);
       if (r.muavin_son !== undefined && r.muavin_son !== muavinSon) { muavinSon = r.muavin_son; sakla.koy("sk_muavin_son", muavinSon); if (!$("#ekran-ana").hidden) duyuruRozeti(); }
       if (typeof r.hesap_ozeti === "boolean" && r.hesap_ozeti !== hesapOzetiVar) { hesapOzetiVar = r.hesap_ozeti; sakla.koy("sk_hesap_ozeti", hesapOzetiVar); if (!$("#ekran-ana").hidden) anaAc(); }
       listeCiz();
@@ -693,7 +708,7 @@
     const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK);
     // YK Saha Takip: yalnız süresi geçen iş emri varsa, yapılana ya da tarihi değiştirilene kadar yanıp söner (2026-12-12, kullanıcı kararı)
     const ykYanar = ykYanarSay = ykGeciken;
-    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [ykAnaKutu, ykYanar + smsYanar()]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [ykAnaKutu, ykYanar + smsYanar() + misGeciken.length]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     kutuYanipSon();
     $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : ykAcik ? `${ykAcik} iş yapılmadı` : "";
     // Alt menüdeki Yönetim Kurulu düğmesinde yapılmayan iş emri sayısı
@@ -6424,15 +6439,17 @@ ${f.ham.value.trim()}`;
       if (x.tarihsiz) return v.ay < buAy ? `<span class="mis-durum gecikti">⚠ Yapıldı işaretlenmedi</span>` : `<span class="mis-durum bekliyor">⏳ Henüz yapılmadı</span>`;
       if (!x.son_gun) return `<span class="mis-durum gecikti">⚠ Tarihi geçti, yeni tarih seçilmeli</span>`;
       if (x.son_gun < v.bugun) return `<span class="mis-durum gecikti">⚠ Son gün geçti, yapıldı işaretlenmedi</span>`;
-      if (x.son_gun === v.bugun) return `<span class="mis-durum bugun">⏰ Bugün son gün</span>`;
+      if (x.son_gun === v.bugun) { const s = x.saat || "10:00", su = new Date(Date.now() + 3 * 3600e3).toISOString().slice(11, 16);
+        return su >= s ? `<span class="mis-durum gecikti">⚠ Saat ${kac(s)} geçti, yapıldı işaretlenmedi</span>` : `<span class="mis-durum bugun">⏰ Bugün saat ${kac(s)}'e kadar</span>`; }
       return `<span class="mis-durum bekliyor">⏳ Henüz yapılmadı</span>`;
     };
     const tus = (x) => !x.tarihsiz && !x.son_gun ? `<span class="mis-tik salt" aria-hidden="true"></span>`
       : v.isaretler ? `<button type="button" class="mis-tik${x.yapildi_at ? " dolu" : ""}" data-mis="${x.kod}" data-ay="${x.ay}" data-yapildi="${x.yapildi_at ? 0 : 1}" aria-label="${x.yapildi_at ? "Yapılmadı yap" : "Yapıldı işaretle"}">${x.yapildi_at ? "✓" : ""}</button>`
       : `<span class="mis-tik salt${x.yapildi_at ? " dolu" : ""}" aria-hidden="true">${x.yapildi_at ? "✓" : ""}</span>`;
     const tarihYaz = (x) => x.tarihsiz ? `<span class="mis-tarihsiz">📅 Tarih seçilmedi</span>`
-      : `Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b> · ${kac(x.periyot || "Her ay")}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}`;
-    const satir = (x) => duzen && misDuzen === x.kod + "|" + x.ay ? misFormHtml(x.kod) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}">
+      : `Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b>${x.son_gun ? ` · saat ${kac(x.saat || "10:00")}'e kadar` : ""} · ${kac(x.periyot || "Her ay")}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}`;
+    const gecikmis = (x) => !x.yapildi_at && misGeciken.some((g) => g.kod === x.kod && g.anahtar === x.ay);
+    const satir = (x) => duzen && misDuzen === x.kod + "|" + x.ay ? misFormHtml(x.kod) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}${gecikmis(x) ? " gecikti" : ""}">
         ${tus(x)}
         <div class="mis-yazi"><b>${kac(x.ad)}</b><small>${tarihYaz(x)}</small>${durum(x)}</div>
         ${duzen ? `<button type="button" class="mis-duzenle" data-mis-duzenle="${x.kod}|${x.ay}" aria-label="Değiştir" title="Değiştir">✏️</button>
@@ -6473,6 +6490,7 @@ ${f.ham.value.trim()}`;
             <label class="mis-ay-sonu"><input type="checkbox" name="son" ${k.ayin_sonu ? "checked" : ""}> Ayın son günü</label></div>
           <label><input type="radio" name="sik" value="yil" ${sik === "yil" ? "checked" : ""}> Her yıl (seçilen gün ve ayda)</label>
         </fieldset>
+        <label class="mis-saat">Saat <small>(kaçta yapılmış olmalı; yapılmadıysa 1 saat sonra bildirim gider)</small><input type="time" name="saat" value="${kac(k.saat || "10:00")}"></label>
         <div class="ip-r"><label data-mis-tarih-kutu>Tarih <small data-mis-tarih-not>(hatırlatılacağı gün)</small><input type="date" name="tarih" value="${tarih}"></label>
           <button type="submit" class="ana-dugme">${kod ? "Kaydet" : "Ekle"}</button></div>
         ${kod ? `<button type="button" class="ikincil" data-mis-vazgec>Vazgeç</button>` : ""}
@@ -6543,7 +6561,7 @@ ${f.ham.value.trim()}`;
     d.disabled = true; d.textContent = "…";
     const kod = f.dataset.kod || undefined;
     try { await api("mis_kalem_kaydet", { basit: true, kod, ad: f.ad.value, tarih: tekrar === "hafta" ? null : f.tarih.value || null, tekrar, aylar: tekrar === "ay" ? aylar : undefined,
-        hafta_gunu: tekrar === "hafta" ? Number(f.hafta_gunu.value) : undefined, ayin_sonu: tekrar === "ay" && f.son?.checked });
+        hafta_gunu: tekrar === "hafta" ? Number(f.hafta_gunu.value) : undefined, ayin_sonu: tekrar === "ay" && f.son?.checked, saat: f.saat.value || null });
       if (kod) { misDuzen = null; mesaj("Değişiklik kaydedildi."); await misTakipAc(); return; }
       mesaj(tekrar === "hafta" ? `Eklendi. Her hafta ${MIS_GUNLER[Number(f.hafta_gunu.value) - 1]}; 1 gün önce hatırlatılır.` : tekrar === "bir" ? (f.tarih.value ? "Eklendi. Yalnız bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Yalnız bu ay görünür.") : tekrar === "yil" ? "Eklendi. Her yıl bu tarihte; 1 gün önce hatırlatılır." : "Eklendi. Seçilen aylarda tekrarlanır."); await misTakipAc(); }
     catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }

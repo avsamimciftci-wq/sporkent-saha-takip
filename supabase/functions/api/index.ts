@@ -1702,6 +1702,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         yenilikler: await yenilikBul(u, rol).catch(() => []),
         okunmamis: await okunmamisSay(u).catch(() => null),
         sms_bekleyen: SMS_GONDEREN.includes(rol) ? await smsBekleyenSay(rol) : undefined,
+        mis_geciken: MIS_GOREN.includes(rol) ? await misGecikenler().catch(() => undefined) : undefined,
         hesap_ozeti: rol !== "uye" || !(u as any).ortak_no ? (await hesapNolari(u).catch(() => ({ nolar: [] }))).nolar.length > 0 : undefined,
         // Hesap Özeti tuşundaki "yeni" rakamı: son yüklemenin zamanı (telefon, en son açtığı yüklemeyle karşılaştırır)
         muavin_son: (await db.from("muavinler").select("yuklendi_at").limit(1).maybeSingle()).data?.yuklendi_at ?? null,
@@ -3295,7 +3296,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan", ileri_isaretler: ileri ?? [],
         odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod, o.anahtar) })),
         // YK Başkanı düzenleme formu için her işin tekrar bilgisi
-        kalem_bilgi: rol === "baskan" ? Object.fromEntries(kalemler.map((k) => [k.kod, { ad: k.ad, gun: k.gun, ayin_sonu: k.ayin_sonu, aylar: k.aylar ?? [], yil: k.yil, hafta_gunu: k.hafta_gunu }])) : undefined,
+        kalem_bilgi: rol === "baskan" ? Object.fromEntries(kalemler.map((k) => [k.kod, { ad: k.ad, gun: k.gun, ayin_sonu: k.ayin_sonu, aylar: k.aylar ?? [], yil: k.yil, hafta_gunu: k.hafta_gunu, saat: k.saat }])) : undefined,
         // Tarihi seçilmemiş rutin işler (tarihi seçilenler ödemelerle birlikte, son güne göre)
         rutin: kalemler.filter((k) => k.tur === "rutin" && !misTarihli(k)).map((r) => ({ kod: r.kod, metin: r.ad, sira: r.sira, ...ek(r.kod) })),
         // Bütün ödeme kalemleri (o ay olmayanlar da): takvimin altındaki yıllık liste ve Ayarlar ve Veri Girişi
@@ -3335,8 +3336,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         const [ty, tm, tg] = tarih ? tarih.split("-").map(Number) : [Number(sonGun(new Date(), 0).slice(0, 4)), Number(sonGun(new Date(), 0).slice(5, 7)), null];
         const secAy = Array.isArray(g.aylar) ? [...new Set(g.aylar.map(Number).filter((x: number) => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a: any, b: any) => a - b) as number[] : [];
         const ayDizi = tekrar === "ay" ? (secAy.length && secAy.length < 12 ? secAy : null) : [tm];
-        const alanlar = tekrar === "hafta" ? { ad, gun: null, ayin_sonu: false, aylar: null, yil: null, hafta_gunu: hafta }
-          : { ad, gun: tekrar === "ay" && g.ayin_sonu === true ? null : tg, ayin_sonu: tekrar === "ay" && g.ayin_sonu === true, aylar: ayDizi, yil: tekrar === "bir" ? ty : null, hafta_gunu: null };
+        const saat = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(g.saat ?? "")) ? String(g.saat) : MIS_VARSAYILAN_SAAT;
+        const alanlar = tekrar === "hafta" ? { ad, saat, gun: null, ayin_sonu: false, aylar: null, yil: null, hafta_gunu: hafta }
+          : { ad, saat, gun: tekrar === "ay" && g.ayin_sonu === true ? null : tg, ayin_sonu: tekrar === "ay" && g.ayin_sonu === true, aylar: ayDizi, yil: tekrar === "bir" ? ty : null, hafta_gunu: null };
         // Düzenleme (2026-12-13, kullanıcı isteği): mevcut işin adı ve tekrarı değişir; türü, sırası ve geçmiş işaretleri korunur
         if (g.kod) {
           const kod = temiz(g.kod, 40);
@@ -4300,17 +4302,17 @@ const ayGecerli = (ay: unknown) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ay ?? "
 const misPeriyot = (aylar: number[] | null, yil?: number | null, hafta?: number | null) => hafta ? `Her hafta ${MIS_GUN_ADI[hafta - 1]}` : yil ? `Yalnız ${yil}${aylar?.length ? " " + aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ") : ""} (bir kez)`
   : !aylar?.length ? "Her ay" : aylar.length === 1 ? `Yılda bir (${MIS_AY_ADI[aylar[0] - 1]})` : aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ");
 async function misKalemleri(tur?: "rutin" | "odeme") {
-  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira, hafta_gunu").order("sira").order("created_at");
+  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira, hafta_gunu, saat").order("sira").order("created_at");
   if (tur) q = q.eq("tur", tur);
   const { data, error } = await q; if (error) throw error;
-  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number; hafta_gunu: number | null }[];
+  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number; hafta_gunu: number | null; saat: string | null }[];
 }
 function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemleri>>) {
   const [y, m] = ay.split("-").map(Number);
   const ayinSonu = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const satir = (o: typeof kalemler[number], son_gun: string, anahtar: string) => {
     const onceden = o.onceden && o.onceden > 0 ? o.onceden : 1;
-    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar, o.yil, o.hafta_gunu), son_gun, onceden, anahtar, hatirlatma: sonGun(son_gun + "T00:00:00Z", -onceden) };
+    return { kod: o.kod, ad: o.ad, periyot: misPeriyot(o.aylar, o.yil, o.hafta_gunu), son_gun, onceden, anahtar, saat: o.saat ?? null, hatirlatma: sonGun(son_gun + "T00:00:00Z", -onceden) };
   };
   // Haftalık işler: ayın içindeki her o gün ayrı satır; işaret anahtarı o günün tarihi
   const haftalik = kalemler.filter((o) => o.hafta_gunu).flatMap((o) => {
@@ -4326,31 +4328,52 @@ function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemle
     return satir(o, `${ay}-${String(gun).padStart(2, "0")}`, ay);
   })].sort((a, b) => a.son_gun.localeCompare(b.son_gun));
 }
-// Her sabah 09.00: yarın son günü olan ve yapıldı işaretlenmemiş ödemeler için muhasebeye ve YK'ya hatırlatma
+// 2026-12-14 (YK Başkanı kararı): son gün, işin saatinden 1 saat sonra "yapıldı" işaretlenmemişse. Bütün işlerin saati kendiliğinden 10:00'dır.
+// YK Başkanı, YK üyeleri, müdür ve muhasebeye AYNI GÜN bildirim gider; ertesi güne bildirim bırakılmaz. Her iş için bir kez.
+const MIS_VARSAYILAN_SAAT = "10:00";
+const trSaat = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(11, 16);
+// Bildirim saati: işin saati (yoksa 10:00) + 1 saat; gece yarısını geçmez
+const misBildirimSaati = (saat: string | null) => { const [h, m] = (saat || MIS_VARSAYILAN_SAAT).split(":").map(Number); return h >= 23 ? "23:59" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
 async function misGecikmeBildir() {
-  const dun = sonGun(new Date(), -1), ay = dun.slice(0, 7), kalemler = await misKalemleri();
-  const gecen = misOdemeleri(ay, kalemler).filter((o) => o.son_gun === dun);
+  const bugun = sonGun(new Date(), 0), simdi = trSaat(), kalemler = await misKalemleri();
+  const gecen = misOdemeleri(bugun.slice(0, 7), kalemler).filter((o) => o.son_gun === bugun && misBildirimSaati(o.saat) <= simdi);
   if (!gecen.length) return { rutin_gecikme: 0 };
-  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at").in("ay", [...new Set(gecen.map((o) => o.anahtar))]).in("kalem", gecen.map((o) => o.kod));
-  const yapildi = new Set((data ?? []).filter((x: any) => x.yapildi_at).map((x: any) => x.ay + "|" + x.kalem));
-  const yapilmayan = gecen.filter((o) => !yapildi.has(o.anahtar + "|" + o.kod));
+  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, gecikme_at").in("ay", [...new Set(gecen.map((o) => o.anahtar))]).in("kalem", gecen.map((o) => o.kod));
+  const d = new Map((data ?? []).map((x: any) => [x.ay + "|" + x.kalem, x]));
+  const yapilmayan = gecen.filter((o) => { const x: any = d.get(o.anahtar + "|" + o.kod); return !x?.yapildi_at && !x?.gecikme_at; });
   if (!yapilmayan.length) return { rutin_gecikme: 0 };
-  await bildir(MIS_GOREN, yapilmayan.length === 1 ? `⚠ Süresinde yapılmadı: ${yapilmayan[0].ad}`.slice(0, 80) : `⚠ ${yapilmayan.length} rutin iş süresinde yapılmadı`,
-    `${yapilmayan.map((o) => `• ${o.ad}`).join("\n")}\nSon gün dündü; Muhasebe Rutin İşler'de “yapıldı” işaretlenmedi.`.slice(0, 400), { sayfa: "muhasebe-rutin" });
+  // Önce işaretlenir: bildirim iki kez gitmesin
+  const an = new Date().toISOString();
+  const { error } = await db.from("muhasebe_is_takip").upsert(yapilmayan.map((o) => ({ ay: o.anahtar, kalem: o.kod, gecikme_at: an, updated_at: an })));
+  if (error) throw error;
+  await bildir(MIS_GOREN, yapilmayan.length === 1 ? `⚠ Yapılmadı: ${yapilmayan[0].ad}`.slice(0, 80) : `⚠ ${yapilmayan.length} rutin iş yapılmadı`,
+    `${yapilmayan.map((o) => `• ${o.ad} (bugün saat ${o.saat || MIS_VARSAYILAN_SAAT}'e kadar)`).join("\n")}\nMuhasebe Rutin İşler'de “yapıldı” işaretlenmedi. Bugün yapılması gerekiyor.`.slice(0, 400), { sayfa: "muhasebe-rutin" });
   return { rutin_gecikme: yapilmayan.length };
 }
+// Süresi geçip "yapıldı" işaretlenmemiş işler (bu ay ve geçen ay): ana ekrandaki tuşlar yapılana kadar kırmızı yanıp söner, ses çalar
+async function misGecikenler() {
+  const bugun = sonGun(new Date(), 0), simdi = trSaat(), kalemler = await misKalemleri();
+  const [y, m] = bugun.split("-").map(Number), gecenAy = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+  const gecen = [gecenAy, bugun.slice(0, 7)].flatMap((ay) => misOdemeleri(ay, kalemler))
+    .filter((o) => o.son_gun < bugun || (o.son_gun === bugun && misBildirimSaati(o.saat) <= simdi));
+  if (!gecen.length) return [];
+  const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at").in("ay", [...new Set(gecen.map((o) => o.anahtar))]).in("kalem", [...new Set(gecen.map((o) => o.kod))]);
+  const yapildi = new Set((data ?? []).filter((x: any) => x.yapildi_at).map((x: any) => x.ay + "|" + x.kalem));
+  return gecen.filter((o) => !yapildi.has(o.anahtar + "|" + o.kod)).map((o) => ({ kod: o.kod, anahtar: o.anahtar, ad: o.ad }));
+}
+// Hatırlatma: son günden "önceden" gün önce (varsayılan 1). Hatırlatma günü geçtikten sonra eklenen iş de son güne kadar bir kez hatırlatılır.
 async function misOdemeHatirlat() {
-  await misGecikmeBildir().catch(() => {});
+  if (trSaat() < "09:00") return { odeme_hatirlatma: 0 };
   const bugun = sonGun(new Date(), 0), kalemler = await misKalemleri();
   const aylar = [0, 1, 2].map((n) => sonGun(new Date(), 0).slice(0, 7)).map((a, n) => { const [y, m] = a.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); });
-  const yaklasan = aylar.flatMap((ay) => misOdemeleri(ay, kalemler).filter((o) => o.hatirlatma === bugun).map((o) => ({ ...o, ay: o.anahtar })));
+  const yaklasan = aylar.flatMap((ay) => misOdemeleri(ay, kalemler).filter((o) => o.hatirlatma <= bugun && o.son_gun >= bugun).map((o) => ({ ...o, ay: o.anahtar })));
   if (!yaklasan.length) return { odeme_hatirlatma: 0 };
   const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan, hatirlatildi_at").in("ay", [...new Set(yaklasan.map((o) => o.ay))]).in("kalem", yaklasan.map((o) => o.kod));
   const durum = new Map((data ?? []).map((x: any) => [x.ay + "|" + x.kalem, x]));
   const gidecek = yaklasan.filter((o) => !durum.get(o.ay + "|" + o.kod)?.yapildi_at && !durum.get(o.ay + "|" + o.kod)?.hatirlatildi_at);
   if (!gidecek.length) return { odeme_hatirlatma: 0 };
   const tarih = (t: string) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
-  const ne = (o: { onceden: number }) => o.onceden === 1 ? "Yarın" : `${o.onceden} gün sonra`;
+  const ne = (o: { son_gun: string }) => { const n = Math.round((Date.parse(o.son_gun) - Date.parse(bugun)) / 864e5); return n <= 0 ? "Bugün" : n === 1 ? "Yarın" : `${n} gün sonra`; };
   await bildir(MIS_GOREN, gidecek.length === 1 ? `⏰ ${ne(gidecek[0])} son gün: ${gidecek[0].ad}` : `⏰ Yaklaşan son günler: ${gidecek.length} rutin iş`,
     `${gidecek.map((o) => `• ${o.ad}: ${tarih(o.son_gun)} (${ne(o).toLocaleLowerCase("tr-TR")})`).join("\n")}\nYapılınca muhasebe ya da müdür Muhasebe Rutin İşler'de işaretler.`, { sayfa: "muhasebe-rutin" });
   const simdi = new Date().toISOString();
@@ -4629,6 +4652,12 @@ Deno.serve(async (req) => {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
       const [t, b, so, yk] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), ykToplantiHatirlat().catch((e) => ({ hata: String(e) }))]);
       return yanit({ ...t, basvuru: b, sohbet: so, yk_toplanti: yk });
+    }
+    if (g.eylem === "rutin_saat") {
+      if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
+      const gecikme = await misGecikmeBildir().catch((e) => ({ hata: String(e) }));
+      const hatirlatma = await misOdemeHatirlat().catch((e) => ({ hata: String(e) }));
+      return yanit({ gecikme, hatirlatma });
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
