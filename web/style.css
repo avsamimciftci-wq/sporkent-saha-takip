@@ -2664,3 +2664,15 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .sms-kod-etiket { display: block; font-weight: 700; margin-top: 10px; }
 .sms-kod { background: #fff !important; color: #111 !important; border: 3px solid #2b6f93 !important; border-radius: 14px; min-height: 64px; }
 .sms-kod::placeholder { color: #9aa4ab; }
+/* Site Yaşam Rehberi (2026-12-14) */
+.ana-kutu.ak-yasam { background: #c9dcb3; color: #2f5012; border: 1.5px solid #2f501233; }
+.sayfa-bant.bant-yasam { background: #c9dcb3; color: #2f5012; border: 1.5px solid #2f501233; }
+.yasam { display: grid; gap: 14px; }
+.yasam-kart h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 22px; }
+.yasam-no { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e8913f; color: #fff; font-size: 18px; flex: none; }
+.yasam-ozet { font-size: 18px; margin: 0 0 10px; }
+.yasam-resim { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 14px; overflow: hidden; cursor: zoom-in; }
+.yasam-resim img { display: block; width: 100%; height: auto; }
+@media (prefers-color-scheme: dark) {
+  .ana-kutu.ak-yasam, .sayfa-bant.bant-yasam { background: #5d7f3e; color: #fff; border-color: transparent; }
+}

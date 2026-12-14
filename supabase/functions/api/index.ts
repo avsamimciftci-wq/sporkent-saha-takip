@@ -211,7 +211,7 @@ const ANIMATOR_ISLEMLERI = ["durum", "sms_kod_dogrula", "sms_kod_tekrar", "abone
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
-  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet", "mistakip"];
+  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet", "mistakip", "yasam"];
 
 const temiz = (v: unknown, max = 2000) => String(v ?? "").trim().slice(0, max);
 
@@ -4258,6 +4258,28 @@ async function ykToplantiHatirlat() {
   return { yk: data?.length ?? 0 };
 }
 
+// Ücretsiz plan sınırı (Supabase Free: veritabanı 500 MB, dosya alanı 1 GB). Her sabah ölçülür;
+// biri %90'ı geçerse YK Başkanına bildirim gider, aynı uyarı en çok ayda bir tekrarlanır (2026-12-14)
+const KULLANIM_SINIR = { db: { ad: "Veritabanı", bayt: 500 * 1024 * 1024 }, dosya: { ad: "Dosya alanı (fotoğraf, belge, video)", bayt: 1024 * 1024 * 1024 } };
+async function kullanimUyarisi() {
+  const { data, error } = await db.rpc("kullanim_olcum");
+  if (error) throw error;
+  const { data: ayar } = await db.from("ayarlar").select("deger").eq("ad", "kullanim_uyari").maybeSingle();
+  const son: Record<string, string> = ayar?.deger ? JSON.parse(ayar.deger) : {};
+  const mb = (b: number) => (b / 1024 / 1024).toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+  const sonuc: Record<string, number> = {}; let degisti = false;
+  for (const [k, s] of Object.entries(KULLANIM_SINIR)) {
+    const kul = Number((data as any)?.[k] ?? 0), yuzde = Math.round((kul / s.bayt) * 100);
+    sonuc[k] = yuzde;
+    if (yuzde < 90) continue;
+    if (son[k] && Date.now() - Date.parse(son[k]) < 30 * 864e5) continue;
+    await bildir(["baskan"], `⚠️ ${s.ad} %${yuzde} doldu`, `Ücretsiz planda ${mb(kul)} MB / ${mb(s.bayt)} MB kullanılıyor. Dolarsa yeni kayıt, fotoğraf ya da belge eklenemeyebilir. Eski dosyaları sildirin ya da ücretli plana geçmeyi düşünün.`);
+    son[k] = new Date().toISOString(); degisti = true;
+  }
+  if (degisti) await db.from("ayarlar").upsert({ ad: "kullanim_uyari", deger: JSON.stringify(son) });
+  return sonuc;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -4266,7 +4288,8 @@ Deno.serve(async (req) => {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
       const ihtar = await ihtarHatirlat().catch((e) => ({ hata: String(e) }));
       const ihtar_silinen = await ihtarTemizle().catch((e) => ({ hata: String(e) }));
-      return yanit({ ...(await gunlukGecikme()), ihtar, ihtar_silinen });
+      const kullanim = await kullanimUyarisi().catch((e) => ({ hata: String(e) }));
+      return yanit({ ...(await gunlukGecikme()), ihtar, ihtar_silinen, kullanim });
     }
     if (g.eylem === "aylik_rapor") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
