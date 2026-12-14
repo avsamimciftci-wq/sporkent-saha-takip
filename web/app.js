@@ -58,7 +58,7 @@
   }
 
   async function api(eylem, veri = {}) {
-    const govde = { eylem, cihaz, anahtar: oturum?.anahtar, ...veri };
+    const govde = { eylem, cihaz, anahtar: oturum?.anahtar, masaustu: !/iphone|ipad|ipod|android/i.test(navigator.userAgent) && !(/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), ...veri }; // telefon mu bilgisayar mı (tek giriş kuralı)
     const r = await fetch(`${AYAR.supabaseUrl}/functions/v1/api`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: AYAR.anonKey, Authorization: `Bearer ${AYAR.anonKey}` },

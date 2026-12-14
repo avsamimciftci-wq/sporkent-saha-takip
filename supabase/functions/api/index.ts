@@ -742,7 +742,7 @@ async function kisiselGiris(g: any, ip: string) {
   const anahtar = var_?.anahtar ?? anahtarUret();
   if (!ayni) {
     const { error } = await db.from("uyeler").upsert({
-      cihaz, anahtar, ad: t.ad, rol: t.rol, unvan: t.unvan, durum: "bekliyor", ortak_no: null, onay_at: null,
+      cihaz, anahtar, ad: t.ad, rol: t.rol, unvan: t.unvan, durum: "bekliyor", ortak_no: null, onay_at: null, cihaz_turu: cihazTuru(g) ?? var_?.cihaz_turu ?? null,
       son_gorulme: new Date().toISOString(), dogrulama: "sms",
     });
     if (error) throw error;
@@ -757,17 +757,30 @@ async function kisiselGiris(g: any, ip: string) {
 }
 
 // ---------- Gruba katılma ----------
-// 2026-12-14 (YK Başkanı kararı): bilgisayarı da kullanan YK Başkanı, muhasebe ve TG Başkanı dışında herkesin
-// tek girişi olur. Aynı kişi (aynı ad, rol ve ortak no) yeni bir telefondan girip onaylanınca eski girişleri kapanır.
+// 2026-12-14 (YK Başkanı kararı): herkesin tek girişi olur; aynı kişi (aynı ad, rol ve ortak no) yeni bir cihazdan
+// girip onaylanınca eski girişleri kapanır. Bilgisayarı da kullanan YK Başkanı, muhasebe ve TG Başkanı en çok
+// 1 telefon + 1 bilgisayar (toplam 2) girişte kalır: yeni giriş, aynı türdeki eski girişi kapatır.
 const cokGirisli = (u: any) => u.rol === "baskan" || u.rol === "muhasebe" || /^TG Başkan/i.test(String(u.unvan ?? ""));
+const cihazTuru = (g: any) => g?.masaustu === true ? "pc" : g?.masaustu === false ? "mobil" : null;
 async function tekGiris(cihaz: string) {
   if (testCihaz(cihaz)) return;
-  const { data: u } = await db.from("uyeler").select("cihaz, ad, rol, unvan, ortak_no, durum").eq("cihaz", cihaz).maybeSingle();
-  if (!u || u.durum !== "onayli" || cokGirisli(u)) return;
-  let q = db.from("uyeler").select("cihaz").eq("ad", u.ad).eq("rol", u.rol).neq("cihaz", cihaz).neq("durum", "cikarildi");
+  const { data: u } = await db.from("uyeler").select("cihaz, ad, rol, unvan, ortak_no, durum, cihaz_turu").eq("cihaz", cihaz).maybeSingle();
+  if (!u || u.durum !== "onayli") return;
+  let q = db.from("uyeler").select("cihaz, ad, cihaz_turu, son_gorulme").eq("rol", u.rol).neq("cihaz", cihaz).neq("durum", "cikarildi");
   q = u.ortak_no == null ? q.is("ortak_no", null) : q.eq("ortak_no", u.ortak_no);
-  const { data: eskiler } = await q;
-  const ec = (eskiler ?? []).map((e: any) => e.cihaz).filter((c: string) => !testCihaz(c));
+  const { data: l } = await q;
+  const kucuk = (x: unknown) => String(x ?? "").trim().toLocaleLowerCase("tr");
+  // YK Başkanı tektir: adının yazılışı farklı olsa da aynı kişidir
+  let digerleri = (l ?? []).filter((x: any) => !testCihaz(x.cihaz) && (u.rol === "baskan" || kucuk(x.ad) === kucuk(u.ad)));
+  if (cokGirisli(u)) {
+    if (!u.cihaz_turu) return; // cihazın türü bilinmeden hiçbir giriş kapatılmaz
+    const yeni = (a: any, b: any) => String(b.son_gorulme ?? "").localeCompare(String(a.son_gorulme ?? ""));
+    // Öbür türden en son kullanılan giriş kalır; türü henüz bilinmeyenlerden en yenisi de o yerine sayılabilir (yanlışlıkla bilgisayar kapanmasın)
+    const obur = digerleri.filter((x: any) => x.cihaz_turu && x.cihaz_turu !== u.cihaz_turu).sort(yeni)[0]
+      ?? digerleri.filter((x: any) => !x.cihaz_turu).sort(yeni)[0];
+    digerleri = digerleri.filter((x: any) => x !== obur);
+  }
+  const ec = digerleri.map((x: any) => x.cihaz);
   if (ec.length) { await db.from("abonelikler").delete().in("cihaz", ec); await db.from("uyeler").delete().in("cihaz", ec); }
 }
 
@@ -811,7 +824,7 @@ async function giris(g: any, ip: string) {
   // Kişiye özel hesap (Ortak N ya da kişisel kod): aynı kişinin başka bir yerden (tarayıcı,
   // ana ekran uygulaması, eski telefon) yaptığı eski girişler tek kayda indirilir.
   // Önceden onaylanmışsa yeniden onay beklemez.
-  const kisisel = !!(m && rol === "uye" && ad.startsWith("Ortak ")) || (!!tg && !cokGirisli({ rol, unvan: tg.unvan })); // TG Başkanı bilgisayar + telefon
+  const kisisel = !!(m && rol === "uye" && ad.startsWith("Ortak ")) || !!tg;
   let eskiOnayli: string | null = null;
   if (kisisel) {
     const { data: eskiler } = await db.from("uyeler").select("cihaz, durum, onay_at").eq("ad", ad).eq("rol", rol).neq("cihaz", cihaz);
@@ -819,7 +832,8 @@ async function giris(g: any, ip: string) {
       throw new Hata("Bu hesabın erişimi YK Başkanı tarafından kaldırıldı.", 403);
     }
     eskiOnayli = (eskiler ?? []).find((e: any) => e.durum === "onayli")?.onay_at ?? null;
-    const eskiCihazlar = (eskiler ?? []).map((e: any) => e.cihaz);
+    // TG Başkanının telefon + bilgisayar girişi tekGiris'te ayıklanır
+    const eskiCihazlar = cokGirisli({ rol, unvan: tg?.unvan }) ? [] : (eskiler ?? []).map((e: any) => e.cihaz);
     if (eskiCihazlar.length) {
       await db.from("abonelikler").delete().in("cihaz", eskiCihazlar);
       await db.from("uyeler").delete().in("cihaz", eskiCihazlar);
@@ -830,7 +844,7 @@ async function giris(g: any, ip: string) {
   const durum = rol === "baskan" || tg || eskiOnayli ? "onayli" : var_ && var_.rol === rol ? var_.durum : "bekliyor";
   const anahtar = var_?.anahtar ?? anahtarUret();
   const { error } = await db.from("uyeler").upsert({
-    cihaz, anahtar, ad, rol, durum, unvan: tg?.unvan ?? null,
+    cihaz, anahtar, ad, rol, durum, unvan: tg?.unvan ?? null, cihaz_turu: cihazTuru(g) ?? var_?.cihaz_turu ?? null,
     onay_at: durum === "onayli" ? var_?.onay_at ?? eskiOnayli ?? new Date().toISOString() : null,
     son_gorulme: new Date().toISOString(),
   });
@@ -1416,7 +1430,7 @@ async function ortakKayit(g: any) {
   const anahtar = var_?.anahtar ?? anahtarUret();
   const unvan = yakinlik ? `${no} No'lu Ortağın Yakını` : `${no} No'lu Ortak`;
   const { error } = await db.from("uyeler").upsert({
-    cihaz, anahtar, ad, rol: "uye", durum, unvan, ortak_no: no, telefon, ortak_adi: yakinlik ? yazilanAd : null,
+    cihaz, anahtar, ad, rol: "uye", durum, unvan, ortak_no: no, telefon, ortak_adi: yakinlik ? yazilanAd : null, cihaz_turu: cihazTuru(g) ?? var_?.cihaz_turu ?? null,
     onay_at: durum === "onayli" ? (yeniOnay ? new Date().toISOString() : var_.onay_at) : null, son_gorulme: new Date().toISOString(),
     davetli_at: davetId ? new Date().toISOString() : var_?.davetli_at ?? null,
     dogrulama: smsBekler ? "sms" : null,
@@ -1464,6 +1478,7 @@ async function kimlik(g: any) {
   const { data: u } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
   if (!u) throw new Hata("Bu telefondaki girişiniz kapandı. Başka bir telefondan giriş yaptıysanız uygulamayı o telefonda kullanın. Bu telefonda kullanmak için yeniden giriş yapın.", 401, { cikis: true });
   if (!esitMi(String(u.anahtar), anahtar)) throw new Hata("Oturum geçersiz, tekrar giriş yapın.", 401, { cikis: true });
+  { const tur = cihazTuru(g); if (tur && u.cihaz_turu !== tur) { u.cihaz_turu = tur; await db.from("uyeler").update({ cihaz_turu: tur }).eq("cihaz", cihaz); } }
   if (u.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi YK Başkanı tarafından kaldırıldı.", 401, { cikis: true });
   // Ana sözleşme md. 22: hizmeti durdurulan ortak ve yakınları (aynı ortak no) uygulamayı kullanamaz. Oturum silinmez; engel kalkınca uygulama yeniden açılır.
   // İstisna: ortağın kendisi (yakını değil) borcunu görüp ödeyebilsin diye yalnız Hesap Özeti açık kalır.
