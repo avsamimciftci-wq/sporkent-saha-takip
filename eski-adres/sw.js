@@ -1,0 +1,133 @@
+// 2026-12-14: Sporkent Asistan yeni adrese taşındı (sporkentisletmekooperatifi.github.io).
+// Bu eski adresin hizmet çalışanı artık hiçbir şeyi önbelleğe almaz (sayfalar hep sunucudan, yönlendirme sayfası gelsin);
+// telefon yeni adrese geçip bildirim iznini orada verene kadar eski abonelikle gelen bildirimleri göstermeye devam eder.
+const SURUM = "sk-eski-adres-1";
+const DURUM = "sk-durum";
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys()
+    .then((adlar) => Promise.all(adlar.filter((a) => a !== DURUM).map((a) => caches.delete(a))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener("push", (e) => {
+  let v = {};
+  try { v = e.data.json(); } catch { v = { baslik: "Sporkent", govde: e.data ? e.data.text() : "" }; }
+  e.waitUntil((async () => {
+    // TG Sohbeti: art arda gelen mesajlar tek bildirimde toplanır ("TG Sohbeti · 5 yeni mesaj", son mesajlar alt alta)
+    if (v.sayfa === "tg-sohbet") {
+      // TG Sohbeti (2026-12-01 düzeltme): her mesaj YENİ bir bildirim olarak gelir ki iPhone'da da her seferinde ses/titreşim olsun
+      // (aynı etiketle güncellenen bildirim iPhone'da sessiz kalıyordu). Önceki sohbet bildirimi kapatılır, satırları yenisine taşınır.
+      let eskiler = [];
+      try { eskiler = (await self.registration.getNotifications()).filter((n) => n.data?.sayfa === "tg-sohbet"); } catch {}
+      const satirlar = [...(eskiler.at(-1)?.data?.satirlar || [])];
+      const kim = String(v.baslik || "").split("·").slice(1).join("·").trim();
+      satirlar.push((kim ? kim + ": " : "") + (v.govde || ""));
+      const sayi = satirlar.length;
+      await self.registration.showNotification(sayi > 1 ? `💬 TG Sohbeti · ${sayi} yeni mesaj` : (v.baslik || "TG Sohbeti"), {
+        body: sayi > 1 ? satirlar.slice(-4).join("\n") : (v.govde || ""),
+        icon: "icons/sk-mavi-192.png", badge: "icons/sk-mavi-192.png",
+        tag: "tg-sohbet-" + Date.now(), renotify: true, requireInteraction: true, silent: false,
+        vibrate: [500, 150, 500, 150, 800],
+        data: { sayfa: v.sayfa, satirlar: satirlar.slice(-20) },
+      });
+      for (const n of eskiler) { try { n.close(); } catch {} }
+      await yeniIsaretle(v.sayfa);
+      await bekleyenVar(true);
+      await sayiyiYaz();
+      const pencereler = await clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const p of pencereler) p.postMessage({ tip: "bildirim", sayfa: v.sayfa });
+      return;
+    }
+    // Sesli, titreÅŸimli ve dokunulana kadar ekranda kalan bildirim
+    await self.registration.showNotification(v.baslik || "Sporkent", {
+      body: v.govde || "",
+      icon: "icons/sk-mavi-192.png",
+      badge: "icons/sk-mavi-192.png",
+      image: v.resim || undefined,
+      tag: v.kayitId ? "kayit-" + v.kayitId : "genel-" + Date.now(),
+      renotify: true,
+      requireInteraction: true,
+      silent: false,
+      vibrate: [500, 150, 500, 150, 500, 150, 800],
+      data: { kayitId: v.kayitId, sayfa: v.sayfa, link: v.link },
+    });
+    // Bildirim gelen bölümün tuşu, bölüm açılana kadar kırmızı yanıp söner (uygulama "yeniler" kaydını okur)
+    await yeniIsaretle(v.sayfa || (v.kayitId ? "kayit" : ""));
+    await bekleyenVar(true);
+    // iPhone ve bilgisayar simgedeki sayÄ±yÄ± kendiliÄŸinden koymaz; bekleyen bildirim kadar yaz
+    await sayiyiYaz();
+    // Uygulama aÃ§Ä±ksa haber ver: iÅŸ penceresi kendiliÄŸinden aÃ§Ä±lsÄ±n
+    const pencereler = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const p of pencereler) p.postMessage({ tip: "bildirim", kayitId: v.kayitId, sayfa: v.sayfa });
+  })());
+});
+
+// Simgedeki sayÄ± = bildirim Ã§ubuÄŸunda bekleyen Sporkent bildirimi (Android bunu kendisi sayar)
+// Art arda gelen bildirimler kaydı aynı anda yazıp birbirini silmesin diye sırayla yazılır (2026-12-01)
+let yeniSira = Promise.resolve();
+function yeniIsaretle(k) {
+  if (!k) return Promise.resolve();
+  yeniSira = yeniSira.then(() => yeniYaz(k), () => yeniYaz(k));
+  return yeniSira;
+}
+async function yeniYaz(k) {
+  try {
+    const c = await caches.open(DURUM), r = await c.match("yeniler");
+    const o = r ? await r.json().catch(() => ({})) : {};
+    o[k] = Date.now();
+    await c.put("yeniler", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } }));
+  } catch {}
+}
+async function sayiyiYaz() {
+  try {
+    const n = (await self.registration.getNotifications()).length;
+    if (n) await self.navigator.setAppBadge?.(n); else await self.navigator.clearAppBadge?.();
+  } catch {}
+}
+
+// Bildirim geldi mi, uygulama aÃ§Ä±lÄ±p temizlendi mi (kayÄ±t yoksa "geldi" sayÄ±lÄ±r)
+async function bekleyenVar(deger) {
+  const c = await caches.open(DURUM);
+  if (deger !== undefined) return c.put("bekleyen", new Response(deger ? "1" : "0"));
+  const r = await c.match("bekleyen");
+  return !r || (await r.text()) === "1";
+}
+
+// Uygulama aÃ§Ä±lÄ±nca Ã§ubuktaki bildirimleri kapat, simgedeki sayÄ±yÄ± sil
+async function temizle() {
+  try { for (const b of await self.registration.getNotifications()) b.close(); } catch {}
+  try { await self.navigator.clearAppBadge?.(); } catch {}
+  // Samsung simgedeki sayÄ±yÄ± bildirimler kapansa da bazen tutuyor; sessiz bir bildirim
+  // gÃ¶sterip hemen kapatmak sayÄ±yÄ± yeniden hesaplatÄ±p sÄ±fÄ±rlÄ±yor. YalnÄ±zca bildirim geldiyse.
+  try {
+    if (!(await bekleyenVar())) return false;
+    await self.registration.showNotification("Sporkent", { tag: "sk-temizlik", silent: true, body: "" });
+    for (const b of await self.registration.getNotifications({ tag: "sk-temizlik" })) b.close();
+    await bekleyenVar(false);
+    return true;
+  } catch { return false; }
+}
+
+self.addEventListener("message", (e) => {
+  if (e.data?.tip === "temizle") e.waitUntil(temizle());
+});
+
+self.addEventListener("notificationclose", (e) => e.waitUntil(sayiyiYaz()));
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const v = e.notification.data || {};
+  const hedef = "./" + (v.sayfa ? "#" + v.sayfa : v.kayitId ? "#kayit-" + v.kayitId : "");
+  // Toplantı hatırlatması: dokununca doğrudan Google Meet açılır
+  if (/^https:\/\/meet\.google\.com\//.test(v.link || "")) return e.waitUntil((async () => { await temizle(); return clients.openWindow(v.link); })());
+  e.waitUntil((async () => {
+    await temizle();
+    const pencereler = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const p of pencereler) {
+      if ("focus" in p) { p.navigate(hedef); return p.focus(); }
+    }
+    return clients.openWindow(hedef);
+  })());
+});

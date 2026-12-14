@@ -142,8 +142,19 @@
       <button id="sec-yakin" class="secim-dugme secim-yakin" type="button"><span>👨‍👩‍👧</span><b>Ortağın Yakınıyım</b><small>Ortağın eşi, çocuğu, damadı, gelini, misafiri…</small></button>
       <!-- 2026-12-14: iPhone'da ana ekran uygulaması Safari'de açılan davet linkini göremez; davetli buradan kodla kayıt olur -->
       <button id="sec-davet" class="secim-dugme secim-davet" type="button"><span>👑</span><b>Özel Davetle Geldim</b><small>YK Başkanının gönderdiği davet mesajıyla</small></button>
+      <!-- 2026-12-14 adres değişikliği: eski simgeden gelen (özellikle iPhone) geçiş koduyla oturumunu taşır -->
+      <button id="sec-devir" class="secim-dugme secim-devir" type="button"><span>🔁</span><b>Eski Sporkent Simgesinden Geçiyorum</b><small>Eski simgede gördüğüm 6 haneli geçiş kodum var</small></button>
       <button id="sec-tg" class="metin-dugme sec-tg" type="button">🔑 Temsilciler Grubu (TG) ya da Yönetim Kurulu üyesiyseniz <b>buraya dokunun</b></button>
     </section>
+
+    <form id="devir-form" class="kart devir-form" hidden>
+      <h1>🔁 Geçiş kodu</h1>
+      <p class="kurulum-metin">Eski Sporkent simgesini açınca ekranda <b>6 haneli bir geçiş kodu</b> görünür. O kodu buraya yazın. Kayıt olmanıza gerek kalmaz.</p>
+      <label class="sms-kod-etiket" for="devir-kod">👇 Geçiş kodunu buraya yazın</label>
+      <input id="devir-kod" name="kod" class="sms-kod" type="text" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" maxlength="9" placeholder="● ● ● ● ● ●">
+      <button class="ana-dugme" type="submit">Devam</button>
+      <button id="devir-geri" class="metin-dugme" type="button">← Geri dön</button>
+    </form>
 
     <form id="kayit-form" class="kart" hidden>
       <button id="mod-degistir" class="metin-dugme mod-degistir" type="button"></button>

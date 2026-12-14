@@ -17,7 +17,7 @@ const BUCKET = "fotograflar";
 
 if (VAPID_PUBLIC && VAPID_PRIVATE) {
   // Apple (iPhone) ".local" gibi geçersiz adresi "BadJwtToken" diye reddeder: gerçek bir https adresi olmalı
-  webpush.setVapidDetails("https://avsamimciftci-wq.github.io/sporkent-saha-takip/", VAPID_PUBLIC, VAPID_PRIVATE);
+  webpush.setVapidDetails("https://sporkentisletmekooperatifi.github.io/", VAPID_PUBLIC, VAPID_PRIVATE);
 }
 
 const CORS = {
@@ -916,7 +916,7 @@ async function muavinPdfAdresi(m: any) {
     if (data?.signedUrl) return data.signedUrl;
   }
   if (m.pdf_yol) await db.storage.from(BUCKET).remove([m.pdf_yol]).catch(() => {});
-  const logo = await fetch("https://avsamimciftci-wq.github.io/sporkent-saha-takip/logo-yatay.png").then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  const logo = await fetch("https://sporkentisletmekooperatifi.github.io/logo-yatay.png").then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
   const simdi = new Date(Date.now() + 3 * 3600e3), iki = (n: number) => String(n).padStart(2, "0");
   const uretim = `${iki(simdi.getUTCDate())}.${iki(simdi.getUTCMonth() + 1)}.${simdi.getUTCFullYear()} ${iki(simdi.getUTCHours())}:${iki(simdi.getUTCMinutes())}`;
   const bayt = await muavinPdf({ PDFDocument, rgb, fontkit, fontNormal: ROBOTO_NORMAL(), fontKalin: ROBOTO_KALIN(), logo: logo ? new Uint8Array(logo) : null }, m, uretim);
@@ -3453,6 +3453,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!a?.endpoint) throw new Hata("Geçersiz abonelik.");
       const { error } = await db.from("abonelikler").upsert({ endpoint: a.endpoint, abonelik: a, rol, cihaz: u.cihaz });
       if (error) throw error;
+      // Aynı telefonun eski adresten kalan aboneliği silinir; yoksa bildirimler iki kez gelir (2026-12-14 adres değişikliği)
+      await db.from("abonelikler").delete().eq("cihaz", u.cihaz).neq("endpoint", a.endpoint);
       await db.from("uyeler").update({ bildirim_izni: "granted" }).eq("cihaz", u.cihaz);
       return { tamam: true };
     }
@@ -3974,7 +3976,7 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
   const { data: program } = await db.from("is_programi").select("baslik, aciklama, yapan, yapildi_at")
     .gte("yapildi_at", bas).lt("yapildi_at", bit).order("yapildi_at");
   const ayAdi = `${AY_ADLARI[a - 1]} ${yil}`;
-  const logo = await fetch("https://avsamimciftci-wq.github.io/sporkent-saha-takip/logo-yatay.png").then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  const logo = await fetch("https://sporkentisletmekooperatifi.github.io/logo-yatay.png").then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
   // Fotoğraflar bir kez indirilir, üç raporda da kullanılır
   const onbellek = new Map<string, Promise<Uint8Array | null>>();
   const foto = (yol: string) => {
@@ -4280,6 +4282,48 @@ async function kullanimUyarisi() {
   return sonuc;
 }
 
+// ---------- Adres değişikliği (2026-12-14): eski simgeden yeni adrese geçiş kodu ----------
+// Eski adres (avsamimciftci-wq.github.io) oturumu bu telefona ait olduğunu kanıtlayarak (cihaz + anahtar) 6 haneli kod alır;
+// yeni adreste kod yazılınca aynı oturum oraya yazılır. Kod 90 gün geçerli, tek kullanımlık; yalnız özeti saklanır.
+async function devirKodu(g: any) {
+  const cihaz = temiz(g.cihaz, 80), anahtar = temiz(g.anahtar, 200);
+  if (!cihaz || !anahtar || !CIHAZ_BICIM.test(cihaz)) throw new Hata("Oturum bulunamadı.", 401);
+  const { data: u } = await db.from("uyeler").select("anahtar, durum").eq("cihaz", cihaz).maybeSingle();
+  if (!u || !esitMi(String(u.anahtar), anahtar) || u.durum === "cikarildi") throw new Hata("Oturum geçersiz.", 401);
+  const veri = g.veri && typeof g.veri === "object" ? g.veri : {};
+  const temizVeri: Record<string, string> = {};
+  for (const [k, v] of Object.entries(veri)) {
+    if (/^sk_[a-z_]+$/.test(k) && k !== "sk_abone" && k !== "sk_izin" && typeof v === "string" && v.length <= 20000) temizVeri[k] = v;
+  }
+  if (JSON.stringify(temizVeri).length > 100000) throw new Hata("Veri çok büyük.", 400);
+  if (temizVeri.sk_cihaz !== JSON.stringify(cihaz)) throw new Hata("Oturum geçersiz.", 401);
+  await db.from("cihaz_devir").delete().eq("cihaz", cihaz);
+  for (let i = 0; i < 5; i++) {
+    const kod = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
+    const son = new Date(Date.now() + 90 * 864e5).toISOString();
+    const { error } = await db.from("cihaz_devir").insert({ kod_ozet: await anahtarOzeti("devir:" + kod), cihaz, veri: temizVeri, son });
+    if (!error) return { kod, son };
+  }
+  throw new Hata("Kod üretilemedi, tekrar deneyin.");
+}
+async function devirAl(g: any, ip: string) {
+  const cihaz = temiz(g.cihaz, 80) || "?";
+  await denemeKontrol(cihaz, ip);
+  const kod = String(g.kod ?? "").replace(/\D/g, "");
+  const { data: t } = kod.length === 6
+    ? await db.from("cihaz_devir").select("kod_ozet, cihaz, veri, son").eq("kod_ozet", await anahtarOzeti("devir:" + kod)).maybeSingle()
+    : { data: null };
+  if (!t || Date.parse(t.son) < Date.now()) {
+    await denemeHata(cihaz, ip);
+    throw new Hata("Geçiş kodu hatalı ya da süresi dolmuş. Eski simgeyi yeniden açıp ekrandaki kodu yazın.", 400);
+  }
+  const { data: u } = await db.from("uyeler").select("durum").eq("cihaz", t.cihaz).maybeSingle();
+  await db.from("cihaz_devir").delete().eq("kod_ozet", t.kod_ozet);
+  if (!u || u.durum === "cikarildi") throw new Hata("Bu hesap artık kullanılamıyor. Lütfen yeniden kayıt olun.", 400);
+  await denemeTemizle(cihaz);
+  return { veri: t.veri };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -4306,6 +4350,8 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "giris") return yanit(await giris(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "ortak_kayit") return yanit(await ortakKayit(g));
+    if (g.eylem === "devir_kodu") return yanit(await devirKodu(g));
+    if (g.eylem === "devir_al") return yanit(await devirAl(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "bilgisayar_kontrol") return yanit(await bilgisayarKontrol(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (["muavin_kod_kontrol", "muavin_parca", "muavin_tamamla", "muavin_bagla", "muavin_baslat"].includes(g.eylem)) {
       return yanit(await muavinYukleme(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));

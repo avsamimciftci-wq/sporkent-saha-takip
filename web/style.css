@@ -2676,3 +2676,7 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 @media (prefers-color-scheme: dark) {
   .ana-kutu.ak-yasam, .sayfa-bant.bant-yasam { background: #5d7f3e; color: #fff; border-color: transparent; }
 }
+/* 2026-12-14 adres değişikliği: eski simgeden geçiş */
+.secim-dugme.secim-devir { background: #f3d9a4; color: #5a3d00; border: 1.5px solid #5a3d0033; }
+@media (prefers-color-scheme: dark) { .secim-dugme.secim-devir { background: #8a6a24; color: #fff; border-color: transparent; } }
+.devir-form .ana-dugme { margin-top: 14px; }

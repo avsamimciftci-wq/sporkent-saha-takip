@@ -12,6 +12,35 @@
     sil(k) { try { localStorage.removeItem(k); } catch {} },
   };
 
+  // 2026-12-14 adres değişikliği: eski adres (avsamimciftci-wq.github.io) oturumu "#devir=" ile buraya getirir.
+  // Bu telefonda zaten oturum varsa dokunulmaz; bildirim izni yeni adreste yeniden sorulur (sk_abone/sk_izin gelmez).
+  if (location.hash.startsWith("#devir=")) {
+    let eskiHash = "";
+    try {
+      const b = location.hash.slice(7).replace(/-/g, "+").replace(/_/g, "/");
+      const veri = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))));
+      eskiHash = typeof veri._hash === "string" ? veri._hash : "";
+      if (!sakla.al("sk_oturum")?.anahtar) devirYaz(veri);
+    } catch {}
+    history.replaceState(history.state, "", location.pathname + location.search + eskiHash);
+  }
+  function devirYaz(veri) {
+    for (const [k, v] of Object.entries(veri || {})) {
+      if (/^sk_[a-z_]+$/.test(k) && k !== "sk_abone" && k !== "sk_izin" && typeof v === "string") { try { localStorage.setItem(k, v); } catch {} }
+    }
+    sakla.koy("sk_tasindi", 1);
+  }
+
+  // Yeni adrese taşınan ama yeni simgeyi henüz eklememiş kişiye kurulum ekranında doğru açıklama
+  if (sakla.al("sk_tasindi") && sakla.al("sk_oturum")?.anahtar) {
+    const yaz = () => {
+      const h = document.querySelector("#kurulum h1"), alt = document.querySelector("#kurulum .kurulum-alt");
+      if (h) h.textContent = "📢 Uygulamanın adresi değişti";
+      if (alt) alt.innerHTML = "Yeni simgeyi ana ekrana ekleyin. <b>Yeniden kayıt olmanız gerekmez.</b> Sonra yeni simgeyi açın; <b>eski Sporkent simgesini</b> silebilirsiniz.";
+    };
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", yaz) : yaz();
+  }
+
   let cihaz = sakla.al("sk_cihaz");
   if (!cihaz) { cihaz = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()); sakla.koy("sk_cihaz", cihaz); }
 
@@ -1047,7 +1076,7 @@
       m.innerHTML = `<p>${neden} Telefonun ayarlarından açın:</p>` + (iosCihaz
         ? `<ol><li>Telefonun <b>Ayarlar</b>'ını açın.</li><li><b>Bildirimler</b>'e dokunun.</li><li>Listeden <b>SPORKENT ASİSTAN</b>'ı (ya da Sporkent'i) bulun.</li><li><b>Bildirimlere İzin Ver</b>'i açın.</li><li>Uygulamayı kapatıp yeniden açın.</li></ol>`
         : `<ol><li>Ana ekrandaki <b>Sporkent</b> simgesine <b>uzun basın</b>.</li><li><b>Uygulama bilgisi</b> (ⓘ) yazısına dokunun.</li><li><b>Bildirimler</b>'e dokunup <b>açın</b>.</li><li>Buraya dönüp aşağıdaki düğmeye dokunun.</li></ol>
-          <details class="kilit-diger"><summary>Bu yol olmadıysa</summary><ol><li><b>Chrome</b>'u açın, sağ üstteki <b>⋮</b> → <b>Ayarlar</b> → <b>Site ayarları</b> → <b>Bildirimler</b>'e girin.</li><li><b>“Daha sessiz mesajlaşma kullan”</b> açıksa kapatın.</li><li>Listede <b>avsamimciftci-wq.github.io</b> varsa dokunup <b>İzin ver</b>'i seçin.</li><li>Sporkent'i kapatıp yeniden açın, <b>Bildirimleri Aç</b>'a dokunun.</li></ol></details>`);
+          <details class="kilit-diger"><summary>Bu yol olmadıysa</summary><ol><li><b>Chrome</b>'u açın, sağ üstteki <b>⋮</b> → <b>Ayarlar</b> → <b>Site ayarları</b> → <b>Bildirimler</b>'e girin.</li><li><b>“Daha sessiz mesajlaşma kullan”</b> açıksa kapatın.</li><li>Listede <b>sporkentisletmekooperatifi.github.io</b> varsa dokunup <b>İzin ver</b>'i seçin.</li><li>Sporkent'i kapatıp yeniden açın, <b>Bildirimleri Aç</b>'a dokunun.</li></ol></details>`);
     } else {
       d.textContent = "🔔 Bildirimleri Aç";
       m.innerHTML = `<p>Duyurular ve haberler size bildirimle ulaşır. Aşağıdaki düğmeye dokunun, çıkan soruya <b>“İzin Ver”</b> deyin.</p>`;
@@ -1447,6 +1476,7 @@ Köksal YILMAZ
   function girisEkrani(kodla = ({ 1: true, 0: false })[sakla.al("sk_tg")] ?? null) {
     const kurulmali = kurulumGerekli();
     $("#kurulum").hidden = !kurulmali;
+    $("#devir-form").hidden = true;
     $("#giris-secim").hidden = kurulmali || kodla !== null;
     // Ortak linkiyle gelende TG / YK / görevli girişi gösterilmez (onların kendi linki ve kişisel kodu var)
     $("#sec-tg").hidden = !!sakla.al("sk_ortak_linki");
@@ -1569,6 +1599,29 @@ Köksal YILMAZ
   $("#kayda-don").addEventListener("click", () => { sakla.sil("sk_tg"); girisEkrani(null); window.scrollTo(0, 0); });
   $("#sec-ortak").addEventListener("click", () => { sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); girisEkrani(false); window.scrollTo(0, 0); });
   $("#sec-tg").addEventListener("click", () => { sakla.koy("sk_tg", 1); sakla.koy("sk_yakin", 0); girisEkrani(true); window.scrollTo(0, 0); });
+  // Eski simgeden geçiş kodu (2026-12-14 adres değişikliği): eski uygulamanın oturumu sunucudan alınıp bu telefona yazılır
+  $("#sec-devir").addEventListener("click", () => {
+    $("#giris-secim").hidden = true; $("#devir-form").hidden = false; window.scrollTo(0, 0);
+    setTimeout(() => $("#devir-kod").focus(), 50);
+  });
+  $("#devir-geri").addEventListener("click", () => girisEkrani(null));
+  $("#devir-kod").addEventListener("input", (e) => { if (e.target.value.replace(/\D/g, "").length === 6) e.target.form.requestSubmit(); });
+  $("#devir-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, kutu = $("#devir-kod"), dugme = f.querySelector("[type=submit]");
+    const kod = kutu.value.replace(/\D/g, "");
+    if (kod.length !== 6) { mesaj("Eski simgede gördüğünüz 6 haneli geçiş kodunu kutuya yazın."); kutu.focus(); return; }
+    if (dugme.disabled) return;
+    dugme.disabled = true; const eski = dugme.textContent; dugme.textContent = "⏳ Kontrol ediliyor…";
+    try {
+      const r = await api("devir_al", { kod });
+      devirYaz(r.veri);
+      location.replace(location.pathname);
+    } catch (h) {
+      mesaj(h.message); kutu.value = ""; kutu.focus();
+      dugme.disabled = false; dugme.textContent = eski;
+    }
+  });
   $("#sec-davet").addEventListener("click", () => { davetliElle = true; sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); girisEkrani(false); window.scrollTo(0, 0); });
   $("#sec-yakin").addEventListener("click", () => { sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 1); girisEkrani(false); window.scrollTo(0, 0); });
   // Davet kodu kutusuna harfli şahsi kod yazılırsa (TG / YK üyesi yanlış forma geldi): şahsi kodla girişe geç
@@ -2268,10 +2321,10 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
 
   // ---------- Ortağa davet (YK Başkanı) ----------
   // Ortaklar ve ortak yakınları için tek link: seçim ekranında yalnızca "Kooperatif Ortağıyım" ve "Ortağın Yakınıyım" çıkar
-  const UYGULAMA_ADRESI = "https://avsamimciftci-wq.github.io/sporkent-saha-takip/?giris=ortaklar";
+  const UYGULAMA_ADRESI = "https://sporkentisletmekooperatifi.github.io/?giris=ortaklar";
   // Bütün ortaklara tek mesaj: kod yok, kooperatifte kayıtlı telefonla hemen girilir
   // Kurulum ve tanıtım videoları: link açılınca telefona uygun video oynar (iPhone / Android)
-  const SITE_ADRESI = "https://avsamimciftci-wq.github.io/sporkent-saha-takip/";
+  const SITE_ADRESI = "https://sporkentisletmekooperatifi.github.io/";
   const videoLink = (v, tg) => `${SITE_ADRESI}video.html?v=${v}${tg ? "&tg=1" : ""}`;
   const genelDavetMetni = `Sporkent Asistan kurulum linki (ortaklar ve ortak yakınları):
 ${UYGULAMA_ADRESI}`;
