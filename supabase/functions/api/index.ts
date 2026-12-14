@@ -100,14 +100,14 @@ const kimeBildir = (k: { gizli?: boolean }): Hedef => (k.gizli ? YONETIM_ISI_GOR
 const PLAKA_EPOSTA = "kooperatif@sporkentsitesi.com";
 // Resend (resend.com) ile gönderim: sunucu sırlarında RESEND_API_KEY tanımlıysa e-posta sunucudan gider.
 // Tanımlı değilse false döner; uygulama o zaman telefonun e-posta uygulamasını hazır metinle açar.
-async function epostaGonder(kime: string, konu: string, metin: string): Promise<boolean> {
+async function epostaGonder(kime: string, konu: string, metin: string, ekler: { filename: string; path: string }[] = []): Promise<boolean> {
   const anahtar = Deno.env.get("RESEND_API_KEY");
   if (!anahtar) return false;
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${anahtar}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: Deno.env.get("EPOSTA_GONDEREN") ?? "SPORKENT ASİSTAN <onboarding@resend.dev>", to: [kime], subject: konu, text: metin }),
+      body: JSON.stringify({ from: Deno.env.get("EPOSTA_GONDEREN") ?? "SPORKENT ASİSTAN <onboarding@resend.dev>", to: [kime], subject: konu, text: metin, ...(ekler.length ? { attachments: ekler } : {}) }),
     });
     return r.ok;
   } catch { return false; }
@@ -518,6 +518,19 @@ async function plakaKimlik(u: any, rol: Rol): Promise<{ no: number | null; tel: 
   }
   return { no, tel };
 }
+// Her ortak (kendisi ve yakınları birlikte) en çok 2 araç plakası bildirir (2026-12-14)
+const PLAKA_SINIR = 2;
+const plakaAnahtar = (p: string) => String(p ?? "").replace(/\s/g, "");
+async function plakaListesi(no: number | null): Promise<any[]> {
+  if (!no) return [];
+  const { data } = await db.from("plaka_talepleri").select("id, plaka, arac, arac_sahibi, ad, created_at").eq("ortak_no", no).is("silindi", null)
+    .order("created_at", { ascending: false });
+  // Aynı plaka birden çok kez bildirildiyse bir kez sayılır (en yeni kaydı)
+  const gor = new Set<string>(), liste: any[] = [];
+  for (const r of data ?? []) { const k = plakaAnahtar(r.plaka); if (!gor.has(k)) { gor.add(k); liste.push(r); } }
+  return liste.reverse();
+}
+const PLAKA_BELGE = /^plaka\/[0-9a-f-]{36}\.jpg$/;
 const telDuzelt = (ham: string) => {
   let d = ham.replace(/\D/g, "");
   if (d.startsWith("90") && d.length === 12) d = d.slice(2); else if (d.startsWith("0") && d.length === 11) d = d.slice(1);
@@ -1496,7 +1509,7 @@ async function kimlik(g: any) {
 async function tumFotograflariSil() {
   const { data: klasorler } = await db.storage.from(BUCKET).list("", { limit: 1000 });
   for (const k of klasorler ?? []) {
-    if (k.name === "aidat" || k.name === "devriye" || k.name === "temsilci" || k.name === "restoran" || k.name === "muavin" || k.name === "personel" || k.name === "ykiletisim" || k.name === "belge") continue; // aidat ve devriye fotoğrafları iş kayıtlarından ayrı, silinmez
+    if (k.name === "aidat" || k.name === "devriye" || k.name === "temsilci" || k.name === "restoran" || k.name === "muavin" || k.name === "personel" || k.name === "ykiletisim" || k.name === "belge" || k.name === "plaka" || k.name === "yasam") continue; // aidat ve devriye fotoğrafları iş kayıtlarından ayrı, silinmez
     for (;;) {
       const { data: dosyalar } = await db.storage.from(BUCKET).list(k.name, { limit: 1000 });
       if (!dosyalar?.length) break;
@@ -1661,6 +1674,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "tgsohbet") { if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403); }
       else if (g.tur === "yasam") { if (rol !== "baskan") throw new Hata("Tadilat/Çöp Kurallarına yalnızca YK Başkanı görsel ekler.", 403); }
       else if (g.tur === "sokak") { if (rol !== "baskan") throw new Hata("Sokak haritasını yalnızca YK Başkanı değiştirir.", 403); }
+      else if (g.tur === "plaka") { if (!PLAKA_BILDIREN(u, rol)) throw new Hata("Plaka Bildirimini ortaklar, TG ve YK üyeleri yapar.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
       const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe" || g.tur === "tgsohbet";
@@ -1669,7 +1683,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // TG Sohbeti sesli mesaj (2026-12-01)
       const sesOlur = g.tur === "tgsohbet" && ["webm", "m4a", "ogg"].includes(g.uzanti);
       const uzanti = g.tur === "tgkarar" ? (["pdf", "docx", "doc"].includes(g.uzanti) ? g.uzanti : "pdf") : g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur || sesOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
-      const yol = `${g.tur === "yasam" ? "yasam" : g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
+      const yol = `${g.tur === "plaka" ? "plaka" : g.tur === "yasam" ? "yasam" : g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
       const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(yol);
       if (error) throw error;
       return { yol: data.path, adres: data.signedUrl };
@@ -2045,7 +2059,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // Formda ortaklık numarası / telefon sorulacak mı (kayıtta ya da önceki bildirimde yoksa)
       if (!PLAKA_BILDIREN(u, rol)) throw new Hata("Plaka Bildirimini ortaklar, TG ve YK üyeleri yapar.", 403);
       const k = await plakaKimlik(u, rol), uu = u as any;
-      return { ...k, degisir: !uu.ortak_no && rol !== "baskan" };
+      return { ...k, degisir: !uu.ortak_no && rol !== "baskan", sinir: PLAKA_SINIR, plakalar: await plakaListesi(k.no) };
     }
 
     case "plaka_talebi": {
@@ -2084,9 +2098,16 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       }
       if (!kayitNo) throw new Hata("Ortaklık numaranızı yazın.");
       if (arac === "kendi" && !kayitTel) throw new Hata("Cep telefonunuzu yazın.");
+      // Ruhsat / kiralama belgesi fotoğrafı zorunlu (1–3 fotoğraf, bu bildirim için yüklenmiş olmalı)
+      const belgeler = [...new Set((Array.isArray(g.belgeler) ? g.belgeler : []).map((x: unknown) => String(x)))].filter((x) => PLAKA_BELGE.test(x)).slice(0, 3);
+      if (!belgeler.length) throw new Hata("Araç ruhsatının ya da kiralama belgesinin fotoğrafını ekleyin.");
+      // En çok 2 plaka: yeni plaka için önce kayıtlı plakalardan biri silinir
+      const kayitli = await plakaListesi(kayitNo);
+      if (kayitli.some((r) => plakaAnahtar(r.plaka) === plakaAnahtar(plaka))) throw new Hata(`${plaka} plakası zaten bildirilmiş. Yeniden bildirmeniz gerekmez.`);
+      if (kayitli.length >= PLAKA_SINIR) throw new Hata(`En çok ${PLAKA_SINIR} araç plakası bildirebilirsiniz. Yeni plaka için önce kayıtlı plakalarınızdan birini silin.`, 409);
       const kimlik = uu.ortak_no ? `${uu.ortak_no} No'lu Ortak` : `${uu.unvan || ROL_ADI[rol]}, ${kayitNo} No'lu Ortak`;
       const { data: t, error } = await db.from("plaka_talepleri").insert({
-        cihaz: u.cihaz, ad: u.ad, ortak_no: kayitNo, telefon: kayitTel, arac, plaka, arac_sahibi: sahibi || null, arac_sahibi_tel: sahibiTel || null,
+        cihaz: u.cihaz, ad: u.ad, ortak_no: kayitNo, telefon: kayitTel, arac, plaka, arac_sahibi: sahibi || null, arac_sahibi_tel: sahibiTel || null, belgeler,
       }).select("id, created_at").single();
       if (error) throw error;
       const konu = `Plaka Bildirimi: ${plaka} (${kimlik})`;
@@ -2103,12 +2124,39 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         "",
         `Araç: ${arac === "kendi" ? "Bildirenin kendi aracı" : "Bildirenin yakınının aracı"}`,
         `Bildiren: ${u.ad} (${uu.unvan ?? kimlik})`,
+        `Belge: Araç ruhsatı / kiralama belgesi fotoğrafı ekte (${belgeler.length} fotoğraf)`,
         `SPORKENT ASİSTAN · Talep no: ${t.id} · ${new Date(t.created_at).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}`,
       ].join("\n");
-      const gitti = await epostaGonder(PLAKA_EPOSTA, konu, metin);
+      const { data: bu } = await db.storage.from(BUCKET).createSignedUrls(belgeler, 60 * 60 * 24 * 7);
+      const ekler = (bu ?? []).filter((x: any) => x.signedUrl).map((x: any, i: number) => ({ filename: `ruhsat-${plaka.replace(/\s/g, "")}-${i + 1}.jpg`, path: x.signedUrl }));
+      const gitti = await epostaGonder(PLAKA_EPOSTA, konu, metin, ekler);
       if (gitti) await db.from("plaka_talepleri").update({ eposta_gitti: true }).eq("id", t.id);
       await duyur(["baskan", "muhasebe"], "🚗 Plaka Bildirimi", `${plaka} · ${u.ad} (${kimlik})${arac === "yakin" ? " · yakınının aracı" : ""}`);
       return { tamam: true, eposta: gitti, kime: PLAKA_EPOSTA, konu, metin, no: kayitNo, tel: kayitTel };
+    }
+
+    case "plaka_sil": {
+      // Ortak (ya da yakını) kendi ortaklık numarasıyla bildirilmiş bir plakayı siler; kooperatife e-postayla bildirilir
+      if (!PLAKA_BILDIREN(u, rol)) throw new Hata("Plaka Bildirimini ortaklar, TG ve YK üyeleri yapar.", 403);
+      const { no } = await plakaKimlik(u, rol);
+      const { data: r } = await db.from("plaka_talepleri").select("id, plaka, ortak_no, telefon, silindi").eq("id", Number(g.id) || 0).maybeSingle();
+      if (!r || r.silindi || !no || r.ortak_no !== no) throw new Hata("Bu plaka kaydı bulunamadı.", 404);
+      const ayni = (await db.from("plaka_talepleri").select("id, plaka").eq("ortak_no", no).is("silindi", null)).data ?? [];
+      const idler = ayni.filter((x: any) => plakaAnahtar(x.plaka) === plakaAnahtar(r.plaka)).map((x: any) => x.id);
+      const { error } = await db.from("plaka_talepleri").update({ silindi: new Date().toISOString(), silen: u.ad }).in("id", idler);
+      if (error) throw error;
+      const konu = `Plaka Silme: ${r.plaka} (${no} No'lu Ortak)`;
+      const metin = [
+        `Plaka: ${plakaAnahtar(r.plaka)}`,
+        `Daire: SPORKENT${String(no).padStart(3, "0")}`,
+        "",
+        "Bu plaka ortak tarafından silinmiştir; site girişindeki plaka listesinden çıkarılması rica olunur.",
+        `Silen: ${u.ad}`,
+        `SPORKENT ASİSTAN · ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}`,
+      ].join("\n");
+      const gitti = await epostaGonder(PLAKA_EPOSTA, konu, metin);
+      await duyur(["baskan", "muhasebe"], "🚗 Plaka silindi", `${r.plaka} · ${u.ad} (${no} No'lu Ortak)`);
+      return { tamam: true, eposta: gitti, kime: PLAKA_EPOSTA, konu, metin, plakalar: await plakaListesi(no) };
     }
 
     case "yakin_onayla":

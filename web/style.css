@@ -2704,3 +2704,19 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
   background-image: radial-gradient(rgba(0,0,0,.045) 1.5px, transparent 1.6px), radial-gradient(rgba(0,0,0,.03) 1px, transparent 1.1px);
   background-size: 22px 22px, 13px 13px; background-position: 0 0, 7px 9px; background-attachment: fixed; }
 .wa-sayfa { border-radius: 0; box-shadow: none; background: none; }
+
+/* Plaka Bildirimi: ruhsat / kiralama belgesi fotoğrafı ve kayıtlı plakalar (2026-12-14) */
+.plaka-belge-dugmeler { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; }
+.plaka-belge-dugme { display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; font-size: 17px; border-radius: 14px; cursor: pointer; }
+.plaka-belge-onizleme { display: flex; flex-wrap: wrap; gap: 10px; }
+.plaka-belge-onizleme figure { position: relative; margin: 0; }
+.plaka-belge-onizleme img { width: 130px; height: 100px; object-fit: cover; border-radius: 10px; border: 2px solid var(--cizgi); display: block; }
+.plaka-belge-onizleme button { position: absolute; top: -8px; right: -8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #c62828; color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
+.plaka-kayitli h3 { margin: 0 0 8px; font-size: 19px; color: var(--yesil); }
+.plaka-kayitli .plaka-satir { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--cizgi); }
+.plaka-kayitli .plaka-satir:first-of-type { border-top: 0; }
+.plaka-kayitli .plaka-yazi { flex: 1; min-width: 0; }
+.plaka-kayitli .plaka-yazi b { display: inline-block; font-size: 22px; letter-spacing: 2px; padding: 2px 10px; border: 2px solid #1b2421; border-left: 12px solid #1e4fb5; border-radius: 6px; background: #fff; color: #111; }
+.plaka-kayitli .plaka-yazi small { display: block; margin-top: 4px; color: var(--soluk, #666); font-size: 15px; }
+.plaka-sil-dugme { background: #ffebee; color: #c62828; border: 2px solid #ef9a9a; border-radius: 12px; padding: 10px 14px; font-size: 16px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.plaka-dolu-uyari { background: #fff3e0; border: 2px solid #ffb74d; color: #6d3f00; border-radius: 12px; padding: 12px 14px; font-size: 17px; font-weight: 700; margin: 0 0 10px; }

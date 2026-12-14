@@ -425,6 +425,8 @@
 
   <!-- Ortak: araç plakası giriş talebi (kooperatif e-posta adresine gider) -->
   <main id="ekran-plaka" class="ekran" hidden>
+    <!-- Kayıtlı plakalar (ortak ve yakınları birlikte en çok 2); dolunca yeni bildirim için önce biri silinir -->
+    <div id="plaka-kayitli" class="kart plaka-kayitli" hidden></div>
     <form id="plaka-form" class="kart plaka-form">
       <p class="modul-alt" style="margin-top:0">Site girişinde tanınması için aracın plakasını kooperatife bildirin.</p>
       <b class="plaka-soru">1. Araç kimin?</b>
@@ -454,6 +456,13 @@
       <label><b class="plaka-soru">2. Plaka numarası</b>
         <input name="plaka" class="plaka-kutu" required maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false">
       </label>
+      <b class="plaka-soru">3. Araç ruhsatı ya da kiralama belgesi</b>
+      <p class="ipucu" style="margin-top:0">Belgenin fotoğrafını çekin. Fotoğraf olmadan bildirim gönderilemez.</p>
+      <div id="plaka-belge-onizleme" class="plaka-belge-onizleme"></div>
+      <div class="plaka-belge-dugmeler">
+        <label class="ikincil plaka-belge-dugme">📷 Fotoğraf çek<input id="plaka-belge-kamera" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="ikincil plaka-belge-dugme">🖼️ Galeriden seç<input id="plaka-belge-galeri" type="file" accept="image/*" hidden></label>
+      </div>
       <button class="ana-dugme" type="submit">📧 Kooperatife Gönder</button>
       <p class="ipucu">Bildiriminiz <b>kooperatif@sporkentsitesi.com</b> adresine gider.</p>
     </form>

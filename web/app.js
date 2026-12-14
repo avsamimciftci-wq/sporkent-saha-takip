@@ -4227,11 +4227,53 @@ ${TG_ADRESI}`;
     if (location.hash !== "#plaka") history.replaceState(null, "", "#plaka");
     goster("plaka");
     plakaDegistir = false;
+    plakaBelgeler = []; plakaBelgeCiz();
     try { plakaBilgi = await api("plaka_bilgi"); } catch { plakaBilgi = null; }
     const f = $("#plaka-form");
     if (plakaBilgi?.degisir) { f.daire.value = plakaBilgi.no ?? ""; f.kendi_tel.value = plakaBilgi.tel ?? ""; }
-    plakaAlanlari();
+    plakaAlanlari(); plakaKayitliCiz();
   }
+  // Kayıtlı plakalar: ortak ve yakınları birlikte en çok 2. Dolunca form gizlenir, önce biri silinir.
+  function plakaKayitliCiz() {
+    const k = $("#plaka-kayitli"), liste = plakaBilgi?.plakalar ?? [], sinir = plakaBilgi?.sinir ?? 2, dolu = liste.length >= sinir;
+    k.hidden = !liste.length;
+    $("#plaka-form").hidden = dolu;
+    if (!liste.length) { k.innerHTML = ""; return; }
+    k.innerHTML = (dolu ? `<p class="plaka-dolu-uyari">⚠️ En çok ${sinir} araç plakası bildirebilirsiniz. Yeni bir plaka bildirmek için önce aşağıdaki plakalardan birini silin.</p>` : "")
+      + `<h3>🚗 Bildirdiğiniz plakalar (${liste.length} / ${sinir})</h3>`
+      + liste.map((p) => `<div class="plaka-satir" data-plaka-id="${kac(p.id)}"><div class="plaka-yazi"><b>${kac(p.plaka)}</b>
+        <small>${p.arac === "yakin" ? `Yakınının aracı${p.arac_sahibi ? ` · ${kac(p.arac_sahibi)}` : ""}` : "Kendi aracı"} · ${kac(tarihSaat(p.created_at))}</small></div>
+        <button type="button" class="plaka-sil-dugme" data-plaka-sil>🗑️ Sil</button></div>`).join("");
+  }
+  $("#plaka-kayitli").addEventListener("click", async (e) => {
+    const d = e.target.closest("[data-plaka-sil]"); if (!d) return;
+    const satir = d.closest("[data-plaka-id]"), plaka = satir.querySelector("b").textContent;
+    if (!confirm(`${plaka} plakası silinsin mi? Kooperatife, site girişindeki listeden çıkarılması için e-posta gider.`)) return;
+    d.disabled = true; d.textContent = "Siliniyor…";
+    try {
+      const r = await api("plaka_sil", { id: Number(satir.dataset.plakaId) });
+      plakaBilgi = { ...plakaBilgi, plakalar: r.plakalar ?? [] };
+      plakaKayitliCiz();
+      if (r.eposta) mesaj(`${plaka} plakası silindi. Kooperatife bildirildi; şimdi yeni plaka bildirebilirsiniz.`);
+      else { mesaj("Plaka silindi. Açılan e-postada “Gönder”e dokunun."); location.href = `mailto:${r.kime}?subject=${encodeURIComponent(r.konu)}&body=${encodeURIComponent(r.metin)}`; }
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "🗑️ Sil"; }
+  });
+  // Ruhsat / kiralama belgesi fotoğrafları (en çok 3; ön ve arka yüz için)
+  let plakaBelgeler = [];
+  function plakaBelgeCiz() {
+    $("#plaka-belge-onizleme").innerHTML = plakaBelgeler.map((b, i) => `<figure><img src="${b.url}" alt="Belge ${i + 1}"><button type="button" data-belge-sil="${i}" aria-label="Fotoğrafı kaldır">×</button></figure>`).join("");
+    for (const l of document.querySelectorAll(".plaka-belge-dugme")) l.hidden = plakaBelgeler.length >= 3;
+    const t = plakaBelgeler.length ? "📷 Bir fotoğraf daha" : "📷 Fotoğraf çek";
+    $("#plaka-belge-kamera").parentElement.firstChild.textContent = t;
+  }
+  for (const g of ["#plaka-belge-kamera", "#plaka-belge-galeri"]) $(g).addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    try { const blob = await kucult(f, 1800); plakaBelgeler.push({ blob, url: URL.createObjectURL(blob) }); plakaBelgeCiz(); } catch (err) { mesaj(err.message); }
+  });
+  $("#plaka-belge-onizleme").addEventListener("click", (e) => {
+    const d = e.target.closest("[data-belge-sil]"); if (!d) return;
+    const [b] = plakaBelgeler.splice(Number(d.dataset.belgeSil), 1); if (b) URL.revokeObjectURL(b.url); plakaBelgeCiz();
+  });
   // Ortaklık numarası ve telefon kayıttan alınır, sorulmaz. Yalnızca programda olmayan bilgi sorulur:
   // yakının aracında yakının adı ve telefonu; ortak yakınının kendi aracında kendi adı (kaydında ortağın adı durur)
   function plakaAlanlari() {
@@ -4255,10 +4297,13 @@ ${TG_ADRESI}`;
   $("#plaka-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
+    if (!plakaBelgeler.length) return mesaj("Araç ruhsatının ya da kiralama belgesinin fotoğrafını ekleyin. Fotoğraf olmadan bildirim gönderilemez.");
     d.disabled = true; d.textContent = "Gönderiliyor…";
     try {
+      const belgeler = [];
+      for (const b of plakaBelgeler) b.yol ??= await fotoYukle(b.blob, "plaka"), belgeler.push(b.yol);
       const r = await api("plaka_talebi", { arac: f.arac.value, plaka: f.plaka.value, arac_sahibi: f.arac_sahibi.value, arac_sahibi_tel: f.arac_sahibi_tel.value,
-        daire: $("#plaka-no-alan").hidden ? undefined : f.daire.value, kendi_tel: $("#plaka-kendi-tel-alan").hidden ? undefined : f.kendi_tel.value });
+        daire: $("#plaka-no-alan").hidden ? undefined : f.daire.value, kendi_tel: $("#plaka-kendi-tel-alan").hidden ? undefined : f.kendi_tel.value, belgeler });
       if (r.eposta) {
         mesaj("Bildiriminiz kooperatife e-postayla gönderildi.");
       } else {
@@ -4266,9 +4311,14 @@ ${TG_ADRESI}`;
         mesaj("Bildiriminiz kaydedildi. Açılan e-postada “Gönder”e dokunun.");
         location.href = `mailto:${r.kime}?subject=${encodeURIComponent(r.konu)}&body=${encodeURIComponent(r.metin)}`;
       }
+      plakaBelgeler = []; plakaBelgeCiz();
       f.reset(); plakaBilgi = plakaBilgi?.degisir ? { ...plakaBilgi, no: r.no ?? plakaBilgi.no, tel: r.tel ?? plakaBilgi.tel } : plakaBilgi; plakaDegistir = false; plakaAlanlari();
       setTimeout(anaAc, 1500);
-    } catch (err) { mesaj(err.message); }
+    } catch (err) {
+      mesaj(err.message);
+      // Sınır dolmuşsa (başka telefondan bildirim yapılmış olabilir) kayıtlı plakalar ve silme tuşları gösterilir
+      if (err.durum === 409 || /En çok/.test(err.message)) { try { plakaBilgi = await api("plaka_bilgi"); plakaKayitliCiz(); } catch { /* ekran olduğu gibi kalır */ } }
+    }
     finally { d.disabled = false; d.textContent = "📧 Kooperatife Gönder"; }
   });
 
