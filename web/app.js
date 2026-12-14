@@ -2005,7 +2005,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Üyeler ve Ayarlar: bölümler ayrı tuşlarda; seçili bölüm yeniden çizimde korunur
   let uyeBolum; // açık bölüm (undefined: ilk açılış)
   const UYE_BOLUMLER = [["onay", "⏳", "Onay Bekleyenler"], ["grup", "👥", "Gruptakiler"], ["cikan", "🚫", "Çıkarılanlar"],
-    ["kisisel", "🏅", "Kişisel Kodlar"], ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["giris", "🔑", "Giriş Kodları"]];
+    ["kisisel", "📒", "Hesap Özeti No."], ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["giris", "🔑", "Giriş Kodları"]];
   function uyeBolumGoster(b) {
     uyeBolum = b || null;
     const izgara = $("#yonetim .uye-sekmeler"); if (!izgara) return;
@@ -2064,7 +2064,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       return `<div class="eslesme eslesme-uymuyor">✖ Ortağın bilgileri örtüşmüyor<small>${neden}</small></div>`;
     }
     const d = (eylem, hedef, yazi, sinif = "") => `<button class="kucuk-dugme ${sinif}" data-eylem="${eylem}" data-hedef="${kac(hedef)}">${yazi}</button>`;
-    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.length, giris: "", ayar: "", davet: "", pc: "" };
+    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.filter((t) => !t.hesap_nolari?.length).length ? `⚠️ ${tg.filter((t) => !t.hesap_nolari?.length).length}` : "", giris: "", ayar: "", davet: "", pc: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
         ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
@@ -2105,6 +2105,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <div data-bolum="pc" hidden>
       <div class="uye-ic-kutu"><h2>💻 Bilgisayar kurulum linkleri</h2>
         <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>YK Başkanı</b>, <b>muhasebe</b> ve <b>TG Başkanı</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: YK Başkanı linkine yalnızca YK Başkanı kodu, muhasebe linkine yalnızca muhasebe kodu, TG Başkanı linkine yalnızca TG Başkanının kendi kodu geçer.</p>
+        ${tg.filter((t) => /^TG Ba/i.test(t.unvan || "")).map((t) => `<p class="ipucu">🔑 <b>${kac(t.ad)}</b> (TG Başkanı) bilgisayarda kendi kodunu yazar: <code>${kac(t.kod)}</code></p>`).join("")}
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
       </div>
       <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
@@ -2176,15 +2177,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>
 
       <div data-bolum="kisisel" hidden>
-      <h2>Kişisel kodlar: YK ve TG (${tg.length})</h2>
-      <p class="ipucu">Link göndermek ve yeni kişi eklemek için: <b>Kurulum linkleri → 👤 Kişiye özel link</b>. Linke dokunan kişi “Giriş kodu iste”ye dokunur; istek <b>yalnız size</b> gelir, siz <b>SMS Giriş Kodları</b>'ndan 6 haneli kodu gönderirsiniz.</p>
-      <details class="ortak-liste" open>
-        <summary>📋 Kişisel kodlar</summary>
-        <table><thead><tr><th>Ad</th><th>Kod</th><th>Durum</th></tr></thead><tbody>
-        ${tg.map((t) => `<tr><td>${kac(t.ad)}<br><small>${kac(t.unvan)}</small></td><td><code>${kac(t.kod)}</code></td><td>${t.kullaniliyor ? "✔ Giriş yaptı" : "—"}</td></tr>`).join("")}
-        </tbody></table>
-      </details>
-      <details class="ortak-liste tg-hesap" ${tg.some((t) => !t.hesap_nolari?.length) ? "open" : ""}>
+      <!-- 2026-12-14 (YK Başkanı isteği): kişisel kod tablosu kaldırıldı; telefondan giriş özel davet linkiyle. Burada yalnız hesap özeti numaraları -->
+      <h2>📒 Hesap Özeti numaraları: YK ve TG (${tg.length})</h2>
+      <details class="ortak-liste tg-hesap" open>
         <summary>📒 Hesap Özeti için ortak numaraları${tg.filter((t) => !t.hesap_nolari?.length).length ? ` · ⚠️ ${tg.filter((t) => !t.hesap_nolari?.length).length} kişide tanımlı değil` : ""}</summary>
         <p class="ipucu">YK ve TG üyesi, Hesap Özeti'nde yalnız burada kaydettiğiniz numaraları görür. Ada göre tahmin yapılmaz; aynı isimli başka bir ortağın borcu gösterilmez.
           Tanımlı olmayanlarda adının ortak listesinde geçtiği numaralar <b>öneri</b> olarak yazılıdır: <b>gerçekten o kişiye ait olduğunu doğrulayıp</b> Kaydet'e basın. Birden çok numara virgülle yazılır.</p>
