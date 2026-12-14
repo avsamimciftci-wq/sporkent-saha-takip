@@ -60,7 +60,7 @@ img { -webkit-user-drag: none; }
   position: sticky; top: 0; z-index: 5;
   display: flex; justify-content: space-between; align-items: center;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  background: #2b6f93; color: #fff;
+  background: #0a91e6; /* uygulama simgesinin mavisi (2026-12-14) */ color: #fff;
 }
 /* Ortada geniş, yarı saydam (filigran) logo; "Ana Sayfaya Dön" varken kalan alanın ortasında durur */
 .ust-orta { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; height: 88px; }
