@@ -301,7 +301,7 @@
   }
   // YK Başkanı: ana sayfadaki tuşlar ortağın gördüğü gibi açılır; veri girişi ve ayarlar yalnızca "Ayarlar ve Veri Girişi"nden
   let veriGirisi = false;
-  const VERI_EKRANLARI = ["duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti", "mistakip"];
+  const VERI_EKRANLARI = ["yasam", "duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti", "mistakip"];
   const baskanGorunum = () => oturum?.rol === "baskan" && !veriGirisi;
   function gorunum(v) {
     if (!v || !baskanGorunum()) return v;
@@ -1888,7 +1888,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"]];
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Site Yaşam Rehberi"]];
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
   const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
     ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
@@ -1912,8 +1912,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   });
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
-    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc() };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari" };
+    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc(), yasam: () => yasamAc() };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari", yasam: "site-yasam" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -4385,26 +4385,80 @@ ${TG_ADRESI}`;
     }
   }
   // ---------- Site Yaşam Rehberi: Yönetim Kurulunun görselleri (dokununca tam ekran büyür) ----------
-  const YASAM = [
-    { ad: "1_tadilat", baslik: "Basit Tadilat ve Tamirat", ozet: "Yalnız Çarşamba ve Perşembe. Pazar ile millî ve dinî bayramlarda yapılmaz." },
-    { ad: "2_cop", baslik: "Çöpe Yalnızca Evsel Atık", ozet: "Hafriyat, moloz ve benzeri malzemeler çöpe atılamaz." },
-    { ad: "3_bahce", baslik: "Bahçe Atıkları", ozet: "Yalnız Çarşamba ve Pazar günleri sokakta uygun alana bırakılır." },
+  // 2026-12-14: maddeler sunucuda (yasam_rehberi); YK Başkanı Ayarlar ve Veri Girişi → Site Yaşam Rehberi'nden ekler, düzenler, sıralar.
+  // Sunucuya ulaşılamazsa ilk üç madde gösterilir.
+  const YASAM_YEDEK = [
+    { baslik: "Bahçe Atıkları", ozet: "Yalnız Çarşamba ve Pazar günleri sokakta uygun alana bırakılır.", resim_url: "yasam/3_bahce.webp" },
+    { baslik: "Basit Tadilat ve Tamirat", ozet: "Yalnız Çarşamba ve Perşembe. Pazar ile millî ve dinî bayramlarda yapılmaz.", resim_url: "yasam/1_tadilat.webp" },
+    { baslik: "Çöpe Yalnızca Evsel Atık", ozet: "Hafriyat, moloz ve benzeri malzemeler çöpe atılamaz.", resim_url: "yasam/2_cop.webp" },
   ];
-  function yasamAc() {
+  let yasamVeri = null, yasamDuzen = null; // yasamDuzen: düzenlenen maddenin id'si, "yeni" ya da null
+  async function yasamAc() {
     siteyeHazirlan();
     if (location.hash !== "#site-yasam") history.replaceState(history.state, "", "#site-yasam");
     goster("yasam");
-    const k = $("#yasam");
-    if (!k.dataset.cizildi) {
-      k.innerHTML = YASAM.map((y, i) => `<section class="kart yasam-kart">
-        <h2><span class="yasam-no">${i + 1}</span>${y.baslik}</h2>
-        <p class="yasam-ozet">${y.ozet}</p>
-        <button type="button" class="yasam-resim" data-resim="yasam/${y.ad}.webp" aria-label="${y.baslik}: görseli tam ekran aç"><img src="yasam/${y.ad}.webp" alt="${y.baslik}" loading="lazy"></button>
-      </section>`).join("");
-      k.dataset.cizildi = 1;
-      k.addEventListener("click", (e) => { const r = e.target.closest("[data-resim]"); if (r) resimGoster(r.dataset.resim); });
-    }
+    if (!yasamVeri) $("#yasam").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { yasamVeri = await api("yasam_liste"); } catch { yasamVeri = yasamVeri || { ogeler: YASAM_YEDEK, duzenler: false }; }
+    yasamCiz();
   }
+  const yasamFormu = (y) => `<form class="kart yasam-form" data-yasam-form="${y?.id ?? "yeni"}">
+      <h2>${y ? "✏️ Maddeyi düzenle" : "➕ Yeni madde"}</h2>
+      <label>Başlık<input name="baslik" required maxlength="120" value="${kac(y?.baslik || "")}" placeholder="örn. Evcil Hayvanlar"></label>
+      <label>Kısa açıklama<textarea name="ozet" rows="3" maxlength="400" placeholder="örn. Ortak alanlarda tasmalı gezdirilir.">${kac(y?.ozet || "")}</textarea></label>
+      <div class="yasam-onizle" data-yasam-onizle>${y?.resim_url ? `<img src="${kac(y.resim_url)}" alt="">` : ""}</div>
+      <label class="ikincil dosya-dugme">🖼️ ${y?.resim_url ? "Görseli değiştir" : "Görsel seç"}<input type="file" name="gorsel" accept="image/*" hidden></label>
+      <div class="dugmeler"><button type="button" class="ikincil" data-yasam-vazgec>Vazgeç</button><button type="submit" class="ana-dugme">Kaydet</button></div>
+    </form>`;
+  function yasamCiz() {
+    const k = $("#yasam"), v = yasamVeri || { ogeler: [] };
+    const duzen = veriGirisi && v.duzenler;
+    const l = v.ogeler || [];
+    k.innerHTML = (duzen ? `<p class="ipucu yasam-ust">Ortaklar bu maddeleri sırasıyla görür. Madde eklemek için en alttaki tuşa, düzenlemek ya da sırasını değiştirmek için maddenin altındaki tuşlara dokunun.</p>` : "")
+      + l.map((y, i) => duzen && yasamDuzen === y.id ? yasamFormu(y) : `<section class="kart yasam-kart">
+        <h2><span class="yasam-no">${i + 1}</span>${kac(y.baslik)}</h2>
+        ${y.ozet ? `<p class="yasam-ozet">${kac(y.ozet)}</p>` : ""}
+        ${y.resim_url ? `<button type="button" class="yasam-resim" data-resim="${kac(y.resim_url)}" aria-label="${kac(y.baslik)}: görseli tam ekran aç"><img src="${kac(y.resim_url)}" alt="${kac(y.baslik)}" loading="lazy"></button>` : ""}
+        ${duzen ? `<div class="yasam-duzen">
+          <button type="button" class="kucuk-dugme" data-yasam-sira="${y.id}" data-yon="-1" ${i === 0 ? "disabled" : ""} aria-label="Yukarı taşı">▲ Yukarı</button>
+          <button type="button" class="kucuk-dugme" data-yasam-sira="${y.id}" data-yon="1" ${i === l.length - 1 ? "disabled" : ""} aria-label="Aşağı taşı">▼ Aşağı</button>
+          <button type="button" class="kucuk-dugme" data-yasam-duzenle="${y.id}">✏️ Düzenle</button>
+          <button type="button" class="kucuk-dugme tehlike" data-yasam-sil="${y.id}">Sil</button></div>` : ""}
+      </section>`).join("")
+      + (!l.length ? `<p class="bos">Henüz madde yok.</p>` : "")
+      + (duzen ? (yasamDuzen === "yeni" ? yasamFormu(null) : `<button type="button" class="ana-dugme yasam-ekle" data-yasam-yeni>➕ Yeni madde ekle</button>`) : "");
+  }
+  $("#yasam").addEventListener("click", async (e) => {
+    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    if (e.target.closest("[data-yasam-yeni]")) { yasamDuzen = "yeni"; yasamCiz(); $("#yasam [data-yasam-form] input[name=baslik]")?.focus(); return; }
+    if (e.target.closest("[data-yasam-vazgec]")) { yasamDuzen = null; return yasamCiz(); }
+    const d = e.target.closest("[data-yasam-duzenle]"); if (d) { yasamDuzen = Number(d.dataset.yasamDuzenle); yasamCiz(); $("#yasam [data-yasam-form]")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+    const s = e.target.closest("[data-yasam-sira]");
+    if (s) { s.disabled = true; try { await api("yasam_sira", { id: Number(s.dataset.yasamSira), yon: Number(s.dataset.yon) }); await yasamAc(); } catch (err) { mesaj(err.message); s.disabled = false; } return; }
+    const x = e.target.closest("[data-yasam-sil]");
+    if (x) {
+      const y = yasamVeri.ogeler.find((o) => o.id === Number(x.dataset.yasamSil));
+      if (!confirm(`“${y?.baslik || ""}” maddesi Site Yaşam Rehberinden silinsin mi? Geri alınamaz.`)) return;
+      x.disabled = true;
+      try { await api("yasam_sil", { id: Number(x.dataset.yasamSil) }); mesaj("Madde silindi."); await yasamAc(); } catch (err) { mesaj(err.message); x.disabled = false; }
+    }
+  });
+  $("#yasam").addEventListener("change", (e) => {
+    if (e.target.name !== "gorsel") return;
+    const f = e.target.files?.[0]; if (!f) return;
+    e.target.closest("form").querySelector("[data-yasam-onizle]").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+  });
+  $("#yasam").addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-yasam-form]"); if (!f) return;
+    e.preventDefault();
+    const b = f.querySelector("[type=submit]"); b.disabled = true; b.textContent = "Kaydediliyor…";
+    try {
+      const dosya = f.gorsel.files?.[0];
+      const resim = dosya ? await fotoYukle(await kucult(dosya, 1800), "yasam") : undefined;
+      const id = f.dataset.yasamForm === "yeni" ? null : Number(f.dataset.yasamForm);
+      await api("yasam_kaydet", { id, baslik: f.baslik.value, ozet: f.ozet.value, resim });
+      mesaj(id ? "Madde kaydedildi." : "Madde eklendi."); yasamDuzen = null; await yasamAc();
+    } catch (err) { mesaj(err.message); b.disabled = false; b.textContent = "Kaydet"; }
+  });
   function iletisimAc() {
     siteyeHazirlan();
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");

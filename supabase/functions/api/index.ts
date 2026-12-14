@@ -204,10 +204,10 @@ const ROL_ADI: Record<Rol, string> = {
   baskan: "YK Başkanı", mudur: "Müdür", sef: "Şef", yonetim: "Yönetim Kurulu", muhasebe: "Muhasebe", uye: "TG Üyesi", restoran: "Restoran Yetkilisi",
 };
 // Restoran yetkilisinin yapabileceği işlemler (başka hiçbir bölüme erişemez)
-const RESTORAN_ISLEMLERI = ["durum", "sms_kod_dogrula", "sms_kod_tekrar", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim",
+const RESTORAN_ISLEMLERI = ["durum", "yasam_liste", "sms_kod_dogrula", "sms_kod_tekrar", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "restoran_paylas", "restoran_sil", "restoran_tel", "duyuru_liste", "kullanim",
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Animatör: Duyurular (paylaşımı Yönetim Kurulu Başkanının onayıyla yayına girer), Restoran, Yönetim Kurulu kartları, Servis
-const ANIMATOR_ISLEMLERI = ["durum", "sms_kod_dogrula", "sms_kod_tekrar", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "duyuru_yz", "kullanim",
+const ANIMATOR_ISLEMLERI = ["durum", "yasam_liste", "sms_kod_dogrula", "sms_kod_tekrar", "abone_ol", "izin_bildir", "abone_var", "deneme_bildirim", "liste", "yukleme_adresi", "restoran_liste", "duyuru_liste", "duyuru_paylas", "duyuru_sil", "duyuru_yz", "kullanim",
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
@@ -1627,6 +1627,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "tgkarar") { if (!toplantiYonetir(u)) throw new Hata("Önceki TG kararlarını YK Başkanı ve TG Başkanı yükler.", 403); }
       else if (g.tur === "tgsohbet") { if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403); }
+      else if (g.tur === "yasam") { if (rol !== "baskan") throw new Hata("Site Yaşam Rehberine yalnızca YK Başkanı görsel ekler.", 403); }
       else if (g.tur === "sokak") { if (rol !== "baskan") throw new Hata("Sokak haritasını yalnızca YK Başkanı değiştirir.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
@@ -1636,7 +1637,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // TG Sohbeti sesli mesaj (2026-12-01)
       const sesOlur = g.tur === "tgsohbet" && ["webm", "m4a", "ogg"].includes(g.uzanti);
       const uzanti = g.tur === "tgkarar" ? (["pdf", "docx", "doc"].includes(g.uzanti) ? g.uzanti : "pdf") : g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur || sesOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
-      const yol = `${g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
+      const yol = `${g.tur === "yasam" ? "yasam" : g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
       const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(yol);
       if (error) throw error;
       return { yol: data.path, adres: data.signedUrl };
@@ -2124,6 +2125,56 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     // ---------- Personel: mesai saatleri, görev, telefon ve fotoğraf ----------
+    // ---------- Site Yaşam Rehberi (2026-12-14): herkes görür, YK Başkanı ekler / düzenler / sıralar ----------
+    case "yasam_liste": {
+      const { data, error } = await db.from("yasam_rehberi").select("id, sira, baslik, ozet, resim").order("sira").order("id");
+      if (error) throw error;
+      const yollar = (data ?? []).map((x: any) => x.resim).filter((y: any) => y && !String(y).startsWith("web:"));
+      const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
+      const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
+      return { duzenler: rol === "baskan", ogeler: (data ?? []).map(({ resim, ...x }: any) => ({ ...x,
+        resim_url: !resim ? null : String(resim).startsWith("web:") ? String(resim).slice(4) : harita.get(resim) ?? null })) };
+    }
+    case "yasam_kaydet": {
+      if (rol !== "baskan") throw new Hata("Site Yaşam Rehberine yalnızca YK Başkanı veri girer.", 403);
+      const baslik = temiz(g.baslik, 120), ozet = temiz(g.ozet, 400);
+      if (!baslik) throw new Hata("Başlığı yazın (örn. Evcil Hayvanlar).");
+      const yeniResim = g.resim ? temiz(g.resim, 200) : null;
+      if (yeniResim && !/^yasam\/[0-9a-f-]+\.jpg$/.test(yeniResim)) throw new Hata("Görsel yüklenemedi, tekrar deneyin.");
+      const id = Number(g.id) || null;
+      if (id) {
+        const { data: eski } = await db.from("yasam_rehberi").select("resim").eq("id", id).maybeSingle();
+        if (!eski) throw new Hata("Madde bulunamadı.");
+        const guncel: Record<string, unknown> = { baslik, ozet: ozet || null };
+        if (yeniResim) guncel.resim = yeniResim;
+        const { error } = await db.from("yasam_rehberi").update(guncel).eq("id", id);
+        if (error) throw error;
+        if (yeniResim && eski.resim && !String(eski.resim).startsWith("web:")) await db.storage.from(BUCKET).remove([eski.resim]);
+      } else {
+        const { data: son } = await db.from("yasam_rehberi").select("sira").order("sira", { ascending: false }).limit(1).maybeSingle();
+        const { error } = await db.from("yasam_rehberi").insert({ baslik, ozet: ozet || null, resim: yeniResim, sira: (son?.sira ?? 0) + 1, ekleyen: u.ad });
+        if (error) throw error;
+      }
+      return { tamam: true };
+    }
+    case "yasam_sil": {
+      if (rol !== "baskan") throw new Hata("Yetkiniz yok.", 403);
+      const { data: eski } = await db.from("yasam_rehberi").select("resim").eq("id", Number(g.id)).maybeSingle();
+      if (!eski) throw new Hata("Madde bulunamadı.");
+      await db.from("yasam_rehberi").delete().eq("id", Number(g.id));
+      if (eski.resim && !String(eski.resim).startsWith("web:")) await db.storage.from(BUCKET).remove([eski.resim]);
+      return { tamam: true };
+    }
+    case "yasam_sira": {
+      if (rol !== "baskan") throw new Hata("Yetkiniz yok.", 403);
+      const { data } = await db.from("yasam_rehberi").select("id, sira").order("sira").order("id");
+      const l = data ?? []; const i = l.findIndex((x: any) => x.id === Number(g.id)); const j = i + (Number(g.yon) < 0 ? -1 : 1);
+      if (i < 0 || j < 0 || j >= l.length) return { tamam: true };
+      [l[i], l[j]] = [l[j], l[i]];
+      for (let k = 0; k < l.length; k++) if (l[k].sira !== k + 1) await db.from("yasam_rehberi").update({ sira: k + 1 }).eq("id", l[k].id);
+      return { tamam: true };
+    }
+
     case "personel_liste": {
       // Ortaklar, ortak yakınları, TG ve Denetim Kurulu üyeleri (rol "uye") de görür; ama personelin telefonu onlara gönderilmez (2026-11-30, kullanıcı isteği)
       const telefonsuz = rol === "uye";

@@ -2688,3 +2688,14 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .uye-sekme.sekme-giris { background: #f3d9a4; color: #6e5114; }
 .uye-panel.sekme-pc { border-color: #b9d3e6; } .uye-panel.sekme-giris { border-color: #f3d9a4; }
 .uye-panel.sekme-davet { border-color: #c4c9d1; }
+/* 2026-12-14 Site Yaşam Rehberi veri girişi */
+.yasam-duzen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.yasam-duzen .kucuk-dugme { flex: 1 1 40%; min-height: 46px; font-size: 17px; }
+.yasam-form label { display: block; margin-bottom: 12px; font-weight: 600; }
+.yasam-form input, .yasam-form textarea { width: 100%; font-size: 18px; margin-top: 4px; }
+.yasam-onizle img { display: block; width: 100%; border-radius: 12px; margin-bottom: 10px; }
+.yasam-form .dosya-dugme { display: block; text-align: center; cursor: pointer; }
+.yasam-form .dugmeler { display: flex; gap: 10px; margin-top: 12px; }
+.yasam-form .dugmeler > * { flex: 1; }
+.yasam-ekle { width: 100%; }
+.yasam-ust { margin: 0; }
