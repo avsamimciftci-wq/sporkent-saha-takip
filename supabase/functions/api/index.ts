@@ -667,11 +667,13 @@ async function smsTalebi(cihaz: string) {
 }
 // Yeni talep: aynı telefonun eski doğrulanmamış talepleri silinir; muhasebe ve YK Başkanına bildirim gider
 // yalnizBaskan: YK Başkanının özel davetiyle gelen kişi; talep yalnız YK Başkanına düşer, muhasebe görmez
-async function smsTalepAc(u: { cihaz: string; ad: string; ortak_no: number | null; telefon: string; eslesti?: boolean; gorev?: string }, amac: "kayit" | "hesap", yalnizBaskan = false) {
+async function smsTalepAc(u: { cihaz: string; ad: string; ortak_no: number | null; telefon: string; eslesti?: boolean; gorev?: string; tg_id?: number | null; unvan?: string }, amac: "kayit" | "hesap", yalnizBaskan = false) {
   await db.from("sms_dogrulama").delete().eq("cihaz", u.cihaz).is("dogrulandi_at", null);
-  const { error } = await db.from("sms_dogrulama").insert({ cihaz: u.cihaz, ortak_no: u.ortak_no, ad: u.ad, telefon: u.telefon, amac, eslesti: u.eslesti !== false, yalniz_baskan: yalnizBaskan });
+  const { error } = await db.from("sms_dogrulama").insert({ cihaz: u.cihaz, ortak_no: u.ortak_no, ad: u.ad, telefon: u.telefon, amac, eslesti: u.eslesti !== false, yalniz_baskan: yalnizBaskan, tg_id: u.tg_id ?? null });
   if (error) throw error;
-  if (!testCihaz(u.cihaz)) {
+  if (!testCihaz(u.cihaz) && u.tg_id) {
+    await bildir(["baskan"], "🔑 Giriş kodu isteniyor", `${u.ad}${u.unvan ? ` (${u.unvan})` : ""} kişisel linkiyle giriş yapmak istiyor. Giriş kodunu ona SMS ile gönderin.`, { sayfa: "smskod" });
+  } else if (!testCihaz(u.cihaz)) {
     await bildir(yalnizBaskan ? ["baskan"] : SMS_GONDEREN, !u.ortak_no ? "👑 Davetiniz kabul edildi" : amac === "kayit" ? "📩 Programa katılmak isteyen ortak" : "📩 Hesap Özeti için kod isteniyor",
       !u.ortak_no ? `${u.gorev && u.gorev !== "davetliniz" ? `${u.gorev} olarak davet ettiğiniz` : "Özel davet gönderdiğiniz"} ${u.ad} (${u.telefon}) programa katılmak istiyor. Giriş kodunu SMS ile gönderin.`
         : `${u.ortak_no} No'lu Ortak (${u.ad}) ${amac === "kayit" ? "programa katılmak istiyor" : "hesap özetini açmak istiyor"}. Kooperatifte kayıtlı telefonuna giriş kodunu SMS ile gönderin.`,
@@ -722,6 +724,38 @@ async function bilgisayarKontrol(g: any, ip: string) {
   return { rol };
 }
 
+// ---------- Kişisel link (2026-12-14) ----------
+// YK, TG, DK üyesi, animatör, restoran yetkilisi: linkteki bağlantı kodu yalnız "giriş kodu iste" talebini açar.
+// Talep yalnız YK Başkanına düşer; YK Başkanı tek kullanımlık 6 haneli kodu kişinin telefonuna SMS ile gönderir.
+async function kisiselGiris(g: any, ip: string) {
+  const cihaz = cihazAl(g.cihaz);
+  await denemeKontrol(cihaz, ip);
+  const link = temiz(g.link, 20).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const { data: t } = link.length >= 6 ? await db.from("tg_uyeleri").select("id, ad, unvan, rol").eq("link", link).maybeSingle() : { data: null };
+  if (!t) { await denemeHata(cihaz, ip); throw new Hata("Bu bağlantı kodu geçersiz. YK Başkanından yeni link isteyin.", 404); }
+  await denemeTemizle(cihaz);
+  const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
+  if (var_?.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi YK Başkanı tarafından kaldırıldı.", 403);
+  const { data: cikan } = await db.from("uyeler").select("cihaz").eq("ad", t.ad).eq("rol", t.rol).eq("durum", "cikarildi").limit(1);
+  if (cikan?.length) throw new Hata("Bu hesabın erişimi YK Başkanı tarafından kaldırıldı.", 403);
+  const ayni = var_ && var_.durum === "onayli" && var_.ad === t.ad && var_.rol === t.rol;
+  const anahtar = var_?.anahtar ?? anahtarUret();
+  if (!ayni) {
+    const { error } = await db.from("uyeler").upsert({
+      cihaz, anahtar, ad: t.ad, rol: t.rol, unvan: t.unvan, durum: "bekliyor", ortak_no: null, onay_at: null,
+      son_gorulme: new Date().toISOString(), dogrulama: "sms",
+    });
+    if (error) throw error;
+    await db.from("abonelikler").update({ rol: t.rol }).eq("cihaz", cihaz);
+    // Bekleyen geçerli talep varsa YK Başkanına yeniden haber verilmez
+    const s = await smsTalebi(cihaz);
+    if (!s || s.suresi_doldu || s.deneme >= SMS_DENEME || s.tg_id !== t.id) {
+      await smsTalepAc({ cihaz, ad: t.ad, ortak_no: null, telefon: "", eslesti: false, tg_id: t.id, unvan: t.unvan }, "kayit", true);
+    }
+  }
+  return { rol: t.rol, durum: ayni ? "onayli" : "bekliyor", anahtar, ad: t.ad, unvan: t.unvan, vapid: VAPID_PUBLIC || null, sms: !ayni || undefined, sms_baskan: !ayni || undefined };
+}
+
 // ---------- Gruba katılma ----------
 async function giris(g: any, ip: string) {
   let rol: Rol | null = null;
@@ -738,6 +772,10 @@ async function giris(g: any, ip: string) {
   if (!rol && sifre) {
     const { data: t } = await db.from("tg_uyeleri").select("ad, unvan, rol").eq("kod", sifre.toUpperCase().replace(/[\s-]+/g, "")).maybeSingle();
     if (t) { tg = t; rol = t.rol; ad = t.ad; }
+    // 2026-12-14 (YK Başkanı kararı): telefondan kişisel kodla giriş kapandı; kişisel link + YK Başkanının SMS kodu ile girilir
+    if (t && t.rol !== "baskan" && g.masaustu !== true) {
+      throw new Hata("Telefondan giriş artık YK Başkanının size gönderdiği kişisel linkle yapılıyor. Linke dokunun; giriş kodu SMS ile gelir. Link elinizde yoksa YK Başkanından isteyin.", 403);
+    }
   }
   if (!rol) rol = await rolBul(g.kod);
   if (!rol) { await denemeHata(cihaz, ip); throw new Hata("Kullanıcı adı ya da şifre / kod hatalı.", 401); }
@@ -1484,7 +1522,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (g.acilis === true) await db.rpc("kullanim_say", { p_cihaz: u.cihaz, p_bolum: "acilis" });
       const smsT = u.durum === "bekliyor" && (u as any).dogrulama === "sms" ? await smsTalebi(u.cihaz) : null;
       const sms = u.durum === "bekliyor" && (u as any).dogrulama === "sms" ? smsDurumu(smsT) : undefined;
-      return { rol, durum: u.durum, ad: u.ad, unvan: (u as any).unvan ?? null, temsilci, sms, sms_baskan: smsT?.yalniz_baskan ? true : undefined };
+      return { rol, durum: u.durum, ad: u.ad, unvan: (u as any).unvan ?? null, temsilci, sms, sms_baskan: smsT?.yalniz_baskan ? true : undefined, kisisel: smsT?.tg_id ? true : undefined };
     }
 
     case "liste": {
@@ -3487,9 +3525,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "sms_bekleyenler": {
       if (!SMS_GOREN.includes(rol)) throw new Hata("SMS Giriş Kodlarını muhasebe ve YK Başkanı görür.", 403);
       // YK Başkanının özel davetiyle gelenler yalnız YK Başkanında görünür
-      let q1 = db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at, yalniz_baskan")
+      let q1 = db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at, yalniz_baskan, tg_id")
         .is("dogrulandi_at", null).gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("created_at", { ascending: false });
-      let q2 = db.from("sms_dogrulama").select("ortak_no, ad, amac, gonderen, dogrulandi_at, yalniz_baskan").not("dogrulandi_at", "is", null).order("dogrulandi_at", { ascending: false }).limit(15);
+      let q2 = db.from("sms_dogrulama").select("ortak_no, ad, amac, gonderen, dogrulandi_at, yalniz_baskan, tg_id").not("dogrulandi_at", "is", null).order("dogrulandi_at", { ascending: false }).limit(15);
       if (rol !== "baskan") { q1 = q1.eq("yalniz_baskan", false); q2 = q2.eq("yalniz_baskan", false); }
       const { data, error } = await q1;
       if (error) throw error;
@@ -3537,7 +3575,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const t = await smsTalebi(u.cihaz);
       if (!t) throw new Hata("Bekleyen bir doğrulama talebiniz yok.");
       if (!t.suresi_doldu && t.deneme < SMS_DENEME && Date.now() - Date.parse(t.created_at) < 3600e3) throw new Hata(`Talebiniz ${t.yalniz_baskan ? "YK Başkanına" : "muhasebeye"} iletildi. Bir saat içinde kod gelmezse yeniden isteyebilirsiniz.`);
-      await smsTalepAc({ cihaz: u.cihaz, ad: u.ad, ortak_no: t.ortak_no, telefon: t.telefon, eslesti: t.eslesti }, t.amac, !!t.yalniz_baskan);
+      await smsTalepAc({ cihaz: u.cihaz, ad: u.ad, ortak_no: t.ortak_no, telefon: t.telefon, eslesti: t.eslesti, tg_id: t.tg_id ?? null, unvan: (u as any).unvan ?? undefined }, t.amac, !!t.yalniz_baskan);
       return { durum: "istendi" };
     }
 
@@ -3561,7 +3599,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       let yeniOnay = false;
       if (t.amac === "kayit" && u.durum === "bekliyor") { guncel.durum = "onayli"; guncel.onay_at = simdi; yeniOnay = true; }
       await db.from("uyeler").update(guncel).eq("cihaz", u.cihaz);
-      if (yeniOnay && !testCihaz(u.cihaz)) await katildiBildir(u.ad, t.ortak_no ? `${t.ortak_no} No'lu Ortak` : `YK Başkanının davetiyle${(u as any).unvan ? `, ${(u as any).unvan}` : ""}`);
+      if (yeniOnay && t.tg_id) {
+        const { data: eskiler } = await db.from("uyeler").select("cihaz").eq("ad", u.ad).eq("rol", u.rol).neq("cihaz", u.cihaz).neq("durum", "cikarildi");
+        const ec = (eskiler ?? []).map((e: any) => e.cihaz);
+        if (ec.length) { await db.from("abonelikler").delete().in("cihaz", ec); await db.from("uyeler").delete().in("cihaz", ec); }
+      }
+      if (yeniOnay && t.tg_id && !testCihaz(u.cihaz)) await katildiBildir(u.ad, (u as any).unvan || "kişisel linkle");
+      else if (yeniOnay && !testCihaz(u.cihaz)) await katildiBildir(u.ad, t.ortak_no ? `${t.ortak_no} No'lu Ortak` : `YK Başkanının davetiyle${(u as any).unvan ? `, ${(u as any).unvan}` : ""}`);
       return { durum: yeniOnay ? "onayli" : u.durum, dogrulandi: true };
     }
 
@@ -3835,7 +3879,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "tg_listesi": {
       yonetici();
-      const { data, error } = await db.from("tg_uyeleri").select("id, ad, unvan, kod, rol, hesap_nolari").order("rol", { ascending: false }).order("id");
+      const { data, error } = await db.from("tg_uyeleri").select("id, ad, unvan, kod, link, rol, hesap_nolari").order("rol", { ascending: false }).order("id");
       if (error) throw error;
       // Hesap numarası tanımlı olmayanlara öneri: adının resmi ortak listesinde geçtiği numaralar (YK Başkanı doğrulayıp kaydeder)
       for (const t of data ?? []) {
@@ -4350,6 +4394,7 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "giris") return yanit(await giris(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "ortak_kayit") return yanit(await ortakKayit(g));
+    if (g.eylem === "kisisel_giris") return yanit(await kisiselGiris(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "devir_kodu") return yanit(await devirKodu(g));
     if (g.eylem === "devir_al") return yanit(await devirAl(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     if (g.eylem === "bilgisayar_kontrol") return yanit(await bilgisayarKontrol(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));

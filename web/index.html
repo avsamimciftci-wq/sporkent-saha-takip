@@ -8,6 +8,9 @@
   <link rel="manifest" href="manifest.json">
   <!-- TG / YK linkiyle gelen telefon ana ekrana eklerse uygulama hep "şahsi kodla giriş" ile açılsın (iPhone ana ekran uygulaması Safari'nin hafızasını görmez) -->
   <script>if (/[?&](tg|giris=tg)/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-tg.json";</script>
+  <!-- 2026-12-14: ortak linki ana ekrandan da yalnız "Ortağım / Ortak yakınıyım" ile açılsın; kişisel link (?k=KOD) yalnız kod kutusuyla -->
+  <script>if (/[?&]giris=ortaklar\b/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-ortak.json";
+    if (/[?&](k=[A-Za-z0-9-]{4,40}|kisisel=1)(?![A-Za-z0-9-])/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-kisisel.json";</script>
   <script>{ const d = location.search.match(/[?&]davet=(davetli|restoran|animator)(?![A-Za-z])/); if (d) document.querySelector('link[rel=manifest]').href = "manifest-davet-" + d[1] + ".json"; }</script>
   <link rel="icon" href="icons/sk-mavi-192.png">
   <link rel="apple-touch-icon" href="icons/sk-mavi-192.png">
@@ -185,6 +188,19 @@
       <p id="kayit-hata" class="hata" hidden></p>
     </form>
 
+    <!-- 2026-12-14: kişisel link (?k=KOD) ile gelen TG / YK / DK üyesi, animatör, restoran yetkilisi: soru yok, yalnız kod (Android'de kendiliğinden dolar) -->
+    <form id="kisisel-form" class="kart kisisel-form" hidden>
+      <h1>🔑 Sporkent Asistan'a giriş</h1>
+      <p class="kurulum-metin">“Giriş kodu iste”ye dokunun. YK Başkanı, <b>telefonunuza SMS ile</b> 6 haneli bir giriş kodu gönderecek.</p>
+      <div id="kisisel-kutu" hidden>
+        <label class="sms-kod-etiket" for="kisisel-kod">👇 Mesajdaki 8 haneli bağlantı kodunu yazın</label>
+        <input id="kisisel-kod" name="link" class="sms-kod kisisel-kod" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+      </div>
+      <button class="ana-dugme" type="submit">📩 Giriş kodu iste</button>
+      <p id="kisisel-bekle" class="ipucu" hidden>⏳ Gönderiliyor…</p>
+      <p id="kisisel-hata" class="hata" hidden></p>
+    </form>
+
     <form id="giris-form" class="kart" hidden>
       <div id="pc-giris" class="pc-giris" hidden>
         <b>💻 Bilgisayar girişi</b>
@@ -193,10 +209,10 @@
         <div id="pc-kur-adim" class="kur-adim" hidden></div>
       </div>
       <h1>Şahsi kodla giriş</h1>
-      <p class="ipucu kayit-ust">TG ve YK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi. Kodu size iletildiği gibi, harfleriyle birlikte yazın.</p>
+      <p class="ipucu kayit-ust">Müdür, şef ve muhasebe. Kodu size iletildiği gibi, harfleriyle birlikte yazın. YK, TG ve DK üyeleri, animatör ve restoran yetkilisi telefondan <b>YK Başkanının gönderdiği kişisel linkle</b> girer.</p>
       <label>Adınız
         <input name="ad" autocomplete="username" required maxlength="80">
-        <small class="ipucu">TG ve YK üyeleri, müdür, şef, muhasebe ve restoran yetkilisi size verilen kişisel kodla girer.</small>
+        
       </label>
       <label>Kişisel kod / şifre
         <input name="kod" required autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text">

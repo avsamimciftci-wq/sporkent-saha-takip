@@ -2680,3 +2680,11 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .secim-dugme.secim-devir { background: #f3d9a4; color: #5a3d00; border: 1.5px solid #5a3d0033; }
 @media (prefers-color-scheme: dark) { .secim-dugme.secim-devir { background: #8a6a24; color: #fff; border-color: transparent; } }
 .devir-form .ana-dugme { margin-top: 14px; }
+/* 2026-12-14 kişisel link girişi */
+.kisisel-form .kisisel-kod { font-size: 26px; letter-spacing: 3px; text-align: center; text-transform: uppercase; }
+.kisisel-form .ana-dugme { margin-top: 14px; }
+/* 2026-12-14: Bilgisayar Linkleri ve Giriş Kodları, Üyeler ve Davet içinde */
+.uye-sekme.sekme-pc { background: #b9d3e6; color: #1d4d6e; }
+.uye-sekme.sekme-giris { background: #f3d9a4; color: #6e5114; }
+.uye-panel.sekme-pc { border-color: #b9d3e6; } .uye-panel.sekme-giris { border-color: #f3d9a4; }
+.uye-panel.sekme-davet { border-color: #c4c9d1; }

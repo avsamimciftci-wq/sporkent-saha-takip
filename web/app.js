@@ -1411,7 +1411,7 @@ Köksal YILMAZ
     if (!oturum?.anahtar) return clearInterval(bekleZamani);
     try {
       const r = await api("durum");
-      if (r.durum === "bekliyor" && r.sms) { oturum.sms_baskan = r.sms_baskan || undefined; if (r.sms !== oturum.sms || $("#bekle-sms").hidden) smsBekleCiz(r.sms); }
+      if (r.durum === "bekliyor" && r.sms) { oturum.sms_baskan = r.sms_baskan || undefined; oturum.kisisel = r.kisisel || undefined; if (r.sms !== oturum.sms || $("#bekle-sms").hidden) smsBekleCiz(r.sms); }
       else if (r.durum === "bekliyor" && /No'lu (Ortak$|Ortağın Yakını)/.test(r.unvan || "")) bekleTemsilciCiz(r.temsilci);
       if (r.durum === "onayli") {
         clearInterval(bekleZamani);
@@ -1469,14 +1469,38 @@ Köksal YILMAZ
   // Davetin görevi (?davet=restoran / animator / davetli): ana ekrandan açılan uygulama da bunu bilir (manifest-davet-*.json)
   const davetLinki = location.search.match(/[?&]davet=(davetli|restoran|animator)(?![A-Za-z])/);
   if (davetLinki || bdLinki) { sakla.koy("sk_davet_gorev", davetLinki ? davetLinki[1] : "davetli"); sakla.koy("sk_tg", 0); sakla.koy("sk_yakin", 0); sakla.koy("sk_ortak_linki", 1); }
-  if (/[?&]giris=ortaklar\b/.test(location.search)) { sakla.sil("sk_tg"); sakla.koy("sk_ortak_linki", 1); }
+  if (/[?&]giris=ortaklar\b/.test(location.search)) { sakla.sil("sk_tg"); sakla.koy("sk_ortak_linki", 1); sakla.sil("sk_kisisel"); sakla.sil("sk_kisisel_link"); if (!bdLinki && !davetLinki) { sakla.sil("sk_davet_gorev"); sakla.sil("sk_baskan_davet"); } }
   else if (/[?&]giris=ortak\b/.test(location.search)) sakla.koy("sk_tg", 0);
   else if (/[?&](tg|giris=tg)/.test(location.search)) sakla.sil("sk_ortak_linki");
+  // Kişisel link (?k=KOD, 2026-12-14): TG / YK / DK üyesi, animatör, restoran yetkilisi soru görmeden girer.
+  // Kod adres çubuğunda kalmasın diye ?kisisel=1 ile değiştirilir; iPhone ana ekran uygulaması da ?kisisel=1 ile açılır (manifest-kisisel.json).
+  const kisiselLink = location.search.match(/[?&]k=([A-Za-z0-9]{6,12})(?![A-Za-z0-9])/);
+  if (kisiselLink || /[?&]kisisel=1\b/.test(location.search)) {
+    if (kisiselLink) { sakla.koy("sk_kisisel_link", kisiselLink[1].toUpperCase()); history.replaceState(history.state, "", location.pathname + "?kisisel=1" + location.hash); }
+    sakla.koy("sk_kisisel", 1); sakla.sil("sk_ortak_linki"); sakla.sil("sk_davet_gorev"); sakla.sil("sk_baskan_davet"); sakla.sil("sk_tg");
+  }
+  let kisiselDenendi = false;
   // kodla: true = şahsi kodla giriş, false = ortak kaydı, null = önce seçim ekranı
   function girisEkrani(kodla = ({ 1: true, 0: false })[sakla.al("sk_tg")] ?? null) {
     const kurulmali = kurulumGerekli();
     $("#kurulum").hidden = !kurulmali;
     $("#devir-form").hidden = true;
+    // Kişisel linkle gelen: yalnız kod kutusu; kod biliniyorsa (Android) kendiliğinden giriş
+    const kisisel = !!sakla.al("sk_kisisel") && !bilgisayarRol();
+    $("#kisisel-form").hidden = kurulmali || !kisisel;
+    if (kisisel) {
+      for (const id of ["#giris-secim", "#kayit-form", "#giris-form"]) $(id).hidden = true;
+      if (kurulmali && iosCihaz) { $("#kur-dugme").hidden = true; kurAdim(iosAdimlari()); }
+      const alt = $("#kurulum .kurulum-alt");
+      if (alt && !sakla.al("sk_tasindi")) alt.innerHTML = "Ekledikten sonra bu sayfayı kapatın ve ana ekrandaki <b>Sporkent</b> simgesine dokunun. <b>Kayıt olmanız gerekmez.</b>";
+      // Android: bağlantı kodu linkten gelir, kutu gizli; iPhone ana ekran uygulaması linki görmez, kutu açılır
+      const link = sakla.al("sk_kisisel_link");
+      if (link) $("#kisisel-kod").value = link;
+      $("#kisisel-kutu").hidden = !!link;
+      return;
+    }
+    // Eski simgeden geçiş tuşu yalnız linksiz açılan uygulamada (ortak / davet linkinde görünmez)
+    $("#sec-devir").hidden = !!sakla.al("sk_ortak_linki") || !!sakla.al("sk_davet_gorev");
     $("#giris-secim").hidden = kurulmali || kodla !== null;
     // Ortak linkiyle gelende TG / YK / görevli girişi gösterilmez (onların kendi linki ve kişisel kodu var)
     $("#sec-tg").hidden = !!sakla.al("sk_ortak_linki");
@@ -1605,6 +1629,27 @@ Köksal YILMAZ
     setTimeout(() => $("#devir-kod").focus(), 50);
   });
   $("#devir-geri").addEventListener("click", () => girisEkrani(null));
+  // Kişisel link: "Giriş kodu iste" → talep yalnız YK Başkanına gider → SMS'teki 6 haneli kod ile giriş (2026-12-14)
+  $("#kisisel-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const kutu = $("#kisisel-kod"), hata = $("#kisisel-hata"), dugme = e.target.querySelector("[type=submit]");
+    const link = kutu.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    hata.hidden = true;
+    if (!link) { hata.textContent = "Önce YK Başkanının mesajındaki 8 haneli bağlantı kodunu kutuya yazın."; hata.hidden = false; $("#kisisel-kutu").hidden = false; kutu.focus(); return; }
+    if (dugme.disabled) return;
+    dugme.disabled = true; $("#kisisel-bekle").hidden = false;
+    try {
+      const r = await api("kisisel_giris", { link });
+      oturum = { ad: r.ad, rol: r.rol, unvan: r.unvan, durum: r.durum, anahtar: r.anahtar, vapid: r.vapid, sms: r.sms ? "istendi" : undefined, sms_baskan: r.sms_baskan || undefined, kisisel: true };
+      sakla.koy("sk_oturum", oturum);
+      await basla();
+      if (r.durum === "onayli") mesaj(`Hoş geldiniz${r.ad ? ", " + r.ad : ""}.`);
+    } catch (err) {
+      oturum = null;
+      hata.textContent = err.message; hata.hidden = false;
+      if (/geçersiz/.test(err.message)) { sakla.sil("sk_kisisel_link"); kutu.value = ""; $("#kisisel-kutu").hidden = false; }
+    } finally { dugme.disabled = false; $("#kisisel-bekle").hidden = true; }
+  });
   $("#devir-kod").addEventListener("input", (e) => { if (e.target.value.replace(/\D/g, "").length === 6) e.target.form.requestSubmit(); });
   $("#devir-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1929,7 +1974,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Üyeler ve Ayarlar: bölümler ayrı tuşlarda; seçili bölüm yeniden çizimde korunur
   let uyeBolum; // açık bölüm (undefined: ilk açılış)
   const UYE_BOLUMLER = [["onay", "⏳", "Onay Bekleyenler"], ["grup", "👥", "Gruptakiler"], ["cikan", "🚫", "Çıkarılanlar"],
-    ["kisisel", "🏅", "Kişisel Kodlar"], ["davet", "📨", "Davet"]];
+    ["kisisel", "🏅", "Kişisel Kodlar"], ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["giris", "🔑", "Giriş Kodları"]];
   function uyeBolumGoster(b) {
     uyeBolum = b || null;
     const izgara = $("#yonetim .uye-sekmeler"); if (!izgara) return;
@@ -1944,6 +1989,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     panel.className = `uye-panel sekme-${uyeBolum}`;
     for (const x of [...depo.querySelectorAll(`[data-bolum="${uyeBolum}"]`)]) { x.hidden = false; panel.append(x); }
     tus.after(panel);
+    if (uyeBolum === "pc") pcLinkleriCiz();
   }
   let ayarlar = {}; // YK Başkanı ayarlarının güncel değerleri (devriye mesaisi, servis saatleri, restoran telefonu)
   function yonetimCiz(uyeler, kodlar, varsSure, tg = []) {
@@ -1987,7 +2033,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       return `<div class="eslesme eslesme-uymuyor">✖ Ortağın bilgileri örtüşmüyor<small>${neden}</small></div>`;
     }
     const d = (eylem, hedef, yazi, sinif = "") => `<button class="kucuk-dugme ${sinif}" data-eylem="${eylem}" data-hedef="${kac(hedef)}">${yazi}</button>`;
-    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.length, giris: "", ayar: "", davet: "" };
+    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.length, giris: "", ayar: "", davet: "", pc: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
         ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
@@ -1998,7 +2044,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <section class="davet-bolum">
         <h2>🔗 Kurulum linkleri</h2>
         ${sadeLinkKarti("🏠 Ortaklar ve ortak yakınları", UYGULAMA_ADRESI, genelDavetMetni)}
-        ${sadeLinkKarti("🏅 TG ve YK üyeleri", TG_ADRESI, tgLinkMetni)}
+        <div class="tg-link-kutu link-karti"><b>🏅 YK, TG, DK üyeleri, animatör, restoran yetkilisi</b>
+          <small>Bu kişilerin her birine ayrı, kişisel link gönderilir: <b>Kişisel kodlar</b> bölümünde kişinin altındaki WhatsApp / SMS tuşları.</small></div>
         <div class="tg-link-kutu bd-kutu">
           <b>👑 Özel davet</b>
           <form class="bd-form" data-bd-form>
@@ -2022,11 +2069,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </section>
       </div>
 
-      <div data-bolum="ayar" hidden>
-      <details class="ayar-kutu" data-ayar-pc><summary>💻 Bilgisayar kurulum linkleri</summary>
+      <div data-bolum="pc" hidden>
+      <div class="uye-ic-kutu"><h2>💻 Bilgisayar kurulum linkleri</h2>
         <p class="ipucu">Program yalnızca telefondan kullanılır. Bilgisayardan yalnızca <b>YK Başkanı</b>, <b>muhasebe</b> ve <b>TG Başkanı</b>, aşağıdaki kendilerine özel linkle girer. Link bilgisayarda (Chrome ya da Edge) açılınca “Bilgisayara kur” tuşu çıkar; kişi adını ve kendi giriş kodunu yazar. Başkası bu linkle giremez: YK Başkanı linkine yalnızca YK Başkanı kodu, muhasebe linkine yalnızca muhasebe kodu, TG Başkanı linkine yalnızca TG Başkanının kendi kodu geçer.</p>
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
-      </details>
+      </div>
       <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
         <p class="ipucu">Müdür ve şef devriyeyi yalnızca bu saatler arasında başlatabilir.</p>
         <form class="ayar-form" data-ayar-form="devriye">
@@ -2097,12 +2144,15 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
       <div data-bolum="kisisel" hidden>
       <h2>Kişisel kodlar: YK ve TG (${tg.length})</h2>
-      <p class="ipucu">Her biri kendi adını ve kişisel kodunu yazar; onay beklemeden girer. Yönetim kurulu ve TG üyesi için ortak kod kapalıdır.</p>
-      ${sadeLinkKarti("🏅 TG ve YK üyeleri kurulum linki", TG_ADRESI, tgLinkMetni)}
+      <p class="ipucu">YK, TG ve DK üyelerine, animatöre ve restoran yetkilisine <b>kendi kişisel linkini</b> gönderin (WhatsApp / SMS). Linke dokunan kişi “Giriş kodu iste”ye dokunur; istek <b>yalnız size</b> gelir. Siz <b>SMS Giriş Kodları</b>'ndan 6 haneli kodu o kişinin telefonuna gönderirsiniz. Kod tek kullanımlıktır; link başkasının eline geçse de kod olmadan girilemez.</p>
       <details class="ortak-liste" open>
-        <summary>📋 Kişisel kodları göster</summary>
+        <summary>📋 Kişisel linkler ve kodlar</summary>
         <table><thead><tr><th>Ad</th><th>Kod</th><th>Durum</th></tr></thead><tbody>
-        ${tg.map((t) => `<tr><td>${kac(t.ad)}<br><small>${kac(t.unvan)}</small></td><td><code>${kac(t.kod)}</code></td><td>${t.kullaniliyor ? "✔ Giriş yaptı" : "—"}</td></tr>`).join("")}
+        ${tg.map((t) => `<tr><td>${kac(t.ad)}<br><small>${kac(t.unvan)}</small></td><td><code>${kac(t.kod)}</code></td><td>${t.kullaniliyor ? "✔ Giriş yaptı" : "—"}</td></tr>
+          ${t.link ? "" : "<!--"}<tr class="kisisel-link-satir"><td colspan="3"><div class="davet-tel">
+            <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(kisiselMetni(t))}" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="davet-dugme sms" href="sms:?&body=${encodeURIComponent(kisiselMetni(t))}">SMS</a>
+            <button type="button" class="davet-dugme kopya" data-link-kopya="${encodeURIComponent(kisiselMetni(t))}">📋 Kopyala</button></div></td></tr>${t.link ? "" : "-->"}`).join("")}
         </tbody></table>
       </details>
       <details class="ortak-liste tg-hesap" ${tg.some((t) => !t.hesap_nolari?.length) ? "open" : ""}>
@@ -2125,14 +2175,14 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </details>
       </div>
 
-      <div data-bolum="ayar" hidden>
-      <details class="ayar-kutu"><summary>🔑 Giriş kodları</summary>
+      <div data-bolum="giris" hidden>
+      <div class="uye-ic-kutu"><h2>🔑 Giriş kodları</h2>
       <p class="ipucu">Kodu değiştirmek gruptakileri çıkarmaz; yalnızca yeni katılacaklar yeni kodu kullanır.</p>
       ${ROL_SIRASI.filter((r) => r !== "uye" && r !== "yonetim").map((r) => `<div class="uye">
         <div><b>${kac(ROL_ADI[r])}</b><br><code>${kac(kodlar[r] || "—")}</code></div>
         <div class="uye-dugmeler">${d("kod_degistir", r, "Değiştir")}</div>
       </div>`).join("")}
-      </details>
+      </div>
       </div>
 
       <div data-bolum="ayar" hidden>
@@ -2411,6 +2461,16 @@ Sporkent İşletme Kooperatifi Yönetim Kurulu`;
     catch { mesaj("Kopyalanamadı; WhatsApp ya da SMS düğmesini kullanın."); }
   });
 
+  // Kişisel link (2026-12-14): her YK / TG / DK üyesine, animatöre, restoran yetkilisine kendi kodlu linki
+  const kisiselMetni = (t) => `Sayın ${t.ad},
+Sporkent Asistan giriş linkiniz:
+${SITE_ADRESI}?k=${t.link}
+
+1. Linke dokunun.
+2. "Ana Ekrana Ekle"ye dokunun. (iPhone'da: alttaki Paylaş → Ana Ekrana Ekle)
+3. Ana ekrandaki Sporkent simgesini açın, "Giriş kodu iste"ye dokunun.
+4. Size SMS ile gelen 6 haneli kodu yazın.
+iPhone'da bağlantı kodu sorulursa: ${t.link}`;
   // TG / YK üyesine davet: TG giriş linki + şahsi kod
   const TG_ADRESI = "https://sporkentisletmekooperatifi.github.io/?giris=tg";
   const tgLinkMetni = `Sporkent Asistan kurulum linki (TG ve YK üyeleri):
@@ -6865,7 +6925,8 @@ ${f.ham.value.trim()}`;
   // Ortağın ekranı: kodu bekler / girer. amac: "kayit" (bekleme ekranı) ya da "hesap" (Hesap Özeti)
   function smsKodFormu(durum, amac) {
     const bsk = amac === "kayit" && !!oturum?.sms_baskan; // YK Başkanının özel davetiyle gelen: kodu YK Başkanı gönderir
-    const neden = bsk ? "👑 YK Başkanının özel davetiyle katılıyorsunuz. YK Başkanı, <b>telefonunuza</b> SMS ile 6 haneli bir giriş kodu gönderecek."
+    const neden = bsk && oturum?.kisisel ? "🔑 Giriş kodu isteğiniz <b>YK Başkanına</b> iletildi. YK Başkanı, <b>telefonunuza</b> SMS ile 6 haneli bir giriş kodu gönderecek."
+      : bsk ? "👑 YK Başkanının özel davetiyle katılıyorsunuz. YK Başkanı, <b>telefonunuza</b> SMS ile 6 haneli bir giriş kodu gönderecek."
       : amac === "kayit"
       ? "Bilgileriniz kooperatif kayıtlarıyla eşleşti. Güvenliğiniz için muhasebe, <b>kooperatifte kayıtlı telefonunuza</b> SMS ile 6 haneli bir giriş kodu gönderecek."
       : "Kişisel bilgilerinizi korumak için hesap özetiniz, telefonunuz bir kez doğrulandıktan sonra açılır. Muhasebe, <b>kooperatifte kayıtlı telefonunuza</b> SMS ile 6 haneli bir kod gönderir.";
@@ -6947,10 +7008,10 @@ ${f.ham.value.trim()}`;
       ${v.gonderebilir === false ? `<p class="ipucu">Kod bekleyen ortakları buradan izlersiniz; kodu muhasebe ya da YK Başkanı gönderir.</p>` : ""}
       <p class="ipucu" ${v.gonderebilir === false ? "hidden" : ""}>Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod 48 saat geçerlidir. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
       ${v.bekleyenler.length ? v.bekleyenler.map((t) => `<div class="kart sms-talep ${t.gonderildi ? "gonderildi" : ""}" data-sms-talep="${t.id}">
-          <div class="sms-talep-ust"><b>${t.ortak_no ? `${kac(t.ortak_no)} No'lu Ortak` : "👑 Davetliniz"}</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
-          ${t.yalniz_baskan ? `<p class="sms-ozel">👑 Özel davetinizle geldi · yalnız siz görürsünüz, muhasebe görmez</p>` : ""}
-          <div>${kac(t.ad)} · 📞 ${kac(t.telefon)}</div>
-          ${t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
+          <div class="sms-talep-ust"><b>${t.ortak_no ? `${kac(t.ortak_no)} No'lu Ortak` : t.tg_id ? "🔑 Kişisel link" : "👑 Davetliniz"}</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
+          ${t.tg_id ? `<p class="sms-ozel">🔑 Kişisel linkiyle giriş kodu istiyor · yalnız siz görürsünüz, muhasebe görmez</p>` : t.yalniz_baskan ? `<p class="sms-ozel">👑 Özel davetinizle geldi · yalnız siz görürsünüz, muhasebe görmez</p>` : ""}
+          <div>${kac(t.ad)}${t.telefon ? ` · 📞 ${kac(t.telefon)}` : ""}</div>
+          ${t.tg_id ? `<p class="sms-uyari">“Kodu gönder”e basınca mesaj uygulaması açılır; alıcı olarak <b>${kac(t.ad)}</b> kişisini rehberinizden seçin.</p>` : t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
           <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}${t.suresi_doldu ? " · ⌛ süresi doldu" : ""}${t.kilitli ? " · ⛔ çok yanlış deneme" : ""}</small>
           <div class="sms-hazir" data-sms-hazir></div>
           ${v.gonderebilir === false ? "" : `<div class="dugmeler">
@@ -6959,7 +7020,7 @@ ${f.ham.value.trim()}`;
           </div>`}
         </div>`).join("") : `<p class="bos">Kod bekleyen ortak yok. 👍</p>`}
       ${v.dogrulananlar.length ? `<details class="sms-gecmis"><summary>Son doğrulananlar (${v.dogrulananlar.length})</summary>
-        ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${x.ortak_no ? `${kac(x.ortak_no)} No'lu Ortak` : `Davetli ${kac(x.ad || "")}`} · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}`;
+        ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${x.ortak_no ? `${kac(x.ortak_no)} No'lu Ortak` : x.tg_id ? `🔑 ${kac(x.ad || "")}` : `Davetli ${kac(x.ad || "")}`} · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}`;
   }
   $("#smskod").addEventListener("click", async (e) => {
     const u = e.target.closest("[data-sms-uret]");
@@ -6968,13 +7029,14 @@ ${f.ham.value.trim()}`;
       try {
         const r = await api("sms_kod_uret", { id: Number(u.dataset.smsUret) });
         // Telefonu kayıtla eşleşmeyen (davet koduyla gelen) talepte numara hazır getirilmez: kayıttaki numara seçilir
-        const eslesti = smsVeri.bekleyenler.find((x) => x.id === Number(u.dataset.smsUret))?.eslesti !== false;
+        const talep = smsVeri.bekleyenler.find((x) => x.id === Number(u.dataset.smsUret));
+        const eslesti = talep?.eslesti !== false;
         const tel = eslesti ? smsTel(r.telefon) : "", govde = encodeURIComponent(r.metin);
         const href = `sms:${tel}${iosCihaz ? "&" : "?"}body=${govde}`;
         u.closest("[data-sms-talep]").querySelector("[data-sms-hazir]").innerHTML = `
           <div class="sms-kod-goster">Kod: <b>${kac(r.kod.slice(0, 3))} ${kac(r.kod.slice(3))}</b>${eslesti ? ` · ${kac(r.telefon)}` : ""}</div>
           <a class="ana-dugme sms-gonder" href="${kac(href)}">📲 Mesaj uygulamasını aç ve gönder</a>
-          <small class="ipucu">${eslesti ? `Mesaj uygulaması açılmazsa kodu ${kac(r.telefon)} numarasına kendiniz yazıp gönderin.` : "⚠️ Alıcı olarak ortağın <b>kooperatifte kayıtlı numarasını</b> siz seçin."}</small>`;
+          <small class="ipucu">${eslesti ? `Mesaj uygulaması açılmazsa kodu ${kac(r.telefon)} numarasına kendiniz yazıp gönderin.` : talep?.tg_id ? `⚠️ Alıcı olarak <b>${kac(talep.ad)}</b> kişisini rehberinizden seçin.` : "⚠️ Alıcı olarak ortağın <b>kooperatifte kayıtlı numarasını</b> siz seçin."}</small>`;
         location.href = href; // çoğu telefonda mesaj uygulaması hemen açılır
         u.textContent = "📩 Yeni kod gönder"; u.disabled = false;
       } catch (err) { mesaj(err.message); u.disabled = false; }
