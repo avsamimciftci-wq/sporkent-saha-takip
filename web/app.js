@@ -173,12 +173,34 @@
     }
     smsRozet(); // Yönetim Kurulu tuşu ve diğerleri kutuYanipSon içinde (ekran yeniden çizilse de) yakılır
   }
+  // Yanan tuşun altında hangi tuştan bildirim geldiği küçük yazıyla görünür (2026-12-14, YK Başkanı isteği).
+  // Tuşun kendi adıyla aynıysa yazılmaz (ör. Duyurular tuşunda "Duyurular" yazmaz).
+  const YENI_AD = { duyuru: "Duyurular", restoran: "Restoran", muavin: "Hesap Özeti", muavinler: "Hesap Özetleri", masraf: "Aylık Masraflar Listesi",
+    "tg-sohbet": "TG Sohbeti", "tg-toplanti": "TG Toplantıları", "genel-kurul": "Genel Kurul Kararları", butce: "Bütçe", "ana-sozlesme": "Ana Sözleşme",
+    "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Muhasebe", program: "İş Programı", smskod: "SMS Giriş Kodları",
+    faaliyet: "Saha Takip Raporu", uyeler: "Üyeler ve Davet", kayit: "Saha Takip", gorevler: "Devriye", "gorevler-kontrol": "Günlük Kontrol",
+    "gorevler-haftalik": "Haftalık Kontrol", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
+    parsel: "Parsel Temsilcileri", yakinlar: "Ortak Yakınları" };
   function kutuYanipSon() {
-    const yanan = new Set(rozetYanar);
-    if (misGeciken.length) for (const q of MIS_TUSLAR) for (const el of document.querySelectorAll(q)) yanan.add(el);
-    for (const [s, v] of Object.entries(YENI)) if (yeniler[s]) for (const q of v.k) for (const el of document.querySelectorAll(q)) yanan.add(el);
+    const yanan = new Set(rozetYanar), neden = new Map();
+    const ekle = (el, ad) => { if (!neden.has(el)) neden.set(el, new Set()); if (ad) neden.get(el).add(ad); };
+    const sorgu = (q, ad) => { for (const el of document.querySelectorAll(q)) { yanan.add(el); ekle(el, ad); } };
+    if (misGeciken.length) for (const q of MIS_TUSLAR) sorgu(q, "Muhasebe Rutin İşler");
+    for (const [s, v] of Object.entries(YENI)) if (yeniler[s]) for (const q of v.k) sorgu(q, YENI_AD[s]);
+    // Yönetim Kurulu tuşunu yakan diğer nedenler
+    const ykEl = $(YK);
+    if (ykEl && rozetYanar.has(ykEl)) { if (smsYanar()) ekle(ykEl, "SMS Giriş Kodları"); if (ykYanarSay) ekle(ykEl, "YK Saha Takip"); }
     for (const el of document.querySelectorAll(".yeni-bildirim")) if (!yanan.has(el)) el.classList.remove("yeni-bildirim");
     for (const el of yanan) el.classList.add("yeni-bildirim");
+    // Neden yazısı
+    for (const el of document.querySelectorAll(".ana-kutu, .yonetim-kutu")) {
+      const kendi = (el.firstChild && el.childNodes ? [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ") : "").trim().toLocaleLowerCase("tr");
+      const adlar = yanan.has(el) ? [...(neden.get(el) || [])].filter((a) => !kendi || !kendi.includes(a.toLocaleLowerCase("tr"))) : [];
+      let y = el.querySelector(":scope > .yanma-neden");
+      if (!adlar.length) { y?.remove(); continue; }
+      if (!y) { y = document.createElement("span"); y.className = "yanma-neden"; el.append(y); }
+      y.textContent = "🔔 " + adlar.join(" · ");
+    }
     const dk = document.querySelector("#ana-kutular [data-ac=duyuru]");
     try { if (dk) { const t = !!okunmamis?.taziye && (okunmamis.duyuru || 0) > 0; dk.classList.toggle("taziye-bildirim", t); if (t) dk.classList.remove("yeni-bildirim"); } } catch {}
   }

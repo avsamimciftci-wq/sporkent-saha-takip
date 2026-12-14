@@ -2761,3 +2761,9 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .mis-saat small { font-weight: 400; color: #5b6470; }
 /* Süresi geçip yapılmayan rutin iş: yapılana kadar kırmızı yanıp söner (2026-12-14) */
 .mis-satir.gecikti { border: 2px solid var(--acil); animation: satir-yanip 1.2s ease-in-out infinite; }
+/* Yanan tuşta hangi tuştan bildirim geldiği (2026-12-14) */
+.ana-kutu .yanma-neden, .yonetim-kutu .yanma-neden { display: block !important; position: static !important; width: auto !important; height: auto !important; margin: 4px auto 0 !important;
+  padding: 2px 10px !important; border-radius: 10px; background: rgba(255,255,255,.25) !important; font-size: 13px !important; font-weight: 700; line-height: 1.25 !important;
+  letter-spacing: 0; text-transform: none; transform: none !important; max-width: 95%; font-family: inherit; }
+/* Yönetim Kurulu tuşunda fotoğraf ortada: yazı sol üst köşede, başlığı yerinden oynatmaz */
+.ana-kutu.ak-yk .yanma-neden { position: absolute !important; top: 8px; left: 10px; margin: 0 !important; max-width: 38%; text-align: left; }
