@@ -1953,19 +1953,6 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     history.pushState({ ayarlar: 1 }, "", "#" + VERI_ADRES[k]);
     VERI_AC[k]();
   });
-  // Kişisel Kodlar: YK/TG üyesinin hesap özeti numaralarını YK Başkanı kaydeder (güvenlik raporu md. 2)
-  document.addEventListener("submit", async (e) => {
-    const f = e.target.closest("[data-tg-hesap]"); if (!f) return;
-    e.preventDefault();
-    const nolar = String(f.nolar.value).split(/[^0-9]+/).filter(Boolean).map(Number);
-    const d = f.querySelector("button"); d.disabled = true;
-    try {
-      const r = await api("tg_hesap_kaydet", { id: Number(f.dataset.tgHesap), nolar });
-      f.nolar.value = r.hesap_nolari.join(", "); f.classList.toggle("bos", !r.hesap_nolari.length);
-      f.querySelector("small").textContent = f.querySelector("small").textContent.replace(/·.*$/, "· " + (r.hesap_nolari.length ? "✅ Tanımlı" : "⚠️ Tanımlı değil"));
-      mesaj(r.hesap_nolari.length ? `Kaydedildi: ${r.hesap_nolari.join(", ")}` : "Numaralar kaldırıldı; bu kişi hesap özeti göremez.");
-    } catch (err) { mesaj(err.message); } finally { d.disabled = false; }
-  });
   let yonetimModu = "uyeler"; // "uyeler": Üyeler ve Davet · "ayarlar": Ayarlar ve Veri Girişi
   async function yonetimAc(mod) {
     if (!yonetici()) return;
@@ -2005,7 +1992,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Üyeler ve Ayarlar: bölümler ayrı tuşlarda; seçili bölüm yeniden çizimde korunur
   let uyeBolum; // açık bölüm (undefined: ilk açılış)
   const UYE_BOLUMLER = [["onay", "⏳", "Onay Bekleyenler"], ["grup", "👥", "Gruptakiler"], ["cikan", "🚫", "Çıkarılanlar"],
-    ["kisisel", "📒", "Hesap Özeti No."], ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["giris", "🔑", "Giriş Kodları"]];
+    ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["giris", "🔑", "Giriş Kodları"]];
   function uyeBolumGoster(b) {
     uyeBolum = b || null;
     const izgara = $("#yonetim .uye-sekmeler"); if (!izgara) return;
@@ -2064,7 +2051,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       return `<div class="eslesme eslesme-uymuyor">✖ Ortağın bilgileri örtüşmüyor<small>${neden}</small></div>`;
     }
     const d = (eylem, hedef, yazi, sinif = "") => `<button class="kucuk-dugme ${sinif}" data-eylem="${eylem}" data-hedef="${kac(hedef)}">${yazi}</button>`;
-    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, kisisel: tg.filter((t) => !t.hesap_nolari?.length).length ? `⚠️ ${tg.filter((t) => !t.hesap_nolari?.length).length}` : "", giris: "", ayar: "", davet: "", pc: "" };
+    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, giris: "", ayar: "", davet: "", pc: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
         ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
@@ -2093,7 +2080,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
               <option value="muhasebe">Muhasebe</option>
             </select>
             <input name="alici" maxlength="80" required placeholder="Adı soyadı" aria-label="Adı soyadı">
+            <div class="bd-bulunan" data-bd-bulunan hidden></div>
             <input name="telefon" type="tel" maxlength="20" required placeholder="Cep telefonu" aria-label="Cep telefonu">
+            <input name="ortak_no" type="hidden">
             <button type="submit" class="ana-dugme">🔗 Link oluştur</button>
           </form>
           <div data-bd-sonuc></div>
@@ -2176,19 +2165,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       ${cikan.map((u) => uyeSatiri(u, d("uye_geri_al", u.cihaz, "Geri al") + d("uye_sil", u.cihaz, "Sil", "tehlike"))).join("")}` : `<p class="ipucu">Çıkarılan kimse yok.</p>`}
       </div>
 
-      <div data-bolum="kisisel" hidden>
-      <!-- 2026-12-14 (YK Başkanı isteği): kişisel kod tablosu kaldırıldı; telefondan giriş özel davet linkiyle. Burada yalnız hesap özeti numaraları -->
-      <h2>📒 Hesap Özeti numaraları: YK ve TG (${tg.length})</h2>
-      <details class="ortak-liste tg-hesap" open>
-        <summary>📒 Hesap Özeti için ortak numaraları${tg.filter((t) => !t.hesap_nolari?.length).length ? ` · ⚠️ ${tg.filter((t) => !t.hesap_nolari?.length).length} kişide tanımlı değil` : ""}</summary>
-        <p class="ipucu">YK ve TG üyesi, Hesap Özeti'nde yalnız burada kaydettiğiniz numaraları görür. Ada göre tahmin yapılmaz; aynı isimli başka bir ortağın borcu gösterilmez.
-          Tanımlı olmayanlarda adının ortak listesinde geçtiği numaralar <b>öneri</b> olarak yazılıdır: <b>gerçekten o kişiye ait olduğunu doğrulayıp</b> Kaydet'e basın. Birden çok numara virgülle yazılır.</p>
-        ${tg.map((t) => { const kayitli = t.hesap_nolari?.length; return `<form class="tg-hesap-satir${kayitli ? "" : " bos"}" data-tg-hesap="${t.id}">
-          <span><b>${kac(t.ad)}</b><small>${kac(t.unvan)} · ${kayitli ? "✅ Tanımlı" : t.aday_nolar?.length ? "⚠️ Öneri, doğrulayın" : "⚠️ Tanımlı değil"}</small></span>
-          <input name="nolar" inputmode="numeric" placeholder="örn. 12, 13" value="${kac((kayitli ? t.hesap_nolari : t.aday_nolar || []).join(", "))}" autocomplete="off">
-          <button type="submit" class="kucuk-dugme">Kaydet</button></form>`; }).join("")}
-      </details>
-      </div>
+      <!-- 2026-12-14 (YK Başkanı isteği): Hesap Özeti No. tuşu kaldırıldı; ortak numarası özel davet formunda ad yazılınca ortak listesinden gelir -->
 
       <div data-bolum="ayar" hidden>
       <details class="ayar-kutu"><summary>⏱️ Yeni işlerin yapılma süresi</summary>
@@ -2275,13 +2252,56 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     try {
       const alici = f.alici.value.trim(), telefon = f.telefon.value.trim(), gorev = f.gorev.value;
       if (!gorev) throw new Error("Görevini seçin.");
-      const r = await api("kisisel_link_olustur", { ad: alici, telefon, gorev });
+      const r = await api("kisisel_link_olustur", { ad: alici, telefon, gorev, ortak_no: Number(f.ortak_no.value) || undefined });
       bdSon = { kl: true, ...r };
       try { const { tg } = await api("tg_listesi"); const k = $("[data-kl-liste]"); if (k) k.innerHTML = kisiselListeHtml(tg); } catch { /* liste eski kalır */ }
-      f.reset();
+      f.reset(); f.ortak_no.value = ""; bdBulunanGizle(f);
       bdListeCiz(); mesaj("Özel davet linki hazır. WhatsApp ya da SMS ile gönderin.");
     } catch (err) { mesaj(err.message); }
     d.disabled = false;
+  });
+  // Ad yazılınca telefon kendiliğinden gelir (2026-12-14): ortak listesi ya da daha önce kayıtlı kişi
+  let bdAdSaat = null, bdAdSira = 0;
+  const bdBulunanGizle = (f) => { const k = f.querySelector("[data-bd-bulunan]"); if (k) { k.hidden = true; k.innerHTML = ""; } };
+  const bdTelKoy = (f, tel, no) => { f.telefon.value = tel ? telefonYaz(tel) : ""; f.telefon.dataset.oto = "1"; f.ortak_no.value = no || ""; };
+  document.addEventListener("input", (e) => {
+    const f = e.target.closest("[data-bd-form]"); if (!f) return;
+    if (e.target.name === "telefon") { delete f.telefon.dataset.oto; return; }
+    if (e.target.name !== "alici") return;
+    clearTimeout(bdAdSaat);
+    if (f.telefon.dataset.oto) { f.telefon.value = ""; f.ortak_no.value = ""; delete f.telefon.dataset.oto; }
+    bdBulunanGizle(f);
+    const ad = f.alici.value.trim().replace(/\s+/g, " ");
+    if (ad.split(" ").length < 2) return;
+    bdAdSaat = setTimeout(async () => {
+      const sira = ++bdAdSira;
+      let r; try { r = await api("davet_ad_bul", { ad }); } catch { return; }
+      if (sira !== bdAdSira || f.alici.value.trim().replace(/\s+/g, " ") !== ad) return;
+      const k = f.querySelector("[data-bd-bulunan]"); if (!k) return;
+      const elle = f.telefon.value.trim() && !f.telefon.dataset.oto; // YK Başkanı telefonu kendisi yazdıysa dokunulmaz
+      const ortaklar = (r.ortaklar || []);
+      if (ortaklar.length === 1) {
+        const o = ortaklar[0];
+        if (!elle) bdTelKoy(f, o.telefonlar?.[0] || r.kayitli?.telefon, o.no); else f.ortak_no.value = o.no;
+        k.innerHTML = `✅ Ortak listesinde: <b>${kac(o.no)} No'lu ortak</b>${o.telefonlar?.length ? "" : " · listede cep telefonu yok, telefonu yazın"}`;
+        k.hidden = false;
+      } else if (ortaklar.length > 1) {
+        k.innerHTML = `Bu adla ${ortaklar.length} ortak var, hangisi?<div class="bd-secenek">${ortaklar.map((o) => `<button type="button" class="kucuk-dugme" data-bd-ortak="${kac(o.no)}" data-bd-tel="${kac(o.telefonlar?.[0] || "")}">${kac(o.no)} No'lu${o.telefonlar?.[0] ? ` · ${kac(telefonYaz(o.telefonlar[0]))}` : ""}</button>`).join("")}</div>`;
+        k.hidden = false;
+      } else if (r.kayitli?.telefon) {
+        if (!elle) bdTelKoy(f, r.kayitli.telefon, "");
+        k.innerHTML = `ℹ️ Daha önce kayıtlı: <b>${kac(r.kayitli.unvan || "")}</b>`; k.hidden = false;
+      } else {
+        k.innerHTML = "Ortak listesinde bu ad yok; telefonu yazın."; k.hidden = false;
+      }
+    }, 500);
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-bd-ortak]"); if (!b) return;
+    const f = b.closest("[data-bd-form]"); if (!f) return;
+    bdTelKoy(f, b.dataset.bdTel, b.dataset.bdOrtak);
+    const k = f.querySelector("[data-bd-bulunan]");
+    k.innerHTML = `✅ Ortak listesinde: <b>${kac(b.dataset.bdOrtak)} No'lu ortak</b>${b.dataset.bdTel ? "" : " · listede cep telefonu yok, telefonu yazın"}`;
   });
   // ---------- Davet ve Ayarlar: YK Başkanının ayarları ----------
   let ayarServis = null; // düzenlenen servis saatleri

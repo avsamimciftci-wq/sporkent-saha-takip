@@ -2753,3 +2753,6 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .baskana-sms { display: block; margin-top: 12px; text-align: center; text-decoration: none; }
 @media (prefers-color-scheme: dark) { .kisisel-form { background: #2a2233; } .kisisel-form h1 { color: #d9c6ea; } }
 .kisisel-form .kurulum-metin { background: #fbf8fd; border: 1px solid #4d246822; color: var(--yazi); }
+/* Özel davet: ad yazılınca ortak listesinden bulunan bilgi (2026-12-14) */
+.bd-bulunan { background: #eef6ef; border: 1px solid #b9d8bf; border-radius: 12px; padding: 10px 12px; font-size: 1rem; color: #24452c; }
+.bd-secenek { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

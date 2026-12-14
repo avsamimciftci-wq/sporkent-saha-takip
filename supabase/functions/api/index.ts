@@ -3980,6 +3980,19 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
     // Kişiye özel link (2026-12-14): YK, TG, DK üyesi, animatör, restoran yetkilisi tek formdan; kişi linkle "giriş kodu iste"r,
     // YK Başkanı 6 haneli kodu SMS ile gönderir. Aynı adla kayıtlı kişi varsa yenisi açılmaz, telefonu güncellenir.
+    // 2026-12-14 (YK Başkanı isteği): davet formunda ad yazılınca telefon kendiliğinden gelir.
+    // Ad, ortak listesindeki özetle birebir karşılaştırılır (tahmin yok); bulunan ortak numarası hesap özeti için de kaydedilir.
+    case "davet_ad_bul": {
+      yonetici();
+      const ad = temiz(g.ad, 80).replace(/\s+/g, " ").trim();
+      if (ad.split(" ").length < 2) return { kayitli: null, ortaklar: [] };
+      const { data: hepsi } = await db.from("tg_uyeleri").select("ad, unvan, telefon, hesap_nolari");
+      const k = (hepsi ?? []).find((t: any) => adNorm(t.ad) === adNorm(ad));
+      const { data: r } = await db.from("ortak_rehberi").select("no").eq("ad_ozet", await rehberOzeti(adNorm(ad)));
+      const tel = (await ayarJson("ortak_telefonlari")) ?? {};
+      const ortaklar = (r ?? []).map((x: any) => ({ no: x.no, telefonlar: tel[x.no] ?? [] })).sort((a: any, b: any) => a.no - b.no);
+      return { kayitli: k ? { ad: k.ad, unvan: k.unvan, telefon: k.telefon ?? null, hesap_nolari: k.hesap_nolari ?? [] } : null, ortaklar };
+    }
     case "kisisel_link_olustur": {
       yonetici();
       const gv = KISISEL_GOREV[String(g.gorev)];
@@ -3987,15 +4000,24 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ad = temiz(g.ad, 80).replace(/\s+/g, " ").trim();
       if (ad.split(" ").length < 2) throw new Hata("Kişinin adını ve soyadını yazın.");
       const telefon = telefonCoz(g.telefon);
-      const { data: hepsi } = await db.from("tg_uyeleri").select("id, ad, unvan, rol, link");
+      // Ortak numarası yalnız ortak listesinde bu adla kayıtlıysa kabul edilir
+      let ortakNo: number | null = null;
+      if (Number.isInteger(Number(g.ortak_no)) && Number(g.ortak_no) > 0) {
+        const { data: o } = await db.from("ortak_rehberi").select("no").eq("no", Number(g.ortak_no)).eq("ad_ozet", await rehberOzeti(adNorm(ad))).maybeSingle();
+        if (o) ortakNo = o.no;
+      }
+      const { data: hepsi } = await db.from("tg_uyeleri").select("id, ad, unvan, rol, link, hesap_nolari");
       const var_ = (hepsi ?? []).find((t: any) => adNorm(t.ad) === adNorm(ad));
       if (var_) {
-        await db.from("tg_uyeleri").update({ telefon }).eq("id", var_.id);
-        return { ...var_, telefon, yeni: false };
+        const deg: any = { telefon };
+        if (ortakNo && !(var_.hesap_nolari ?? []).includes(ortakNo)) deg.hesap_nolari = [...(var_.hesap_nolari ?? []), ortakNo];
+        await db.from("tg_uyeleri").update(deg).eq("id", var_.id);
+        const { hesap_nolari: _h, ...kalan } = var_;
+        return { ...kalan, telefon, yeni: false };
       }
       for (let i = 0; i < 5; i++) {
         let kod = ""; for (const b of crypto.getRandomValues(new Uint8Array(6))) kod += BDAVET_HARF[b % BDAVET_HARF.length];
-        const { data, error } = await db.from("tg_uyeleri").insert({ ad, unvan: gv.unvan, rol: gv.rol, kod, telefon }).select("id, ad, unvan, rol, link").single();
+        const { data, error } = await db.from("tg_uyeleri").insert({ ad, unvan: gv.unvan, rol: gv.rol, kod, telefon, hesap_nolari: ortakNo ? [ortakNo] : null }).select("id, ad, unvan, rol, link").single();
         if (!error) return { ...data, telefon, yeni: true };
         if (!/duplicate|unique/i.test(error.message)) throw error;
       }
