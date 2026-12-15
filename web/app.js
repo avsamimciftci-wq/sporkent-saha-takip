@@ -5066,10 +5066,19 @@ ${TG_ADRESI}`;
   // YK Başkanı ve muhasebe borç sınırını girer; son hesap özetinde bu sınırın üzerinde borcu olan ortaklar sıralanır.
   // Çentikle seçilenlere ihtar SMS'i, borç tutarı yazılı olarak telefonun kendi SMS uygulamasında sırayla açılır (ücretsiz; "Gönder"e kişi basar).
   let borcVeri = null, borcSecili = new Set(), borcSira = null;
+  // Borç sınırı saklanmaz (2026-12-15, YK Başkanı isteği): bölüme her girişte ve her işlemden sonra ekran boş başlar
+  let borcSinir = "";
+  function borcSifirla() {
+    borcSinir = ""; borcSira = null; borcSecili.clear();
+    if (borcVeri && !borcVeri.hata) { borcVeri.esik = 0; borcVeri.ortaklar = []; }
+  }
   const borcTl = (n) => Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const borcSmsMetni = (o) => `Sayın ortağımız, parasal yükümlülüğünüzü süresinde yerine getirmediğiniz tespit edilmiştir. Bugün itibariyle borcunuz ${borcTl(o.borc)} TL'dir. Borcunuzun 5 gün içinde ödenmesi, aksi takdirde ana sözleşmemizin 22. maddesi gereğince kooperatifin vermekte olduğu başta su hizmeti olmak üzere kooperatifimizin verdiği tüm hizmetlerin kesileceğini üzülerek ihtar ederiz.\nSporkent İşletme Kooperatifi`;
   async function borcIhtarYukle() {
-    try { borcVeri = await api("borc_ihtar_liste"); } catch (e) { borcVeri = { hata: e.message }; }
+    const tutar = borcSinir; let v;
+    try { v = await api("borc_ihtar_liste", { tutar }); } catch (e) { v = { hata: e.message }; }
+    if (tutar !== borcSinir) return; // bu arada ekran sıfırlandı ya da yeni sınır yazıldı
+    borcVeri = v;
     borcSecili = new Set([...borcSecili].filter((n) => borcVeri.ortaklar?.some((o) => o.ortak_no === n)));
     if (muavinBolum === null && muavinVeri?.yukleyebilir && location.hash === "#muavinler") muavinlerCiz(); else borcCiz();
   }
@@ -5111,9 +5120,10 @@ ${TG_ADRESI}`;
   }
   // Sıralı gönderim: her ortak için SMS uygulaması mesaj ve numara dolu açılır; kişi Gönder'e basıp geri döner, "Sıradaki"ne geçer
   function borcSiraCiz() {
-    const k = $("#muavinler [data-borc-kutu]"), q = borcSira, o = q.liste[q.i];
+    const k = $("#muavinler [data-borc-kutu]"), q = borcSira; if (!k || !q) return;
+    const o = q.liste[q.i];
     if (!o) {
-      k.innerHTML = `<b class="borc-baslik">✅ Gönderim bitti</b><p>${q.acilan} ortağın SMS'i açıldı.</p><button type="button" class="ana-dugme" data-borc-bitir>Listeye dön</button>`;
+      k.innerHTML = `<b class="borc-baslik">✅ Gönderim bitti</b><p>${q.acilan} ortağın SMS'i açıldı.</p><button type="button" class="ana-dugme" data-borc-bitir>Tamam</button>`;
       return;
     }
     k.innerHTML = `<b class="borc-baslik">📩 SMS gönderimi · ${q.i + 1} / ${q.liste.length}</b>
@@ -5181,7 +5191,9 @@ ${TG_ADRESI}`;
   $("#muavinler").addEventListener("submit", async (e) => {
     if (!e.target.matches("[data-borc-esik]")) return;
     e.preventDefault();
-    try { await api("borc_esigi_kaydet", { tutar: e.target.tutar.value }); borcSecili.clear(); await borcIhtarYukle(); } catch (err) { mesaj(err.message); }
+    const yazi = e.target.tutar.value.trim(), tutar = Number(yazi.replace(/\./g, "").replace(",", "."));
+    if (!(tutar >= 1 && tutar <= 1e8)) return mesaj("Borç sınırını TL olarak yazın (örn. 10.000).");
+    borcSecili.clear(); borcSinir = yazi; await borcIhtarYukle();
   });
   // Borç sınırı yazılırken binlik (.) ve kuruş (,) ayracı kendiliğinden gelir: 1234567,5 → 1.234.567,5
   $("#muavinler").addEventListener("input", (e) => {
@@ -5191,6 +5203,8 @@ ${TG_ADRESI}`;
     tam = (tam || "").replace(/^0+(?=\d)/, "");
     const yeni = tam.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (kurus !== undefined ? "," + kurus.replace(/,/g, "").slice(0, 2) : "");
     if (yeni !== eski) { t.value = yeni; const k = Math.max(0, yeni.length - sondan); t.setSelectionRange(k, k); }
+    // Sınır silinince liste de kalkar; klavye açık kalsın diye kutuya yeniden odaklanılır
+    if (!yeni && borcSinir) { borcSifirla(); borcCiz(); $("#muavinler [data-tl-bicim]")?.focus(); }
   });
   $("#muavinler").addEventListener("change", async (e) => {
     const l = borcVeri?.ortaklar || [];
@@ -5229,14 +5243,15 @@ ${TG_ADRESI}`;
       try {
         const r = await api("borc_ihtar_sonuc", { ortak_no: no, odendi });
         mesaj(odendi ? "Ödeme yaptı olarak işaretlendi." : `Erişim kesildi; su kesme iş emri açıldı (No ${r.is_emri}).`);
+        borcSifirla();
         try { muavinVeri = await api("muavin_liste"); muavinlerCiz(); } catch {}
         await borcIhtarYukle();
       } catch (err) { mesaj(err.message); bsn.disabled = false; }
       return;
     }
-    if (e.target.closest("[data-borc-bitir]")) { borcSira = null; borcSecili.clear(); await borcIhtarYukle(); return; }
+    if (e.target.closest("[data-borc-bitir]")) { borcSifirla(); borcCiz(); scrollTo(0, 0); await borcIhtarYukle(); return; }
     const bt = e.target.closest("[data-muavin-bolum]");
-    if (bt) { muavinBolum = bt.dataset.muavinBolum; muavinlerCiz(); scrollTo(0, 0); return; }
+    if (bt) { muavinBolum = bt.dataset.muavinBolum; if (muavinBolum === "borc") borcSifirla(); muavinlerCiz(); scrollTo(0, 0); return; }
     if (e.target.closest("[data-muavin-bolum-geri]")) { muavinBolum = null; engelAra = ""; muavinlerCiz(); scrollTo(0, 0); return; }
     if (e.target.closest("[data-muavin-geri]")) { if (history.state?.yk || history.state?.muh) history.back(); else yonetimIsleriAc(); return; }
     const satir = e.target.closest("[data-muavin-satir]");

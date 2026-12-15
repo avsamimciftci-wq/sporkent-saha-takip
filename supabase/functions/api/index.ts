@@ -2968,7 +2968,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "borc_ihtar_liste": {
       if (!MUAVIN_YUKLEYEN.includes(rol)) throw new Hata("Borç ihtarını yalnızca YK Başkanı ve muhasebe görür.", 403);
-      const esik = Number((await ayarJson("borc_esigi"))?.tutar) || 0;
+      // Sınır saklanmaz, uygulama her listelemede gönderir (2026-12-15). Eski sürümler "tutar" göndermez: onlar için kayıtlı sınır
+      const esik = (g.tutar === undefined ? Number((await ayarJson("borc_esigi"))?.tutar)
+        : Number(String(g.tutar).replace(/\./g, "").replace(",", "."))) || 0;
       const gonderilen = (await ayarJson("borc_ihtar_kayit")) ?? {};
       const { data, error } = await db.from("muavinler").select("ortak_no, ad, bilgi, toplam").order("ortak_no");
       if (error) throw error;
