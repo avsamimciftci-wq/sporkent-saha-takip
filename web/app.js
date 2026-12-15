@@ -4267,6 +4267,7 @@ ${TG_ADRESI}`;
   let plakaBilgi = null; // { no, tel, degisir }: kayıtta / önceki bildirimde olan ortaklık numarası ve telefon
   let plakaDegistir = false;
   async function plakaAc() {
+    return anaAc(); // 2026-12-14: Plaka Bildirimi kaldırıldı; eski #plaka bağlantısı ana sayfaya döner
     if (location.hash !== "#plaka") history.replaceState(null, "", "#plaka");
     goster("plaka");
     plakaDegistir = false;
@@ -4612,7 +4613,8 @@ ${TG_ADRESI}`;
     for (const k of ["msporkent", "mrestoran", "mmasraf", "mrutin", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
     // Plaka girişi talebi: yalnızca ortaklar (ve ortak yakınları)
     // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı
-    $("#ana-kutular [data-ac=plaka]").hidden = !(ortakMi() || ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi());
+    // 2026-12-14 (YK Başkanı kararı): Plaka Bildirimi tuşu herkesten kaldırıldı; gelmiş bildirimler Ayarlar ve Veri Girişi → Plaka Bildirimleri'nde durur
+    $("#ana-kutular [data-ac=plaka]").hidden = true;
     // Plaka Bildirimleri listesi (ruhsat fotoğraflarıyla): YK Başkanı ve muhasebe
     const pl = $("#ana-kutular [data-ac=plakalar]");
     // YK Başkanında ana ekranda değil, Ayarlar ve Veri Girişi'nde (2026-12-14, kullanıcı isteği)
