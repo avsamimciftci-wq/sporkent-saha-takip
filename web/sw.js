@@ -1,5 +1,5 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v365";
+const SURUM = "sk-v366";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "icons/sk-mavi-192.png"];
 
@@ -21,6 +21,8 @@ self.addEventListener("activate", (e) => {
 // Ã–nce aÄŸ, olmazsa Ã¶nbellek: gÃ¼ncel sÃ¼rÃ¼m her zaman Ã¶ncelikli.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
+  // Telefonun Paylas menusunden gelen dosya (2026-12-15): gecici saklanir, uygulama "nereye?" diye sorar
+  if (e.request.method === "POST" && url.origin === location.origin && url.pathname.endsWith("/paylas-al")) return e.respondWith(paylasilaniAl(e.request));
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.includes("/video/")) return; // videolar parça parça iner, önbelleğe alınmaz
   e.respondWith(
@@ -33,6 +35,19 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.match(e.request))
   );
 });
+
+async function paylasilaniAl(istek) {
+  try {
+    const c = await caches.open(DURUM);
+    for (const k of await c.keys()) if (k.url.includes("/paylasilan-")) await c.delete(k);
+    const dosyalar = (await istek.formData()).getAll("dosya").filter((f) => f && typeof f !== "string" && f.size).slice(0, 10);
+    const an = Date.now();
+    for (const [i, f] of dosyalar.entries()) {
+      await c.put("paylasilan-" + i, new Response(f, { headers: { "Content-Type": f.type || "application/octet-stream", "X-Ad": encodeURIComponent(f.name || "dosya"), "X-An": String(an) } }));
+    }
+  } catch {}
+  return Response.redirect("./#paylasilan", 303);
+}
 
 self.addEventListener("push", (e) => {
   let v = {};

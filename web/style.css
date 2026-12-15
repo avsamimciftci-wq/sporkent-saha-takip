@@ -1807,6 +1807,7 @@ button.rapor-kutu:active { transform: scale(.97); }
 .rapor-alt-baslik { font-weight: 700; margin: 10px 2px 6px; }
 /* Ayarlar ve Veri Girişi (YK Başkanı) */
 .ana-kutu.ak-ayarlar { background: #d9d2c3; color: #4a3d22; border: 1.5px solid #4a3d2233; }
+.ana-kutu.ak-veri { background: #f0dfae; color: #5a4300; border: 1.5px solid #5a430033; }
 .ayar-ekran-baslik { margin: 6px 0 2px; font-size: 21px; }
 .veri-tuslari { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 16px; }
 .veri-tus { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid #4a3d2233; background: #f4efe4; color: #3b3020; font: inherit; font-weight: 700; font-size: 16px; text-align: left; cursor: pointer; }
@@ -1819,7 +1820,7 @@ button.rapor-kutu:active { transform: scale(.97); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .veri-tus.ayar-tus { background: #232b36; color: #e4ebf5; } }
 .veri-bandi { position: sticky; top: 0; z-index: 30; margin: 0; padding: 7px 12px; background: #fff4d6; color: #6b4a00; border-bottom: 2px solid #e8c46a; font-size: 14.5px; text-align: center; }
 .veri-git { display: block; width: 100%; text-align: left; font: inherit; cursor: pointer; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-ayarlar { background: #6b5d40; color: #fff; border-color: transparent; } :root:not([data-theme="light"]) .veri-tus { background: #2c2a24; color: #f1e8d4; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ana-kutu.ak-ayarlar { background: #6b5d40; color: #fff; border-color: transparent; } :root:not([data-theme="light"]) .ana-kutu.ak-veri { background: #7a6220; color: #fff; border-color: transparent; } :root:not([data-theme="light"]) .veri-tus { background: #2c2a24; color: #f1e8d4; } }
 /* Yönetim Kurulu tuşu: yazı yüzlerin önünde kalmasın; resim üstte, yazı altında */
 #ekran-ana .ana-kutu.ak-yk.tam { padding-bottom: 3px; padding-top: 0; }
 #ekran-ana .ana-kutu.ak-yk.tam::before { background-size: auto 76%; background-position: center 0;
@@ -2205,8 +2206,8 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .mis-tum-baslik { margin: 22px 0 4px; font-size: 18px; }
 
 /* Taziye Mesajı (2026-12-02) */
-.yonetim-kutu.kutu-taziye { background: #4a4d52; color: #fff; border: 1.5px solid #3a3c40; }
-.yonetim-kutu.kutu-taziye small { color: #bbb; }
+.yonetim-kutu.kutu-taziye { background: #74787f; color: #fff; border: 1.5px solid #64686f; }
+.yonetim-kutu.kutu-taziye small { color: #f1f2f4; }
 .taziye-form .taziye-grup { border: 1px solid var(--cizgi); border-radius: 12px; padding: 8px 12px 12px; margin: 12px 0; }
 .taziye-form legend { font-weight: 700; padding: 0 6px; }
 .taziye-cinsiyet { display: flex; gap: 18px; margin: 8px 0; }
@@ -2235,9 +2236,9 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 @media (prefers-reduced-motion: reduce) { .ana-kutu.taziye-bildirim { animation: none; } }
 
 /* YK Toplantıları (2026-12-03) */
-.yonetim-kutu.kutu-yktoplanti { grid-column: 1 / -1; flex-direction: row; gap: 12px; padding: 10px 12px; background: linear-gradient(145deg, #1a5f8a, #0b3a5c); color: #fff; border: 1.5px solid #082c47; }
+.yonetim-kutu.kutu-yktoplanti { grid-column: 1 / -1; flex-direction: row; gap: 12px; padding: 10px 12px; background: #a9dcf8; color: #0b4468; border: 1.5px solid #7cc3ea; }
 .yonetim-kutu.kutu-yktoplanti span { font-size: 32px; }
-.yonetim-kutu.kutu-yktoplanti small { background: rgba(255,255,255,.2); color: #fff; }
+.yonetim-kutu.kutu-yktoplanti small { background: rgba(11,68,104,.12); color: #0b4468; }
 .yk-gundem { margin: 6px 0 0; padding-left: 22px; }
 .yk-karar-belge { background: #fff; color: #111; border: 1px solid #d8d8d8; border-radius: 10px; padding: 14px 16px; margin-top: 8px; font-family: "Times New Roman", Georgia, serif; font-size: 15px; line-height: 1.45; text-align: justify; }
 .yk-karar-belge p { margin: 0 0 10px; }
@@ -2767,3 +2768,6 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
   letter-spacing: 0; text-transform: none; transform: none !important; max-width: 95%; font-family: inherit; }
 /* Yönetim Kurulu tuşunda fotoğraf ortada: yazı sol üst köşede, başlığı yerinden oynatmaz */
 .ana-kutu.ak-yk .yanma-neden { position: absolute !important; top: 8px; left: 10px; margin: 0 !important; max-width: 38%; text-align: left; }
+/* Paylaş menüsünden gelen dosya */
+.paylasilan-resim { display: block; width: 100%; max-height: 38vh; object-fit: contain; border-radius: 12px; background: #eef1f0; margin: 8px 0; }
+.paylasilan-yerler { display: grid; gap: 8px; margin: 8px 0; }

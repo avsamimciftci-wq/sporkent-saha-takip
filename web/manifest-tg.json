@@ -7,6 +7,10 @@
   "background_color": "#ffffff",
   "theme_color": "#0a91e6",
   "lang": "tr",
+  "share_target": {
+    "action": "./paylas-al", "method": "POST", "enctype": "multipart/form-data",
+    "params": { "title": "baslik", "text": "metin", "url": "adres", "files": [{ "name": "dosya", "accept": ["image/*", "video/*", "application/pdf", ".pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx", "application/vnd.ms-excel", ".xls", "text/csv", ".csv"] }] }
+  },
   "icons": [
     {
       "src": "icons/sk-mavi-192.png",

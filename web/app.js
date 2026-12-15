@@ -361,7 +361,7 @@
     const s = history.state;
     if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon || s?.tg || s?.mis) return history.back();
     const ad = document.querySelector(".ekran:not([hidden])")?.id.replace("ekran-", "");
-    if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("ayarlar");
+    if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("veri");
     anaAc();
   });
   let hizmetEngelli = false; // ana sözleşme md. 22: sunucu "engel" derse bütün ekranlar kapanır
@@ -525,7 +525,7 @@
   let yenilikHazir = false; // açılıştaki ilk yönlendirme bitti mi
   const duyurulan = new Set(); // bu açılışta sesle haber verilenler
   // Yazı yazılırken, devriye sürerken ya da bildirim kilidi varken pencere araya girmez
-  const mesgul = () => !$("#bildirim-kilit").hidden || !$("#bildirim-rehber").hidden || izSuruyor() || !$("#ekran-yeni").hidden || !$("#cikis-sor").hidden || !$("#kayit-uyari").hidden || ($("#kapat-form") && !$("#ekran-detay").hidden && ($("#kapat-form").sonuc?.value || !$("#sonra-onizleme").hidden))
+  const mesgul = () => !$("#bildirim-kilit").hidden || !$("#bildirim-rehber").hidden || izSuruyor() || !$("#ekran-yeni").hidden || !$("#ekran-paylasilan").hidden || !$("#cikis-sor").hidden || !$("#kayit-uyari").hidden || ($("#kapat-form") && !$("#ekran-detay").hidden && ($("#kapat-form").sonuc?.value || !$("#sonra-onizleme").hidden))
     || [...document.querySelectorAll(".ekran:not([hidden]) textarea, .ekran:not([hidden]) input:not([type=checkbox]):not([type=radio]):not([type=file])")].some((x) => x === document.activeElement || (x.offsetParent && x.matches("textarea") && x.value));
   // zorla: açılış, arka plandan dönüş ve ana sayfaya dönüş; yoksa yalnızca az önce gelen yenilikte açılır
   function yenilikKontrol(zorla) {
@@ -1891,6 +1891,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   }
   function acilisSayfasi() {
     if (!location.hash || location.hash === "#ana") return anaAc();
+    if (location.hash === "#paylasilan") return paylasilanAc();
     if (location.hash === "#servis") return servisAc();
     if (location.hash === "#parsel") return parselAc();
     if (location.hash === "#yakinlar") return yakinlarAc();
@@ -1902,6 +1903,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#rapor" && yonetici()) return raporAc();
     if (location.hash === "#uyeler" && yonetici()) return yonetimAc("uyeler");
     if (location.hash === "#ayarlar" && yonetici()) return yonetimAc("ayarlar");
+    if (location.hash === "#veri-girisi" && yonetici()) return yonetimAc("veri");
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc("yk");
@@ -1990,12 +1992,13 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     history.pushState({ ayarlar: 1 }, "", "#" + VERI_ADRES[k]);
     VERI_AC[k]();
   });
-  let yonetimModu = "uyeler"; // "uyeler": Üyeler ve Davet · "ayarlar": Ayarlar ve Veri Girişi
+  // 2026-12-15 (YK Başkanı isteği): Ayarlar ve Veri Girişi iki ayrı tuş
+  let yonetimModu = "uyeler"; // "uyeler": Üyeler ve Davet · "ayarlar": Ayarlar · "veri": Veri Girişi
   async function yonetimAc(mod) {
     if (!yonetici()) return;
     if (mod) yonetimModu = mod;
     veriGirisi = false;
-    const adres = yonetimModu === "ayarlar" ? "#ayarlar" : "#uyeler";
+    const adres = { ayarlar: "#ayarlar", veri: "#veri-girisi" }[yonetimModu] || "#uyeler";
     if (location.hash !== adres) history.replaceState(null, "", adres);
     goster("yonetim");
     $("#yonetim").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -2134,6 +2137,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         ${tg.filter((t) => /^TG Ba/i.test(t.unvan || "")).map((t) => `<p class="ipucu">🔑 <b>${kac(t.ad)}</b> (TG Başkanı) bilgisayarda kendi kodunu yazar: <code>${kac(t.kod)}</code></p>`).join("")}
         <div data-pc-linkler><p class="ipucu">Yükleniyor…</p></div>
       </div>
+      </div>
+
+      <div data-bolum="ayar" hidden>
       <details class="ayar-kutu"><summary>🚶 Devriye mesai saatleri</summary>
         <p class="ipucu">Müdür ve şef devriyeyi yalnızca bu saatler arasında başlatabilir.</p>
         <form class="ayar-form" data-ayar-form="devriye">
@@ -2230,12 +2236,15 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </details>
       </div>
       </div>`;
+    if (yonetimModu === "veri") {
+      $("#yonetim").innerHTML = `<div class="ayar-ekran"><h2 class="ayar-ekran-baslik">✏️ Veri girişi</h2>
+        <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
+        <div class="veri-tuslari">${veriTuslariHtml()}</div></div>`;
+      return;
+    }
     if (yonetimModu === "ayarlar") {
       const kap = document.createElement("div"); kap.className = "ayar-ekran";
-      kap.innerHTML = `<h2 class="ayar-ekran-baslik">✏️ Veri girişi</h2>
-        <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
-        <div class="veri-tuslari">${veriTuslariHtml()}</div>
-        <h2 class="ayar-ekran-baslik">⚙️ Ayarlar</h2>
+      kap.innerHTML = `<h2 class="ayar-ekran-baslik">⚙️ Ayarlar</h2>
         <p class="ipucu ayar-ust">Bir tuşa dokunun, ayar tuşların altında açılır; yeniden dokununca kapanır.</p>
         <div class="veri-tuslari ayar-tuslari" data-ayar-tuslari></div>`;
       for (const x of [...$("#yonetim").querySelectorAll("[data-bolum=ayar]")]) { x.hidden = false; kap.append(x); }
@@ -3661,7 +3670,7 @@ ${TG_ADRESI}`;
       </div>` : ""}`;
     }
     // Restoran ve Muhasebe: paylaşımlar (en yenisi üstte) önce, yeni paylaşım penceresi en altta
-    const onayNotu = v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
+    const onayNotu = v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Veri Girişi).</button>` : "";
     // Sporkent 87 / Restoran Ödeme Tablosu: yenisi gelince öncekiler silinir (2026-12-01)
     const yenileNotu = b === "muhasebe" && !masraf && v.yonetir ? `<p class="ipucu tablo-yenile">♻️ Yeni tablo paylaştığınızda öncekiler herkesin ekranından kendiliğinden silinir; yalnız en son tablo görünür.</p>` : "";
     $("#" + b).innerHTML = b === "duyuru" ? onayNotu + form + siparis + liste : siparis + liste + yenileNotu + form;
@@ -3704,7 +3713,7 @@ ${TG_ADRESI}`;
           <button type="submit" class="sohbet-gonder" aria-label="Gönder">${SIMGE.gonder}</button>
         </div>
       </form>` : "";
-    const onayNotu = b === "duyuru" && v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Ayarlar ve Veri Girişi).</button>` : "";
+    const onayNotu = b === "duyuru" && v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Veri Girişi).</button>` : "";
     $("#" + b).innerHTML = `${ust}${onayNotu}<div class="wa-sayfa">
       <div class="sohbet-liste wa-kanal">${balonlar}</div>
       ${kutu}
@@ -4593,7 +4602,7 @@ ${TG_ADRESI}`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, plakalar: () => plakalarAc(), yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, plakalar: () => plakalarAc(), yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     veriGirisi = false;
@@ -4650,6 +4659,7 @@ ${TG_ADRESI}`;
     // Üyeler ve Ayarlar yalnızca YK Başkanında; onay bekleyen üye varsa sayısı yazar
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=ayarlar]").hidden = !yonetici();
+    $("#ana-kutular [data-ac=veri]").hidden = !yonetici();
     // TG Başkanı ve TG üyeleri (2026-12-01, kullanıcı isteği): YK gibi tek bir Temsilciler Grubu tuşu; TG tuşları onun içinde.
     // Denetim Kurulu üyelerinde tuşlar eskisi gibi ana ekranda.
     const tgUyesi = oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || "");
@@ -4727,6 +4737,8 @@ ${TG_ADRESI}`;
         || k.querySelector(".parsel-yazi b, .parsel-yazi")?.firstChild?.textContent || k.textContent).trim();
       const kalan = [...kutular.children].filter((k) => k.classList.contains("ana-kutu") && !sabit.has(k) && !k.matches(".ak-yakinlar, .ak-kayitonay"));
       kutular.append(...kalan.sort((x, y) => kutuAdi(x).localeCompare(kutuAdi(y), "tr")));
+      // YK Başkanının yönetim tuşları her zaman en altta (2026-12-15, YK Başkanı isteği)
+      kutular.append(...["rapor", "uyeler", "ayarlar", "veri"].map((k) => kutular.querySelector(`[data-ac=${k}]`)));
     }
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay):not(.tg-cift)")].filter((k) => !k.hidden);
@@ -4746,7 +4758,7 @@ ${TG_ADRESI}`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", plakalar: "plakalar", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", plakalar: "plakalar", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -6446,7 +6458,7 @@ ${f.ham.value.trim()}`;
     if (location.hash !== adres) history.replaceState(history.state, "", adres);
     goster("mistakip");
     if (!misVeri) $("#mistakip").innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { misVeri = await api("mis_takip", misAy ? { ay: misAy } : {}); misAy = misVeri.ay; misCiz(); }
+    try { misVeri = await api("mis_takip", misAy ? { ay: misAy } : {}); misAy = misVeri.ay; if (Array.isArray(misVeri.geciken)) misGecikenIsle(misVeri.geciken); misCiz(); }
     catch (e) { $("#mistakip").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   const misAylarYaz = (aylar) => !aylar?.length ? "Her ay" : aylar.map((a) => AYLAR[a - 1]).join(", ");
@@ -6455,7 +6467,9 @@ ${f.ham.value.trim()}`;
   // "Yapıldı"yı yalnız muhasebe ve müdür işaretler. Son günden 1 gün önce sabah 09.00'da hatırlatma gider (sunucuda).
   function misCiz() {
     const v = misVeri, buAy = v.bugun.slice(0, 7), k = $("#mistakip"), duzen = v.duzenler;
-    const tarihli = v.tum_odemeler ? misBirlesik(v, v.odemeler) : v.odemeler.map((x) => ({ ...x, ay: x.anahtar || v.ay }));
+    // Geçen aydan yapılmadan kalan işler en üstte görünür: tuşu yakan her iş listede de olsun (2026-12-15)
+    const devreden = v.ay === buAy ? (v.geciken || []).filter((x) => x.son_gun.slice(0, 7) < buAy).map((x) => ({ ...x, ay: x.anahtar })) : [];
+    const tarihli = [...devreden, ...(v.tum_odemeler ? misBirlesik(v, v.odemeler) : v.odemeler.map((x) => ({ ...x, ay: x.anahtar || v.ay })))];
     const tarihsiz = v.rutin.map((x) => ({ kod: x.kod, ad: x.metin, ay: v.ay, yapildi_at: x.yapildi_at, yapan: x.yapan, tarihsiz: true }));
     const buAyki = [...v.odemeler, ...v.rutin], yapilan = buAyki.filter((x) => x.yapildi_at).length;
     const durum = (x) => {
@@ -7787,10 +7801,83 @@ ${f.ham.value.trim()}`;
     } finally { d.disabled = false; d.textContent = "Gönder"; }
   });
 
+  // ---------- Telefonun Paylaş menüsünden gelen dosya (2026-12-15, YK Başkanı isteği; yalnız Android) ----------
+  // sw.js dosyayı geçici saklar; burada yeri seçilir ve o bölümün yazma kutusuna konur. Gönder'e basılmadan hiçbir şey paylaşılmaz.
+  let paylasilanlar = [], paylasilanSec = 0, paylasilanAdres = null;
+  async function paylasilanOku() {
+    const l = [];
+    try {
+      const c = await caches.open("sk-durum");
+      for (const k of await c.keys()) {
+        if (!k.url.includes("/paylasilan-")) continue;
+        const r = await c.match(k);
+        if (Date.now() - Number(r.headers.get("X-An")) < 3600e3) l.push(new File([await r.blob()], decodeURIComponent(r.headers.get("X-Ad") || "dosya"), { type: r.headers.get("Content-Type") || "" }));
+        else await c.delete(k);
+      }
+    } catch {}
+    return l;
+  }
+  async function paylasilanSil() {
+    try { const c = await caches.open("sk-durum"); for (const k of await c.keys()) if (k.url.includes("/paylasilan-")) await c.delete(k); } catch {}
+  }
+  function paylasilanYerler(f) {
+    const rol = oturum?.rol, tur = dosyaTuru(f), y = [];
+    if (!tur) return y;
+    if (toplantiGorur()) y.push(["tgsohbet", "💬", "TG Sohbeti", "Temsilciler Grubu görür"]);
+    if (["baskan", "yonetim", "animator"].includes(rol)) y.push(["duyuru", "📢", "Duyurular", rol !== "animator" ? "Bütün ortaklar görür" : "YK Başkanının onayına gider"]);
+    if (["baskan", "restoran"].includes(rol)) y.push(["restoran", "🍽️", "Restoran Duyuruları", "Bütün ortaklar görür"], ["menu", "📋", "Restoran Menüsü", "Bütün ortaklar görür"]);
+    if (tur === "gorsel" && yeniGirebilir()) y.push(["saha", "🛠️", "Saha Takip", "Yeni kayıt açılır, resim eklenir"]);
+    if (tur === "gorsel" && yonetimIsiGirebilir()) y.push(["yksaha", "🔒", "YK Saha Takip", "Yeni YK iş emri açılır, resim eklenir"]);
+    return y;
+  }
+  async function paylasilanAc() {
+    goster("paylasilan");
+    paylasilanlar = await paylasilanOku(); paylasilanSec = 0;
+    if (!paylasilanlar.length) { anaAc(); return mesaj("Paylaşılan dosya bulunamadı. Lütfen yeniden paylaşın."); }
+    paylasilanCiz();
+  }
+  function paylasilanCiz() {
+    const f = paylasilanlar[paylasilanSec], tur = dosyaTuru(f), yerler = paylasilanYerler(f);
+    if (paylasilanAdres) URL.revokeObjectURL(paylasilanAdres);
+    paylasilanAdres = URL.createObjectURL(f);
+    const n = paylasilanlar.length;
+    $("#paylasilan").innerHTML = `<div class="kart paylasilan-kart">
+      <h1>📥 Paylaşılan ${tur === "gorsel" ? "resim" : tur === "video" ? "video" : "belge"}</h1>
+      ${tur === "gorsel" ? `<img class="paylasilan-resim" src="${paylasilanAdres}" alt="Paylaşılan resim">` : tur === "video" ? `<video class="paylasilan-resim" src="${paylasilanAdres}" controls playsinline muted preload="metadata"></video>` : `<div class="paylasim-pdf">📎 ${kac(f.name)}</div>`}
+      ${n > 1 ? `<p class="ipucu">${n} dosya geldi; her seferinde biri gönderilir. Şu an ${paylasilanSec + 1}. dosya.</p><button type="button" class="ikincil" data-paylasilan-sonraki style="width:100%">Sıradaki dosyayı göster</button>` : ""}
+      ${yerler.length ? `<h2>Nereye göndermek istiyorsunuz?</h2>
+      <div class="paylasilan-yerler">${yerler.map(([k, e, ad, alt]) => `<button type="button" class="kisi-alt-tus" data-paylasilan-yer="${k}"><span>${e}</span><b>${ad}</b><small>${alt}</small></button>`).join("")}</div>
+      <p class="ipucu">Bölüm açılınca dosya hazır olur. Siz Gönder'e basmadan paylaşılmaz.</p>` : `<p class="hata">Bu dosyayı gönderebileceğiniz bir bölüm yok.</p>`}
+      <button type="button" class="ikincil" data-paylasilan-vazgec style="width:100%">Vazgeç</button></div>`;
+  }
+  // Dosyayı bölümün kendi dosya seçme kutusuna koyar: önizleme, boyut sınırı ve gönderme o bölümdeki gibi çalışır
+  function dosyaKoy(girdi, f) {
+    if (!girdi) return mesaj("Dosya eklenemedi. Lütfen bölümdeki ataç tuşuyla ekleyin.");
+    const d = new DataTransfer(); d.items.add(f); girdi.files = d.files;
+    girdi.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  $("#paylasilan").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-paylasilan-vazgec]")) { await paylasilanSil(); return anaAc(); }
+    if (e.target.closest("[data-paylasilan-sonraki]")) { paylasilanSec = (paylasilanSec + 1) % paylasilanlar.length; return paylasilanCiz(); }
+    const b = e.target.closest("[data-paylasilan-yer]"); if (!b) return;
+    const f = paylasilanlar[paylasilanSec], yer = b.dataset.paylasilanYer;
+    if (paylasilanlar.length === 1) await paylasilanSil();
+    history.replaceState(null, "", "#ana");
+    history.pushState({ ana: 1 }, "", "#" + { tgsohbet: "tg-sohbet", duyuru: "duyuru", restoran: "restoran", menu: "restoran", saha: "saha", yksaha: "yk-saha" }[yer]);
+    if (yer === "tgsohbet") { await tgSohbetAc(); return dosyaKoy($("#sohbet-form input[type=file]"), f); }
+    if (yer === "saha" || yer === "yksaha") { yeniFormAc(yer === "saha" ? "genel" : "yonetim"); return dosyaKoy($("#yeni-galeri"), f); }
+    veriGirisi = true;
+    if (yer !== "duyuru") restoranSekme = yer === "menu" ? "menu" : "duyuru";
+    const bolum = yer === "duyuru" ? "duyuru" : "restoran";
+    await paylasimAc(bolum);
+    dosyaKoy($(`#${bolum} [data-paylasim-form] [data-paylasim-dosya]`), f);
+  });
+
   // Bildirime dokununca ilgili kayıt açılsın (uygulama zaten açıkken de)
   window.addEventListener("hashchange", async () => {
     if (!onayli()) return;
     if (location.hash === "#ana") return anaAc();
+    if (location.hash === "#paylasilan") return paylasilanAc();
     if (location.hash === "#parsel") return parselAc();
     if (location.hash === "#yakinlar") return yakinlarAc();
     if (location.hash === "#plaka") return plakaAc();
@@ -7801,6 +7888,7 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#sokak-numaralari" && $("#ekran-sokaklar").hidden) return sokaklarAc();
     if (location.hash === "#uyeler") return yonetimAc("uyeler");
     if (location.hash === "#ayarlar") return yonetimAc("ayarlar");
+    if (location.hash === "#veri-girisi") return yonetimAc("veri");
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc("yk");

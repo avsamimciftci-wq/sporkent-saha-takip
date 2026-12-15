@@ -3293,7 +3293,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ek = (kod: string, an = ay) => { const x = d.get(an + "|" + kod); return { yapildi_at: x?.yapildi_at ?? null, yapan: x?.yapildi_at ? x?.yapan ?? null : null }; };
       // Sonraki aylara ait "yapıldı" işaretleri: birleşik listede ileri tarihli kalemler için
       const { data: ileri } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at, yapan").gt("ay", ay + "-99").not("yapildi_at", "is", null).limit(500);
-      return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan", ileri_isaretler: ileri ?? [],
+      return { ay, bugun: sonGun(new Date(), 0), isaretler: MIS_ISARETLEYEN.includes(rol), duzenler: rol === "baskan", ileri_isaretler: ileri ?? [], geciken: await misGecikenler().catch(() => undefined),
         odemeler: misOdemeleri(ay, kalemler).map((o) => ({ ...o, ...ek(o.kod, o.anahtar) })),
         // YK Başkanı düzenleme formu için her işin tekrar bilgisi
         kalem_bilgi: rol === "baskan" ? Object.fromEntries(kalemler.map((k) => [k.kod, { ad: k.ad, gun: k.gun, ayin_sonu: k.ayin_sonu, aylar: k.aylar ?? [], yil: k.yil, hafta_gunu: k.hafta_gunu, saat: k.saat }])) : undefined,
@@ -4302,10 +4302,10 @@ const ayGecerli = (ay: unknown) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ay ?? "
 const misPeriyot = (aylar: number[] | null, yil?: number | null, hafta?: number | null) => hafta ? `Her hafta ${MIS_GUN_ADI[hafta - 1]}` : yil ? `Yalnız ${yil}${aylar?.length ? " " + aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ") : ""} (bir kez)`
   : !aylar?.length ? "Her ay" : aylar.length === 1 ? `Yılda bir (${MIS_AY_ADI[aylar[0] - 1]})` : aylar.map((a) => MIS_AY_ADI[a - 1]).join(", ");
 async function misKalemleri(tur?: "rutin" | "odeme") {
-  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira, hafta_gunu, saat").order("sira").order("created_at");
+  let q = db.from("muhasebe_kalemleri").select("kod, tur, ad, gun, ayin_sonu, aylar, yil, onceden, sira, hafta_gunu, saat, created_at").order("sira").order("created_at");
   if (tur) q = q.eq("tur", tur);
   const { data, error } = await q; if (error) throw error;
-  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number; hafta_gunu: number | null; saat: string | null }[];
+  return (data ?? []) as { kod: string; tur: string; ad: string; gun: number | null; ayin_sonu: boolean; aylar: number[] | null; yil: number | null; onceden: number | null; sira: number; hafta_gunu: number | null; saat: string | null; created_at: string }[];
 }
 function misOdemeleri(ay: string, kalemler: Awaited<ReturnType<typeof misKalemleri>>) {
   const [y, m] = ay.split("-").map(Number);
@@ -4361,12 +4361,14 @@ async function misGecikmeBildir() {
 async function misGecikenler() {
   const bugun = sonGun(new Date(), 0), simdi = trSaat(), kalemler = await misKalemleri();
   const [y, m] = bugun.split("-").map(Number), gecenAy = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
-  const gecen = [gecenAy, bugun.slice(0, 7)].flatMap((ay) => misOdemeleri(ay, kalemler))
+  // İş programa eklenmeden önceki tarihler gecikme sayılmaz (2026-12-15: aralıkta eklenen işin kasım günü tuşu yakıyordu)
+  const eklendi = new Map(kalemler.map((k) => [k.kod, sonGun(k.created_at, 0)]));
+  const gecen = [gecenAy, bugun.slice(0, 7)].flatMap((ay) => misOdemeleri(ay, kalemler)).filter((o) => o.son_gun >= (eklendi.get(o.kod) ?? ""))
     .filter((o) => o.son_gun < bugun || (o.son_gun === bugun && misBildirimSaati(o.saat) <= simdi));
   if (!gecen.length) return [];
   const { data } = await db.from("muhasebe_is_takip").select("ay, kalem, yapildi_at").in("ay", [...new Set(gecen.map((o) => o.anahtar))]).in("kalem", [...new Set(gecen.map((o) => o.kod))]);
   const yapildi = new Set((data ?? []).filter((x: any) => x.yapildi_at).map((x: any) => x.ay + "|" + x.kalem));
-  return gecen.filter((o) => !yapildi.has(o.anahtar + "|" + o.kod)).map((o) => ({ kod: o.kod, anahtar: o.anahtar, ad: o.ad }));
+  return gecen.filter((o) => !yapildi.has(o.anahtar + "|" + o.kod)).map((o) => ({ kod: o.kod, anahtar: o.anahtar, ad: o.ad, son_gun: o.son_gun, saat: o.saat, periyot: o.periyot }));
 }
 // Hatırlatma: son günden "önceden" gün önce (varsayılan 1). Hatırlatma günü geçtikten sonra eklenen iş de son güne kadar bir kez hatırlatılır.
 async function misOdemeHatirlat() {
