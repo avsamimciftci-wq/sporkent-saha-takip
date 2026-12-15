@@ -572,7 +572,7 @@
   function sesAc() {
     try {
       sesBaglam = sesBaglam || new (window.AudioContext || window.webkitAudioContext)();
-      if (sesBaglam.state === "suspended") sesBaglam.resume();
+      if (sesBaglam.state !== "running") sesBaglam.resume(); // iPhone arka plandan dönünce "interrupted" der
     } catch {}
   }
   // Ekran birkaç kez yanıp söner (uygulama açıkken gelen yeni iş / iş emri)
@@ -582,13 +582,21 @@
     f.addEventListener("animationend", () => f.remove());
     document.body.appendChild(f);
   }
+  // Sohbet ekranı açıkken gelen mesaj: kısa iki nota, kısa titreşim
+  function sesKisa() {
+    try { navigator.vibrate?.([120, 60, 120]); } catch {}
+    notaCal([[880, 0], [1175, 0.14]]);
+  }
   function sesCal(herkeseFlas = false, flas = true) {
     // Ekran yanıp sönmesi müdür ve şefte; YK cevabı gelince herkeste
     if (flas && (herkeseFlas || ["mudur", "sef"].includes(oturum?.rol))) ekranFlas();
     try { navigator.vibrate?.([500, 150, 500, 150, 500, 150, 800]); } catch {}
+    notaCal([[880, 0], [1175, 0.18], [880, 0.5], [1175, 0.68]]);
+  }
+  function notaCal(notalar) {
     if (!sesBaglam) return;
     const t = sesBaglam.currentTime;
-    for (const [frek, bas] of [[880, 0], [1175, 0.18], [880, 0.5], [1175, 0.68]]) {
+    for (const [frek, bas] of notalar) {
       const o = sesBaglam.createOscillator(), g = sesBaglam.createGain();
       o.frequency.value = frek; o.type = "sine";
       g.gain.setValueAtTime(0.0001, t + bas);
@@ -1823,7 +1831,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     return r;
   }
 
-  let swHazir = false;
+  let swHazir = false, temizleZamani = null;
   async function basla() {
     if (!swHazir && "serviceWorker" in navigator) {
       swHazir = true;
@@ -1838,7 +1846,14 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         if (!onayli()) return durumKontrol();
         // Uygulama önündeyken gelen bildirim zaten ekranda açılıyor; çubukta ve simgede birikmesin
         // Duyuru ve restoran bildirimi çubukta kalır: paylaşan kişi de bildirimin geldiğini görür
-        if (!document.hidden && !["duyuru", "restoran"].includes(e.data.sayfa)) bildirimleriTemizle();
+        // Bildirim hemen kapatılırsa telefonun sesi de kesilir (2026-12-15, TG Sohbeti sessiz geliyordu): iş kayıtlarında sesi
+        // yenilikKontrol çalar; ötekilerde uygulama da ses verir ve telefonun bildirimi birkaç saniye çubukta kalır
+        if (!document.hidden && !["duyuru", "restoran"].includes(e.data.sayfa)) {
+          const sohbetAcik = e.data.sayfa === "tg-sohbet" && !$("#ekran-tgsohbet").hidden;
+          if (!e.data.sayfa) bildirimleriTemizle();
+          else if (sohbetAcik) { sesKisa(); bildirimleriTemizle(); } // sohbet zaten önünde: kısa ses yeter
+          else { sesCal(false, false); clearTimeout(temizleZamani); temizleZamani = setTimeout(() => { if (!document.hidden) bildirimleriTemizle(); }, 6000); }
+        }
         if (e.data.sayfa === "uyeler") yonetimAc("uyeler");
         else if (e.data.sayfa === "smskod") { if (!$("#ekran-smskod").hidden) smsKodlariAc(); else yenile(); }
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
