@@ -1047,7 +1047,7 @@ async function muavinYukleme(g: any, ip: string) {
     const ad = temiz(g.ad, 60) || "Muhasebe-İletişim";
     const { error } = await db.from("muavin_bilgisayarlar").insert({ anahtar_ozet: await anahtarOzeti(anahtar), ad, baglayan: k0.ad ?? null });
     if (error) throw error;
-    await bildir(["baskan"], "💻 Muhasebe-İletişim bağlandı", `${k0.ad ?? ""} bir bilgisayarı hesap özeti göndermek için bağladı. İstemezseniz Muhasebe › Hesap Özetleri'nden kaldırabilirsiniz.`, { sayfa: "muavinler" }).catch(() => {});
+    await bildir(["baskan"], "💻 Muhasebe-İletişim bağlandı", `${k0.ad ?? ""} bir bilgisayarı hesap özeti göndermek için bağladı. İstemezseniz Üyeler ve Davet › Muhasebe-İletişim Programını Bağlama Linki'nden kaldırabilirsiniz.`, { sayfa: "muavinler" }).catch(() => {});
     return { anahtar, ad: k0.ad, mevcut: await muavinMevcut() };
   }
   let k: any;

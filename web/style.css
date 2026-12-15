@@ -2757,3 +2757,5 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 /* Bakılınca silinen kayıtlar (2026-12-15) */
 .silinir-not { display: block; margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; background: #fff4d6; color: #5a3f00; font-size: 15px; line-height: 1.4; }
 .borc-uyari .ana-dugme { display: block; width: 100%; margin-top: 10px; }
+.uye-sekme.sekme-bagla { background: #c9e3d3; color: #1f4e45; }
+.uye-panel.sekme-bagla { border-color: #c9e3d3; }
