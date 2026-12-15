@@ -426,6 +426,9 @@ body.menulu .mesaj { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .iletisim-satir:active { background: var(--yesil-acik); }
 .iletisim-ikon { flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; }
 .iletisim-ikon.ara { background: #e3f4ea; }
+.iletisim-ikon.iban { background: #efe9fb; }
+button.iletisim-satir { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.iletisim-satir b.iban-no { font-size: clamp(10px, calc((100vw - 136px) / 16.4), 20px); white-space: nowrap; letter-spacing: -.2px; }
 .iletisim-ikon.posta { background: #e3f2fd; }
 .iletisim-ikon.site { background: #fef0db; }
 .iletisim-ikon.insta { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }

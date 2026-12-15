@@ -1958,7 +1958,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"], ["plakalar", "🚘", "Plaka Bildirimleri"]];
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği); liste muhasebenin ana ekranında durur
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
   const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
     ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
@@ -4602,6 +4602,12 @@ ${TG_ADRESI}`;
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
   }
+  // Kooperatifin IBAN'ı: dokununca kopyalanır
+  $("#ekran-iletisim").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-iban]"); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.iban); mesaj("IBAN kopyalandı. Banka uygulamanıza yapıştırabilirsiniz."); }
+    catch { mesaj("IBAN kopyalanamadı. Lütfen numarayı elle yazın."); }
+  });
   const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, plakalar: () => plakalarAc(), yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
@@ -4743,7 +4749,9 @@ ${TG_ADRESI}`;
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay):not(.tg-cift)")].filter((k) => !k.hidden);
     gorunen.forEach((k, i) => k.classList.toggle("tam", i === gorunen.length - 1 && gorunen.length % 2 === 1));
-    for (const [kutu, rozet] of [["saha", "#saha-rozet"], ["yonetim", "#yk-rozet"]]) {
+    // Yönetim Kurulu tuşunda yapılmamış iş sayısı yazmaz (2026-12-15, YK Başkanı isteği)
+    $("#ana-kutular [data-ac=yonetim] small").textContent = "";
+    for (const [kutu, rozet] of [["saha", "#saha-rozet"]]) {
       const r = $(rozet), k = $(`#ana-kutular [data-ac=${kutu}] small`);
       if (k) k.textContent = r && !r.hidden && r.textContent ? r.textContent : "";
     }
