@@ -2709,33 +2709,13 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
   background-size: 22px 22px, 13px 13px; background-position: 0 0, 7px 9px; background-attachment: fixed; }
 .wa-sayfa { border-radius: 0; box-shadow: none; background: none; }
 
-/* Plaka Bildirimi: ruhsat / kiralama belgesi fotoğrafı ve kayıtlı plakalar (2026-12-14) */
-.plaka-belge-dugmeler { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; }
-.plaka-belge-dugme { display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; font-size: 17px; border-radius: 14px; cursor: pointer; }
-.plaka-belge-onizleme { display: flex; flex-wrap: wrap; gap: 10px; }
-.plaka-belge-onizleme figure { position: relative; margin: 0; }
-.plaka-belge-onizleme img { width: 130px; height: 100px; object-fit: cover; border-radius: 10px; border: 2px solid var(--cizgi); display: block; }
-.plaka-belge-onizleme button { position: absolute; top: -8px; right: -8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #c62828; color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
-.plaka-kayitli h3 { margin: 0 0 8px; font-size: 19px; color: var(--yesil); }
-.plaka-kayitli .plaka-satir { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--cizgi); }
-.plaka-kayitli .plaka-satir:first-of-type { border-top: 0; }
-.plaka-kayitli .plaka-yazi { flex: 1; min-width: 0; }
-.plaka-kayitli .plaka-yazi b { display: inline-block; font-size: 22px; letter-spacing: 2px; padding: 2px 10px; border: 2px solid #1b2421; border-left: 12px solid #1e4fb5; border-radius: 6px; background: #fff; color: #111; }
-.plaka-kayitli .plaka-yazi small { display: block; margin-top: 4px; color: var(--soluk, #666); font-size: 15px; }
-.plaka-sil-dugme { background: #ffebee; color: #c62828; border: 2px solid #ef9a9a; border-radius: 12px; padding: 10px 14px; font-size: 16px; font-weight: 800; white-space: nowrap; cursor: pointer; }
-.plaka-dolu-uyari { background: #fff3e0; border: 2px solid #ffb74d; color: #6d3f00; border-radius: 12px; padding: 12px 14px; font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+/* Plaka Bildirimi: e-posta ile (2026-12-15) */
+.plaka-belge-not { display: grid; gap: 4px; padding: 12px; margin: 6px 0 14px; border-radius: 12px; background: #fff4d6; color: #5a3f00; border: 1.5px solid #e8c46a; font-size: 16px; }
+.plaka-sonra h2 { margin-top: 0; } .plaka-sonra ol { padding-left: 24px; font-size: 18px; line-height: 1.5; } .plaka-sonra li { margin-bottom: 8px; }
+.plaka-sonra .ana-dugme, .plaka-sonra > .ikincil, .plaka-acilmadi .ikincil { display: block; width: 100%; text-align: center; text-decoration: none; margin-top: 10px; box-sizing: border-box; }
+.plaka-acilmadi { margin: 14px 0; } .plaka-acilmadi summary { font-weight: 700; cursor: pointer; padding: 8px 0; } .plaka-acilmadi pre { white-space: pre-wrap; font: inherit; font-size: 15px; padding: 10px; border-radius: 10px; background: #f1f3f2; color: #222; user-select: text; }
 
 /* Plaka Bildirimleri (YK Başkanı, muhasebe) */
-.plk-ara { display: block; margin: 10px 0 14px; font-size: 1.05rem; }
-.plk-ara input { width: 100%; font-size: 1.2rem; padding: 12px; margin-top: 6px; box-sizing: border-box; }
-.plk-kart { margin-bottom: 12px; }
-.plk-silindi { opacity: .75; border-left: 6px solid #c62828; }
-.plk-ust { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 1.1rem; }
-.plk-plaka { font: 700 1.35rem/1 monospace; background: #fff; color: #111; border: 3px solid #111; border-left: 14px solid #1d4ed8; border-radius: 6px; padding: 6px 10px; letter-spacing: 1px; }
-.plk-silindi .plk-plaka { text-decoration: line-through; }
-.plk-bilgi { font-size: 1.05rem; margin: 4px 0; }
-.plk-belgeler { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.plk-belgeler img { width: 130px; height: 95px; object-fit: cover; border-radius: 8px; border: 1px solid #ccc; }
 
 /* Kişiye özel link (2026-12-14) */
 .kl-aciklama { display: block; margin: 4px 0 10px; line-height: 1.4; }
@@ -2774,3 +2754,6 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 /* Paylaş menüsünden gelen dosya */
 .paylasilan-resim { display: block; width: 100%; max-height: 38vh; object-fit: contain; border-radius: 12px; background: #eef1f0; margin: 8px 0; }
 .paylasilan-yerler { display: grid; gap: 8px; margin: 8px 0; }
+/* Bakılınca silinen kayıtlar (2026-12-15) */
+.silinir-not { display: block; margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; background: #fff4d6; color: #5a3f00; font-size: 15px; line-height: 1.4; }
+.borc-uyari .ana-dugme { display: block; width: 100%; margin-top: 10px; }

@@ -346,7 +346,7 @@
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip", "plakalar"];
+  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -375,7 +375,7 @@
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
     for (const e of document.querySelectorAll(".ekran")) e.hidden = e.id !== "ekran-" + ad;
     kullanimSay(ad);
-    const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"], plakalar: ["plaka"] }[ad];
+    const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
     if (ad === "ana" && yenilikHazir) setTimeout(yenilikKontrol, 0); // ana sayfada görülmemiş yenilik varsa pencere hep önde
     if (bolumTip && onayli() && yenilikHazir) yenilikIsaretle((y) => bolumTip.includes(y.tip));
     document.documentElement.classList.toggle("ana-acik", ad === "ana");
@@ -410,6 +410,7 @@
       if (r.varsayilan_sure) varsSure = r.varsayilan_sure;
       cevapKisiler = r.cevapKisiler || [];
       parsel = r.parsel || null; sakla.koy("sk_parsel", parsel);
+      ortakTelAl();
       if (!$("#ekran-parsel").hidden) parselCiz();
       const oncekiYakin = bekleyenYakinlar.length;
       bekleyenYakinlar = r.bekleyenYakinlar || [];
@@ -481,7 +482,7 @@
     onay: ["⏳", "Onayınızı bekleyen kayıt", "onay"], sorun: ["🛠️", "Yeni sorun", "saha"], emir: ["🔒", "Yeni YK iş emri", "yk"], yapildi: ["✅", "İş yapıldı", "yapildi"],
     cevap: ["💬", "Yeni cevap", "cevap"], gecikti: ["⚠", "Süresinde yapılmadı", "gecikti"], yakin: ["👨‍👩‍👧", "Onayınızı bekleyen ortak yakını", "onay"],
     duyuru: ["📢", "Yeni duyuru", "duyuru"], restoran: ["🍽️", "Restoran", "restoran"], muhasebe: ["🧾", "Muhasebe", "muhasebe"], aidat: ["💳", "Aidat bilgisi eklendi", "aidat"], program: ["📅", "İş programına eklendi", "program"],
-    uyebekler: ["👤", "Onay bekleyen üye", "onay"], uye: ["🎉", "Programa yeni katılım", "uye"], plaka: ["🚗", "Plaka bildirimi", "plaka"], devriye: ["🚶", "Devriye tamamlandı", "devriye"],
+    uyebekler: ["👤", "Onay bekleyen üye", "onay"], uye: ["🎉", "Programa yeni katılım", "uye"], devriye: ["🚶", "Devriye tamamlandı", "devriye"],
   };
   const YENILIK_AC = { duyuru: "duyuru", restoran: "restoran", muhasebe: "muhasebe", aidat: "aidat", uyebekler: "uyeler", uye: "uyeler", yakin: "yakinlar" };
   // Bir kaydın yenilikleri; kişinin kendi yaptığı iş kendisine yenilik sayılmaz
@@ -564,7 +565,6 @@
       if (y.tip === "cevap") setTimeout(() => $(".yk-cevaplar")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
     } else if (y.tip === "program") programAc();
     else if (y.tip === "devriye") gorevlerAc("gunluk");
-    else if (y.tip === "plaka") plakalarAc();
     else if (YENILIK_AC[y.tip]) MODUL_AC[YENILIK_AC[y.tip]]();
   });
 
@@ -1388,7 +1388,7 @@ Köksal YILMAZ
 
   // ---------- Giriş / onay bekleme / çıkış ----------
   function cikisYap() {
-    oturum = null; sakla.sil("sk_oturum"); sakla.sil("sk_abone"); sakla.sil("sk_gorulen"); sunucuYenilik = []; duyurulan.clear(); $("#yenilik").hidden = true; sakla.sil("sk_parsel"); parsel = null;
+    oturum = null; sakla.sil("sk_oturum"); sakla.sil("sk_abone"); sakla.sil("sk_gorulen"); sakla.sil("sk_ortak_tel"); sunucuYenilik = []; duyurulan.clear(); $("#yenilik").hidden = true; sakla.sil("sk_parsel"); parsel = null;
     kayitlar = []; bekleyenSayisi = 0; clearInterval(bekleZamani); girisEkrani(); goster("giris");
   }
 
@@ -1848,7 +1848,6 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "yk-toplanti") { if (!$("#ekran-yktoplanti").hidden) ykToplantiAc(); else ykRozetYenile(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
-        else if (e.data.sayfa === "plakalar") { if (!$("#ekran-plakalar").hidden) plakalarAc(); else yenile(); }
         else if (e.data.sayfa === "program") { if (!$("#ekran-program").hidden) programAc(); }
         else if (e.data.sayfa === "faaliyet") { if (yonetici()) faaliyetAc(); }
         else if (["duyuru", "restoran", "muhasebe"].includes(e.data.sayfa)) { if (!$("#ekran-" + e.data.sayfa).hidden) paylasimAc(e.data.sayfa); else yenile(); }
@@ -1896,7 +1895,6 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#parsel") return parselAc();
     if (location.hash === "#yakinlar") return yakinlarAc();
     if (location.hash === "#plaka") return plakaAc();
-    if (location.hash === "#plakalar") return plakalarAc();
     if (location.hash === "#restoran") return restoranAc();
     if (location.hash === "#muhasebe" && MUHASEBE_GOREN.includes(oturum?.rol)) return muhasebeAc();
     if (location.hash === "#duyuru") return duyuruAc();
@@ -1958,7 +1956,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği); liste muhasebenin ana ekranında durur
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği)
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
   const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
     ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
@@ -1982,8 +1980,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   });
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
-    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc(), yasam: () => yasamAc(), plakalar: () => plakalarAc() };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari", yasam: "site-yasam", plakalar: "plakalar" };
+    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc(), yasam: () => yasamAc() };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari", yasam: "site-yasam" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -2153,7 +2151,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <div data-ayar-servis></div>
       </details>
       <details class="ayar-kutu" data-ayar-ortak><summary>👥 Ortak bilgileri (Excel)</summary>
-        <p class="ipucu">Kooperatifin ortak Excel'i (Muhasebe-İletişim'in kullandığı dosya). Program, katılmak isteyen ortağın bilgilerini bu listeyle doğrular. Dosyadan yalnızca <b>ortak numarası, ad, soyad ve telefonlar</b> alınır; TC kimlik no, doğum tarihi, adres, e-posta gibi öbür sütunlar okunmaz ve hiçbir yere gönderilmez. Bu bilgiler de sunucuda okunamayan özetler olarak saklanır. Excel'de değişiklik olunca yeni dosyayı buradan ekleyin.</p>
+        <p class="ipucu">Kooperatifin ortak Excel'i (Muhasebe-İletişim'in kullandığı dosya). Program, katılmak isteyen ortağın bilgilerini bu listeyle doğrular. Dosyadan yalnızca <b>ortak numarası, ad, soyad ve telefonlar</b> alınır; TC kimlik no, doğum tarihi, adres, e-posta gibi öbür sütunlar okunmaz ve hiçbir yere gönderilmez. Ad ve telefonlar sunucuda okunamayan özetler olarak durur; <b>okunur telefon listesi yalnız bu cihazda</b> saklanır. Excel'de değişiklik olunca yeni dosyayı buradan ekleyin.</p>
         <p class="ortak-durum">${ayarlar.ortak_listesi ? `✅ Son yükleme: <b>${tarihSaat(ayarlar.ortak_listesi.zaman)}</b> · ${kac(ayarlar.ortak_listesi.adet)} ortak${ayarlar.ortak_listesi.dosya ? ` · ${kac(ayarlar.ortak_listesi.dosya)}` : ""}${ayarlar.ortak_listesi.kim ? ` · ${kac(ayarlar.ortak_listesi.kim)}` : ""}` : `Şu an listede <b>${kac(ayarlar.ortak_sayisi || 0)}</b> ortak var.`}</p>
         <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-ortak-excel hidden>
         <button type="button" class="ana-dugme" data-ortak-sec>👥 Ortak bilgilerini ekle (Excel)</button>
@@ -2325,7 +2323,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       if (sira !== bdAdSira || f.alici.value.trim().replace(/\s+/g, " ") !== ad) return;
       const k = f.querySelector("[data-bd-bulunan]"); if (!k) return;
       const elle = f.telefon.value.trim() && !f.telefon.dataset.oto; // YK Başkanı telefonu kendisi yazdıysa dokunulmaz
-      const ortaklar = (r.ortaklar || []);
+      const ortaklar = (r.ortaklar || []).map((o) => ({ ...o, telefonlar: ortakTelleri(o.no) }));
       if (ortaklar.length === 1) {
         const o = ortaklar[0];
         if (!elle) bdTelKoy(f, o.telefonlar?.[0] || r.kayitli?.telefon, o.no); else f.ortak_no.value = o.no;
@@ -4129,7 +4127,7 @@ ${TG_ADRESI}`;
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler" };
-  const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün", 90: "Son 3 ay", 365: "Son 1 yıl" };
+  const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün" };
   let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
     if (!t) return "Hiç";
@@ -4160,6 +4158,7 @@ ${TG_ADRESI}`;
     $("#rapor").innerHTML = `
       <div class="rapor-donem">${Object.entries(RAPOR_DONEM).map(([g, ad]) => `<button type="button" data-rapor-gun="${g}" class="${Number(g) === v.gun ? "secili" : ""}">${ad}</button>`).join("")}</div>
       <p class="ipucu rapor-tarih">Rapor tarihi: ${tarihSaat(new Date())} · Dönem: ${RAPOR_DONEM[v.gun]}</p>
+      <p class="silinir-not">🗑️ Açılış sayıları siz baktıktan <b>1 saat sonra</b> programdan silinir ve yeniden sayılmaya başlar. Saklamak isterseniz en alttan <b>PDF olarak kaydedin</b>.</p>
       <h3 class="rapor-baslik">Kaç kişi kullanıyor?</h3>
       <div class="rapor-kutular">
         ${kutu(o.kayitli, "Kayıtlı kişi", o.bekleyen ? `+ ${o.bekleyen} onay bekliyor` : "", "kayitli")}
@@ -4181,7 +4180,7 @@ ${TG_ADRESI}`;
         <div class="rapor-bolum">
           <div class="rapor-bolum-ust"><span>${i + 1}. ${BOLUM_ADI[b.bolum] || kac(b.bolum)}</span><b>${b.acilis} açılış · ${b.kisi} kişi</b></div>
           <div class="rapor-cubuk"><i style="width:${Math.max(3, Math.round(b.acilis / enFazla * 100))}%"></i></div>
-        </div>`).join("") : `<p class="bos">Bu dönemde henüz kayıtlı kullanım yok. Sayım bu güncellemeyle başladı; birkaç gün içinde dolacak.</p>`}</div>
+        </div>`).join("") : `<p class="bos">Son baktığınızdan beri kullanım kaydı yok.</p>`}</div>
       <h3 class="rapor-baslik">Kim, ne zaman kullandı? <small>(${v.kisiler.length} kişi)</small></h3>
       <input class="rapor-ara" type="search" placeholder="🔍 İsimle ara" value="${kac(raporAra)}">
       <div class="rapor-kisiler">${kisiler.map(kisiSatir).join("") || `<p class="bos">Bulunamadı.</p>`}</div>
@@ -4272,62 +4271,25 @@ ${TG_ADRESI}`;
     const a = $("#rapor .rapor-ara"); a.focus(); a.setSelectionRange(yer, yer);
   });
 
-  // ---------- Ortak: plaka girişi talebi ----------
-  let plakaBilgi = null; // { no, tel, degisir }: kayıtta / önceki bildirimde olan ortaklık numarası ve telefon
-  let plakaDegistir = false;
+  // ---------- Ortak: plaka bildirimi (2026-12-15, YK Başkanı kararı) ----------
+  // Programda ve sunucuda hiçbir plaka bilgisi saklanmaz: form telefonda e-posta metnine çevrilir, telefonun e-posta uygulaması açılır.
+  // Ruhsat / kiralama sözleşmesini kişi e-postaya kendisi ekler. Telefon izin vermediği için ek otomatik konulamaz.
+  const PLAKA_EPOSTA = "kooperatif@sporkentsitesi.com";
+  let plakaBilgi = null; // { no, tel }: üye kaydındaki ya da bu telefonda hatırlanan ortaklık numarası ve telefon
+  let plakaDegistir = false, plakaSonMail = null;
   async function plakaAc() {
-    return anaAc(); // 2026-12-14: Plaka Bildirimi kaldırıldı; eski #plaka bağlantısı ana sayfaya döner
-    if (location.hash !== "#plaka") history.replaceState(null, "", "#plaka");
+    if (location.hash !== "#plaka") history.replaceState(history.state, "", "#plaka");
     goster("plaka");
-    plakaDegistir = false;
-    plakaBelgeler = []; plakaBelgeCiz();
-    try { plakaBilgi = await api("plaka_bilgi"); } catch { plakaBilgi = null; }
-    const f = $("#plaka-form");
-    if (plakaBilgi?.degisir) { f.daire.value = plakaBilgi.no ?? ""; f.kendi_tel.value = plakaBilgi.tel ?? ""; }
-    plakaAlanlari(); plakaKayitliCiz();
+    plakaDegistir = false; plakaSonMail = null;
+    $("#plaka-sonra").hidden = true; $("#plaka-form").hidden = false;
+    let k = {}; try { k = await api("plaka_bilgi"); } catch { /* bilinmiyorsa sorulur */ }
+    const t = sakla.al("sk_plaka_kimlik") || {};
+    plakaBilgi = { no: k.no ?? t.no ?? null, tel: k.tel ?? t.tel ?? null, sabitNo: !!k.no, sabitTel: !!k.tel };
+    const f = $("#plaka-form"); f.daire.value = plakaBilgi.no ?? ""; f.kendi_tel.value = plakaBilgi.tel ?? "";
+    plakaAlanlari();
   }
-  // Kayıtlı plakalar: ortak ve yakınları birlikte en çok 2. Dolunca form gizlenir, önce biri silinir.
-  function plakaKayitliCiz() {
-    const k = $("#plaka-kayitli"), liste = plakaBilgi?.plakalar ?? [], sinir = plakaBilgi?.sinir ?? 2, dolu = liste.length >= sinir;
-    k.hidden = !liste.length;
-    $("#plaka-form").hidden = dolu;
-    if (!liste.length) { k.innerHTML = ""; return; }
-    k.innerHTML = (dolu ? `<p class="plaka-dolu-uyari">⚠️ En çok ${sinir} araç plakası bildirebilirsiniz. Yeni bir plaka bildirmek için önce aşağıdaki plakalardan birini silin.</p>` : "")
-      + `<h3>🚗 Bildirdiğiniz plakalar (${liste.length} / ${sinir})</h3>`
-      + liste.map((p) => `<div class="plaka-satir" data-plaka-id="${kac(p.id)}"><div class="plaka-yazi"><b>${kac(p.plaka)}</b>
-        <small>${p.arac === "yakin" ? `Yakınının aracı${p.arac_sahibi ? ` · ${kac(p.arac_sahibi)}` : ""}` : "Kendi aracı"} · ${kac(tarihSaat(p.created_at))}</small></div>
-        <button type="button" class="plaka-sil-dugme" data-plaka-sil>🗑️ Sil</button></div>`).join("");
-  }
-  $("#plaka-kayitli").addEventListener("click", async (e) => {
-    const d = e.target.closest("[data-plaka-sil]"); if (!d) return;
-    const satir = d.closest("[data-plaka-id]"), plaka = satir.querySelector("b").textContent;
-    if (!confirm(`${plaka} plakası silinsin mi? Site girişindeki listeden çıkarılması için kooperatife bildirilir.`)) return;
-    d.disabled = true; d.textContent = "Siliniyor…";
-    try {
-      const r = await api("plaka_sil", { id: Number(satir.dataset.plakaId) });
-      plakaBilgi = { ...plakaBilgi, plakalar: r.plakalar ?? [] };
-      plakaKayitliCiz();
-      mesaj(`${plaka} plakası silindi. Kooperatife bildirildi; şimdi yeni plaka bildirebilirsiniz.`);
-    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "🗑️ Sil"; }
-  });
-  // Ruhsat / kiralama belgesi fotoğrafları (en çok 3; ön ve arka yüz için)
-  let plakaBelgeler = [];
-  function plakaBelgeCiz() {
-    $("#plaka-belge-onizleme").innerHTML = plakaBelgeler.map((b, i) => `<figure><img src="${b.url}" alt="Belge ${i + 1}"><button type="button" data-belge-sil="${i}" aria-label="Fotoğrafı kaldır">×</button></figure>`).join("");
-    for (const l of document.querySelectorAll(".plaka-belge-dugme")) l.hidden = plakaBelgeler.length >= 3;
-    const t = plakaBelgeler.length ? "📷 Bir fotoğraf daha" : "📷 Fotoğraf çek";
-    $("#plaka-belge-kamera").parentElement.firstChild.textContent = t;
-  }
-  for (const g of ["#plaka-belge-kamera", "#plaka-belge-galeri"]) $(g).addEventListener("change", async (e) => {
-    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
-    try { const blob = await kucult(f, 1800); plakaBelgeler.push({ blob, url: URL.createObjectURL(blob) }); plakaBelgeCiz(); } catch (err) { mesaj(err.message); }
-  });
-  $("#plaka-belge-onizleme").addEventListener("click", (e) => {
-    const d = e.target.closest("[data-belge-sil]"); if (!d) return;
-    const [b] = plakaBelgeler.splice(Number(d.dataset.belgeSil), 1); if (b) URL.revokeObjectURL(b.url); plakaBelgeCiz();
-  });
-  // Ortaklık numarası ve telefon kayıttan alınır, sorulmaz. Yalnızca programda olmayan bilgi sorulur:
-  // yakının aracında yakının adı ve telefonu; ortak yakınının kendi aracında kendi adı (kaydında ortağın adı durur)
+  // Ortaklık numarası ve telefon kayıttaysa sorulmaz. Yakının aracında yakının adı ve telefonu;
+  // ortak yakınının kendi aracında kendi adı sorulur (kaydında ortağın adı durur)
   function plakaAlanlari() {
     const f = $("#plaka-form"), arac = f.arac.value, yakinArac = arac === "yakin";
     const ad = yakinArac || (arac === "kendi" && /Yakını/.test(oturum?.unvan || ""));
@@ -4336,77 +4298,62 @@ ${TG_ADRESI}`;
     }
     $("#plaka-ad-etiket").textContent = yakinArac ? "Aracın sahibi olan yakınınızın adı ve soyadı" : "Adınız ve soyadınız";
     $("#plaka-sahibi").hidden = !ad;
-    // TG / YK üyesi: ortaklık numarası (her zaman) ve kendi telefonu (kendi aracında) bilinmiyorsa sorulur
-    const b = plakaBilgi, sorNo = !!b?.degisir && (!b.no || plakaDegistir), sorTel = !!b?.degisir && arac === "kendi" && (!b.tel || plakaDegistir);
+    const b = plakaBilgi || {}, sorNo = !b.sabitNo && (!b.no || plakaDegistir), sorTel = !b.sabitTel && arac === "kendi" && (!b.tel || plakaDegistir);
     $("#plaka-kimlik").hidden = !(sorNo || sorTel);
     for (const [alan, kutu, gerek] of [["#plaka-no-alan", f.daire, sorNo], ["#plaka-kendi-tel-alan", f.kendi_tel, sorTel]]) { $(alan).hidden = !gerek; kutu.required = gerek; }
     const oz = $("#plaka-kimlik-ozet");
-    oz.hidden = !(b?.degisir && b.no && !sorNo);
+    oz.hidden = b.sabitNo || !b.no || sorNo;
     if (!oz.hidden) oz.innerHTML = `Ortaklık numaranız: <b>${kac(b.no)}</b>${b.tel ? ` · Telefonunuz: <b>${kac(b.tel)}</b>` : ""} · <button type="button" class="metin-dugme" id="plaka-kimlik-degistir">Değiştir</button>`;
   }
+  const plakaCep = (t) => { let d = String(t || "").replace(/\D/g, ""); if (d.startsWith("90") && d.length === 12) d = d.slice(2); if (d.length === 10) d = "0" + d; return /^05\d{9}$/.test(d) ? d : ""; };
+  // Formdan e-posta: satır sırası kooperatifin araç listesiyle aynı (Plaka, Adı, Soyadı, Gsm, Daire)
+  function plakaMail(f) {
+    const arac = f.arac.value, yakinArac = arac === "yakin", yakinKayitli = /Yakını/.test(oturum?.unvan || "");
+    const plaka = (f.plaka.value.toLocaleUpperCase("tr").replace(/[^0-9A-ZÇĞİÖŞÜ]+/g, "").match(/\d+|[A-ZÇĞİÖŞÜ]+/g) ?? []).join(" ");
+    if (plaka.replace(/\s/g, "").length < 4 || !/\d/.test(plaka) || !/[A-ZÇĞİÖŞÜ]/.test(plaka)) throw new Error("Plaka numarasını doğru yazın (örn. 34 ABC 123).");
+    const sahibi = yakinArac || yakinKayitli ? f.arac_sahibi.value.trim().replace(/\s+/g, " ") : "";
+    if ((yakinArac || yakinKayitli) && sahibi.split(" ").filter(Boolean).length < 2) throw new Error(yakinArac ? "Aracın sahibi olan yakınınızın adını ve soyadını yazın." : "Adınızı ve soyadınızı yazın.");
+    const no = plakaBilgi?.sabitNo ? plakaBilgi.no : Number(f.daire.value.replace(/\D/g, ""));
+    if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Error("Ortaklık numaranızı doğru yazın (örn. 12).");
+    const tel = plakaCep(yakinArac ? f.arac_sahibi_tel.value : plakaBilgi?.sabitTel ? plakaBilgi.tel : f.kendi_tel.value);
+    if (!tel) throw new Error(`${yakinArac ? "Yakınınızın cep telefonunu" : "Cep telefonunuzu"} doğru yazın (örn. 0532 123 45 67).`);
+    const ad = trBaslik(sahibi || (oturum?.ad || "").replace(/\s*\(yakını\)$/i, "")).split(" "), soyad = ad.length > 1 ? ad.pop() : "-";
+    if (!plakaBilgi?.sabitNo) { const t = { no, tel: yakinArac ? plakaBilgi?.tel ?? null : tel }; sakla.koy("sk_plaka_kimlik", t); Object.assign(plakaBilgi ||= {}, t); }
+    return { plaka, konu: `Plaka Bildirimi: ${plaka} (${no} No'lu Ortak)`, metin: [
+      `Plaka: ${plaka.replace(/\s/g, "")}`, `Adı: ${ad.join(" ")}`, `Soyadı: ${soyad}`, `Gsm: ${tel}`, `Daire: SPORKENT${String(no).padStart(3, "0")}`, "",
+      `Araç: ${yakinArac ? "Bildirenin yakınının aracı" : "Bildirenin kendi aracı"}`, `Bildiren: ${oturum?.ad || ""} (${no} No'lu Ortak${oturum?.unvan && !/Ortak/.test(oturum.unvan) ? `, ${oturum.unvan}` : ""})`, "",
+      "Araç ruhsatı / kiralama sözleşmesi ektedir." ].join("\n") };
+  }
+  const plakaMailAdresi = (m) => `mailto:${PLAKA_EPOSTA}?subject=${encodeURIComponent(m.konu)}&body=${encodeURIComponent(m.metin.replace(/\n/g, "\r\n"))}`;
+  function plakaSonraCiz(m) {
+    $("#plaka-form").hidden = true;
+    const k = $("#plaka-sonra"); k.hidden = false;
+    k.innerHTML = `<h2>📧 ${kac(m.plaka)} için e-postanız hazır</h2>
+      <p>Bildiriminiz <b>henüz gitmedi</b>. Açılan e-postada şu iki adımı yapın:</p>
+      <ol><li><b>📎 Ataç</b> tuşuna basıp <b>ruhsatın ya da kiralama sözleşmesinin</b> fotoğrafını ekleyin.</li><li><b>Gönder</b>'e basın.</li></ol>
+      <a class="ana-dugme" href="${kac(plakaMailAdresi(m))}">📧 E-postayı yeniden aç</a>
+      <details class="plaka-acilmadi"><summary>E-posta açılmadı mı?</summary>
+        <p>Metni kopyalayın, kendi e-postanızdan şu adrese gönderin:<br><b>${PLAKA_EPOSTA}</b></p>
+        <pre>${kac(m.metin)}</pre>
+        <button type="button" class="ikincil" data-plaka-kopya="metin">📋 Metni kopyala</button>
+        <button type="button" class="ikincil" data-plaka-kopya="adres">📋 E-posta adresini kopyala</button></details>
+      <button type="button" class="ikincil" data-plaka-duzelt>✏️ Bilgileri düzelt</button>`;
+    window.scrollTo(0, 0);
+  }
+  $("#plaka-sonra").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-plaka-duzelt]")) { $("#plaka-sonra").hidden = true; $("#plaka-form").hidden = false; return; }
+    const b = e.target.closest("[data-plaka-kopya]"); if (!b || !plakaSonMail) return;
+    const adres = b.dataset.plakaKopya === "adres";
+    try { await navigator.clipboard.writeText(adres ? PLAKA_EPOSTA : plakaSonMail.metin); mesaj(adres ? "E-posta adresi kopyalandı." : "Metin kopyalandı."); }
+    catch { mesaj("Kopyalanamadı. Lütfen metne basılı tutup kopyalayın."); }
+  });
   $("#plaka-form").addEventListener("click", (e) => { if (e.target.closest("#plaka-kimlik-degistir")) { plakaDegistir = true; plakaAlanlari(); } });
   $("#plaka-form").addEventListener("change", (e) => { if (e.target.name === "arac") plakaAlanlari(); });
-  $("#plaka-form").addEventListener("submit", async (e) => {
+  $("#plaka-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const f = e.target, d = f.querySelector("button[type=submit]");
-    if (!plakaBelgeler.length) return mesaj("Araç ruhsatının ya da kiralama belgesinin fotoğrafını ekleyin. Fotoğraf olmadan bildirim gönderilemez.");
-    d.disabled = true; d.textContent = "Gönderiliyor…";
-    try {
-      const belgeler = [];
-      for (const b of plakaBelgeler) b.yol ??= await fotoYukle(b.blob, "plaka"), belgeler.push(b.yol);
-      const r = await api("plaka_talebi", { arac: f.arac.value, plaka: f.plaka.value, arac_sahibi: f.arac_sahibi.value, arac_sahibi_tel: f.arac_sahibi_tel.value,
-        daire: $("#plaka-no-alan").hidden ? undefined : f.daire.value, kendi_tel: $("#plaka-kendi-tel-alan").hidden ? undefined : f.kendi_tel.value, belgeler });
-      // Bildirim Asistan'da YK Başkanına ve muhasebeye düşer (e-posta gerekmez, 2026-12-14)
-      mesaj(`${r.konu?.match(/: (.+?) \(/)?.[1] ?? "Plaka"} bildiriminiz kooperatife iletildi.`);
-      plakaBelgeler = []; plakaBelgeCiz();
-      f.reset(); plakaBilgi = plakaBilgi?.degisir ? { ...plakaBilgi, no: r.no ?? plakaBilgi.no, tel: r.tel ?? plakaBilgi.tel } : plakaBilgi; plakaDegistir = false; plakaAlanlari();
-      setTimeout(anaAc, 1500);
-    } catch (err) {
-      mesaj(err.message);
-      // Sınır dolmuşsa (başka telefondan bildirim yapılmış olabilir) kayıtlı plakalar ve silme tuşları gösterilir
-      if (err.durum === 409 || /En çok/.test(err.message)) { try { plakaBilgi = await api("plaka_bilgi"); plakaKayitliCiz(); } catch { /* ekran olduğu gibi kalır */ } }
-    }
-    finally { d.disabled = false; d.textContent = "📨 Kooperatife Gönder"; }
-  });
-
-  // ---------- Kooperatif: ortakların plaka bildirimleri (YK Başkanı, muhasebe; e-posta yerine, 2026-12-14) ----------
-  const PLAKA_GOREN = ["baskan", "muhasebe"];
-  let plakalarVeri = null, plakalarAra = "";
-  async function plakalarAc() {
-    if (!PLAKA_GOREN.includes(oturum?.rol)) return anaAc();
-    if (location.hash !== "#plakalar") history.replaceState(history.state, "", "#plakalar");
-    goster("plakalar");
-    if (!plakalarVeri) $("#plakalar").innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { plakalarVeri = await api("plaka_listesi"); plakalarCiz(); }
-    catch (e) { $("#plakalar").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
-  }
-  function plakaKart(p, silindi) {
-    const sahip = p.arac === "yakin" ? `👨‍👩‍👧 Yakınının aracı: <b>${kac(p.arac_sahibi || "-")}</b>${p.arac_sahibi_tel ? ` · 📞 <a href="tel:${kac(p.arac_sahibi_tel)}">${kac(p.arac_sahibi_tel)}</a>` : ""}` : "🙋 Kendi aracı";
-    return `<div class="kart plk-kart${silindi ? " plk-silindi" : ""}">
-      <div class="plk-ust"><span class="plk-plaka">${kac(p.plaka)}</span><b>${p.ortak_no ? `${kac(p.ortak_no)} No'lu Ortak` : "Ortak no yok"}</b></div>
-      <div class="plk-bilgi">👤 ${kac(p.ad)}${p.telefon ? ` · 📞 <a href="tel:${kac(p.telefon)}">${kac(p.telefon)}</a>` : ""}</div>
-      <div class="plk-bilgi">${sahip}</div>
-      <small class="ipucu">Bildirim: ${tarihSaat(p.created_at)}${silindi ? ` · 🗑️ Silindi: ${tarihSaat(p.silindi)} (${kac(p.silen || "")})` : ""}</small>
-      ${p.belgeler?.length ? `<div class="plk-belgeler">${p.belgeler.map((u, i) => `<a href="${kac(u)}" target="_blank" rel="noopener"><img src="${kac(u)}" alt="Ruhsat ${i + 1}" loading="lazy"></a>`).join("")}</div>`
-        : `<small class="ipucu">📄 Ruhsat fotoğrafı yok (bu bildirim fotoğraf zorunlu olmadan önce yapılmış).</small>`}
-    </div>`;
-  }
-  function plakalarCiz() {
-    const v = plakalarVeri, a = plakalarAra.toLocaleLowerCase("tr").replace(/\s/g, "");
-    const uyar = (p) => !a || [p.plaka, p.ad, p.ortak_no, p.arac_sahibi].some((x) => String(x ?? "").toLocaleLowerCase("tr").replace(/\s/g, "").includes(a));
-    const etkin = v.plakalar.filter(uyar), sil = v.silinenler.filter(uyar);
-    $("#plakalar").innerHTML = `
-      <h2 class="modul-baslik">🚘 Plaka Bildirimleri</h2>
-      <p class="ipucu">Ortakların site girişi için bildirdiği araçlar. Ruhsat fotoğrafına dokununca büyür. Yeni bildirim ve silme olunca telefonunuza bildirim gelir.</p>
-      <label class="plk-ara"><span>🔎 Plaka, ad ya da ortak no ile arayın</span><input type="search" id="plakalar-ara" value="${kac(plakalarAra)}" autocomplete="off"></label>
-      <h3>Kayıtlı plakalar (${etkin.length})</h3>
-      ${etkin.length ? etkin.map((p) => plakaKart(p, false)).join("") : `<p class="bos">Plaka bildirimi yok.</p>`}
-      ${sil.length ? `<h3>🗑️ Son 60 günde silinenler (${sil.length})</h3><p class="ipucu">Bu plakalar site girişindeki listeden çıkarılmalı.</p>${sil.map((p) => plakaKart(p, true)).join("")}` : ""}`;
-  }
-  $("#plakalar").addEventListener("input", (e) => {
-    if (e.target.id !== "plakalar-ara") return;
-    plakalarAra = e.target.value; const yer = e.target.selectionStart;
-    plakalarCiz(); const k = $("#plakalar-ara"); k.focus(); k.setSelectionRange(yer, yer);
+    try { plakaSonMail = plakaMail(e.target); } catch (err) { return mesaj(err.message); }
+    plakaSonraCiz(plakaSonMail);
+    location.href = plakaMailAdresi(plakaSonMail);
   });
 
   // ---------- Parsel temsilcisi: ortak yakınlarının katılma başvuruları ----------
@@ -4608,7 +4555,7 @@ ${TG_ADRESI}`;
     try { await navigator.clipboard.writeText(b.dataset.iban); mesaj("IBAN kopyalandı. Banka uygulamanıza yapıştırabilirsiniz."); }
     catch { mesaj("IBAN kopyalanamadı. Lütfen numarayı elle yazın."); }
   });
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, plakalar: () => plakalarAc(), yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     veriGirisi = false;
@@ -4627,14 +4574,8 @@ ${TG_ADRESI}`;
     $("#ana-kutular [data-ac=yonetim]").hidden = !programGorur() || muhasebeci;
     for (const k of ["msporkent", "mrestoran", "mmasraf", "mrutin", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
     // Plaka girişi talebi: yalnızca ortaklar (ve ortak yakınları)
-    // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı
-    // 2026-12-14 (YK Başkanı kararı): Plaka Bildirimi tuşu herkesten kaldırıldı; gelmiş bildirimler Ayarlar ve Veri Girişi → Plaka Bildirimleri'nde durur
-    $("#ana-kutular [data-ac=plaka]").hidden = true;
-    // Plaka Bildirimleri listesi (ruhsat fotoğraflarıyla): YK Başkanı ve muhasebe
-    const pl = $("#ana-kutular [data-ac=plakalar]");
-    // YK Başkanında ana ekranda değil, Ayarlar ve Veri Girişi'nde (2026-12-14, kullanıcı isteği)
-    pl.hidden = !PLAKA_GOREN.includes(oturum?.rol) || oturum?.rol === "baskan";
-    if (!pl.hidden) { const yeni = gorulmemis().filter((y) => y.tip === "plaka").length; pl.querySelector("small").textContent = yeni ? `🆕 ${yeni} yeni bildirim` : ""; }
+    // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı. 2026-12-15: programda veri tutulmaz, e-posta uygulaması açılır
+    $("#ana-kutular [data-ac=plaka]").hidden = !(ortakMi() || ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi());
     // Restoran herkese açık (paylaşımları herkese bildirilir)
     $("#ana-kutular [data-ac=restoran]").hidden = false;
     // Parsel temsilcisine: ortak yakını onayları
@@ -4766,7 +4707,7 @@ ${TG_ADRESI}`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", plakalar: "plakalar", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -5030,10 +4971,40 @@ ${TG_ADRESI}`;
       if (!confirm(`${f.name}\n\n${liste.length} ortak okundu (ortak no ${Math.min(...nolar)}–${Math.max(...nolar)}).\nYalnızca ortak no, ad, soyad ve telefonlar gönderilecek; Asistan'daki ortak listesi bununla değişecek.\n\nDevam edilsin mi?`)) { kutu.innerHTML = ""; return; }
       kutu.innerHTML = `<p class="ipucu">Gönderiliyor…</p>`;
       const r = await api("ortak_listesi_yukle", { ortaklar: liste, dosya: f.name });
+      ortakTelYaz(liste, r.zaman);
       kutu.innerHTML = `<p class="tamam-yazi">✅ Ortak listesi güncellendi: <b>${kac(r.adet)}</b> ortak${r.cikan ? ` · ${kac(r.cikan)} numara listeden çıktı` : ""}.</p>`;
       const d = $("#yonetim .ortak-durum"); if (d) d.innerHTML = `✅ Son yükleme: <b>${tarihSaat(r.zaman)}</b> · ${kac(r.adet)} ortak · ${kac(f.name)}`;
     } catch (err) { kutu.innerHTML = `<p class="hata">${kac(err.message)}</p>`; }
   });
+
+  // ---------- Ortak telefonları (2026-12-15, YK Başkanı kararı): okunur liste sunucuda durmaz ----------
+  // Yalnız YK Başkanının ve muhasebenin cihazında saklanır: { teller: { ortakNo: ["05…"] }, zaman }. Excel bu cihazda okunur, gönderilmez.
+  const ortakTelYetki = () => ["baskan", "muhasebe"].includes(oturum?.rol);
+  const ortakTelleri = (no) => (ortakTelYetki() && sakla.al("sk_ortak_tel")?.teller?.[no]) || [];
+  let ortakTelEski = false, ortakTelSoruldu = false;
+  function ortakTelKoy(teller, zaman) {
+    sakla.koy("sk_ortak_tel", { teller, zaman });
+    return Object.keys(sakla.al("sk_ortak_tel")?.teller || {}).length === Object.keys(teller).length;
+  }
+  function ortakTelYaz(liste, zaman) {
+    const teller = {};
+    for (const x of liste) { const t = [...new Set(x.teller.map(plakaCep).filter(Boolean))]; if (t.length) teller[x.no] = t; }
+    if (!ortakTelKoy(teller, zaman || new Date().toISOString())) throw new Error("Telefon listesi bu cihaza kaydedilemedi. Cihazda yer açıp yeniden deneyin.");
+    ortakTelEski = false;
+    return Object.keys(teller).length;
+  }
+  // Açılışta bir kez: sunucuda hâlâ liste varsa bu cihaza alınır, sonra sunucudan silinmesi için bildirilir
+  async function ortakTelAl() {
+    if (!ortakTelYetki() || ortakTelSoruldu) return;
+    ortakTelSoruldu = true;
+    try {
+      const r = await api("ortak_telefon_al"), bende = sakla.al("sk_ortak_tel");
+      if (r.teller && Object.keys(r.teller).length) {
+        if (bende?.zaman === r.zaman || ortakTelKoy(r.teller, r.zaman)) await api("ortak_telefon_alindi");
+      } else ortakTelEski = !!(bende && r.zaman && bende.zaman < r.zaman);
+      if (borcVeri && !$("#ekran-muavinler").hidden) borcCiz();
+    } catch { ortakTelSoruldu = false; }
+  }
 
   let muavinBagli = null;
   function muavinBagliHtml() {
@@ -5070,7 +5041,7 @@ ${TG_ADRESI}`;
   function borcCiz() {
     const k = $("#muavinler [data-borc-kutu]"); if (!k || !borcVeri) return;
     if (borcVeri.hata) { k.innerHTML = `<p class="hata">${kac(borcVeri.hata)}</p>`; return; }
-    const v = borcVeri, l = [...(v.ortaklar || [])].sort((a, b) => a.ortak_no - b.ortak_no), telli = l.filter((o) => o.telefon);
+    const v = borcVeri, l = (v.ortaklar || []).map((o) => Object.assign(o, { telefon: ortakTelleri(o.ortak_no)[0] || null })).sort((a, b) => a.ortak_no - b.ortak_no), telVar = !!sakla.al("sk_ortak_tel"), telli = l.filter((o) => o.telefon);
     const secilen = l.filter((o) => borcSecili.has(o.ortak_no));
     if (borcSira) return borcSiraCiz();
     // 5 günü dolan ihtarlar en üstte sorulur (2026-12-13): Ödedi / Ödemedi
@@ -5088,7 +5059,9 @@ ${TG_ADRESI}`;
         <label>Borç sınırı<span><input name="tutar" inputmode="decimal" placeholder="örn. 10.000,00" data-tl-bicim value="${v.esik ? kac(borcTl(v.esik)) : ""}" autocomplete="off"> TL</span></label>
         <button type="submit" class="ana-dugme">Listele</button>
       </form>
-      ${!v.telefon_var ? `<p class="borc-uyari">📵 Ortakların telefonları henüz kayıtlı değil. YK Başkanı <b>Ayarlar › Ortak bilgileri</b>'nden ortak Excel'ini bir kez daha yüklediğinde telefonlar da kaydedilir.</p>` : ""}
+      <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-borc-excel hidden>
+      ${!telVar || ortakTelEski ? `<div class="borc-uyari">📵 ${telVar ? "Ortak listesi yenilendi; bu cihazdaki telefonlar eski." : "Ortakların telefonları bu cihazda yok."} Kooperatifin ortak Excel'ini seçin. Telefonlar <b>yalnız bu cihazda</b> saklanır, programa gönderilmez.
+        <button type="button" class="ana-dugme" data-borc-excel-sec>👥 Ortak Excel'ini seç</button></div>` : ""}
       ${!v.esik ? `<p class="ipucu">Sınırı yazıp <b>Listele</b>'ye basın; son hesap özetinde (${kac(v.hesap_tarihi || "—")}) bu tutarın üzerinde borcu olan ortaklar sıralanır.</p>`
       : !l.length ? `<p class="bos">${kac(borcTl(v.esik))} TL üzerinde borcu olan ortak yok.</p>`
       : `<p class="borc-ozet"><b>${l.length} ortak</b>, ${kac(borcTl(v.esik))} TL üzerinde borçlu · Hesap tarihi: ${kac(v.hesap_tarihi || "—")}</p>
@@ -5189,12 +5162,22 @@ ${TG_ADRESI}`;
     const yeni = tam.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (kurus !== undefined ? "," + kurus.replace(/,/g, "").slice(0, 2) : "");
     if (yeni !== eski) { t.value = yeni; const k = Math.max(0, yeni.length - sondan); t.setSelectionRange(k, k); }
   });
-  $("#muavinler").addEventListener("change", (e) => {
+  $("#muavinler").addEventListener("change", async (e) => {
     const l = borcVeri?.ortaklar || [];
+    if (e.target.matches("[data-borc-excel]")) {
+      const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+      try {
+        const liste = ortakListesiOku(await xlsxSatirlari(f));
+        if (liste.length < 50) throw new Error(`Dosyada yalnızca ${liste.length} ortak bulundu. Kooperatifin ortak Excel'ini seçin.`);
+        const n = ortakTelYaz(liste); borcCiz(); mesaj(`${n} ortağın telefonu bu cihaza kaydedildi.`);
+      } catch (err) { mesaj(err.message); }
+      return;
+    }
     if (e.target.matches("[data-borc-sec]")) { const n = Number(e.target.dataset.borcSec); e.target.checked ? borcSecili.add(n) : borcSecili.delete(n); borcCiz(); }
     if (e.target.matches("[data-borc-hepsi]")) { borcSecili = new Set(e.target.checked ? l.filter((o) => o.telefon).map((o) => o.ortak_no) : []); borcCiz(); }
   });
   $("#muavinler").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-borc-excel-sec]")) { $("#muavinler [data-borc-excel]").click(); return; }
     if (e.target.closest("[data-borc-gonder]")) {
       const liste = (borcVeri?.ortaklar || []).filter((o) => borcSecili.has(o.ortak_no) && o.telefon);
       if (!liste.length || !confirm(`${liste.length} ortağa borç ihtarı SMS'i gönderilecek. Her biri için mesaj uygulaması sırayla açılacak. Başlansın mı?`)) return;
@@ -7653,7 +7636,7 @@ ${f.ham.value.trim()}`;
   const RAPOR_TUR = [["tum", "📑", "Saha Takip Raporu", "Saha Takip ve YK Saha Takip'teki bütün işler + İş Programı"],
     ["yk", "🗂️", "YK Saha Takip Raporu", "Yalnızca YK Saha Takip işleri + İş Programı"],
     ["saha", "🛠️", "Saha Takip Raporu (Ortak Bildirimleri)", "Yalnızca ortakların Saha Takip'e bildirdiği işler"]];
-  let faaliyetTur = "tum", faaliyetVeri = null;
+  let faaliyetTur = "tum", faaliyetVeri = null, raporDosya = null;
   const raporPaylasMetni = (tur, ay, url) => `Sporkent İşletme Kooperatifi\n${ayAdi(ay)} ${RAPOR_TUR.find((x) => x[0] === tur)[2]} (PDF):\n${url}`;
   function faaliyetCiz(v = faaliyetVeri) {
     faaliyetVeri = v;
@@ -7663,24 +7646,52 @@ ${f.ham.value.trim()}`;
       <div class="faaliyet-turler">${RAPOR_TUR.map(([k, i, a]) => `<button type="button" class="faaliyet-tur tur-${k} ${k === faaliyetTur ? "secili" : ""}" data-faaliyet-tur="${k}"><span>${i}</span>${a}</button>`).join("")}</div>
       <p class="ipucu"><b>${ikon} ${ad}:</b> ${acik}. Raporlarda bildiren ve yapan kişilerin adları yazmaz; fotoğraflar ve notlar vardır. Her ayın son günü akşam 20.00'de üç rapor birden kendiliğinden hazırlanır ve size bildirim gelir.</p>
       ${v.raporlar.length ? v.raporlar.map((r) => {
-        const url = r.linkler?.[faaliyetTur];
+        const sl = r.silinecek?.[faaliyetTur], url = sl === "silindi" ? null : r.linkler?.[faaliyetTur];
         return `<div class="faaliyet-satir">
           <div><b>${ayAdi(r.ay)} ${ad}</b><small>Hazırlandı: ${tarihSaat(r.olusturma)}</small></div>
-          ${url ? `<a class="faaliyet-ac" href="${kac(url)}" target="_blank" rel="noopener">📄 Aç</a>
+          ${url ? `<a class="faaliyet-ac" href="${kac(url)}" target="_blank" rel="noopener" data-faaliyet-gordu="${r.ay}">📄 Aç</a>
+          ${sl ? `<small class="silinir-not">🗑️ ${kac(tarihSaat(sl))} sonrasında programdan silinecek</small>` : ""}
+          <button type="button" class="ana-dugme faaliyet-yenile" data-faaliyet-kaydet="${r.ay}">⬇️ Telefona kaydet</button>
           <div class="faaliyet-paylas">
-            <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(raporPaylasMetni(faaliyetTur, r.ay, url))}" target="_blank" rel="noopener">WhatsApp ile paylaş</a>
+            <a class="davet-dugme wa" href="https://wa.me/?text=${encodeURIComponent(raporPaylasMetni(faaliyetTur, r.ay, url))}" target="_blank" rel="noopener" data-faaliyet-gordu="${r.ay}" data-paylas="1">WhatsApp ile paylaş</a>
 </div>`
-          : `<small class="faaliyet-yok">Bu rapor henüz hazırlanmadı; aşağıdaki düğmeyle hazırlayın.</small>`}
+          : sl === "silindi" ? `<small class="faaliyet-yok">🗑️ Baktığınız için programdan silindi. İsterseniz yeniden hazırlayabilirsiniz.</small>` : `<small class="faaliyet-yok">Bu rapor henüz hazırlanmadı; aşağıdaki düğmeyle hazırlayın.</small>`}
           <button type="button" class="ikincil faaliyet-yenile" data-faaliyet-hazirla="${r.ay}">🔄 ${r.ay === v.bu_ay ? "Bugüne kadarki hâliyle yeniden hazırla" : "Yeniden hazırla"}</button>
         </div>`;
       }).join("") : `<p class="bos">Henüz hazır rapor yok.</p>`}
       ${v.raporlar.some((r) => r.ay === v.bu_ay) ? "" : `<button type="button" class="ana-dugme" data-faaliyet-hazirla="${v.bu_ay}">🔄 ${ayAdi(v.bu_ay)} raporlarını şimdi hazırla</button>
       <small class="ipucu">Ay bitmeden hazırlarsanız o güne kadar yapılanlar girer; ayın son günü raporlar yeniden, eksiksiz hazırlanır.</small>`}
-      <p class="ipucu">WhatsApp ile gönderdiğiniz link 1 yıl geçerlidir; linke dokunan kişi PDF'i telefonunda açar.</p>`;
+      ${(() => { const d = new Date(Number(v.bu_ay.slice(0, 4)), Number(v.bu_ay.slice(5, 7)) - 2, 1), o = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return v.raporlar.some((r) => r.ay === o) ? "" : `<button type="button" class="ikincil faaliyet-yenile" data-faaliyet-hazirla="${o}">🔄 ${ayAdi(o)} raporlarını yeniden hazırla</button>`; })()}
+      <p class="silinir-not">🗑️ Rapor programda tutulmaz: açtıktan <b>1 saat</b>, WhatsApp ile paylaştıktan <b>24 saat</b> sonra silinir. Saklamak isterseniz önce <b>Telefona kaydet</b>'e basın.</p>`;
   }
   $("#faaliyet").addEventListener("click", async (e) => {
     const t = e.target.closest("[data-faaliyet-tur]");
     if (t) { faaliyetTur = t.dataset.faaliyetTur; return faaliyetCiz(); }
+    const gr = e.target.closest("[data-faaliyet-gordu]");
+    if (gr) { // bağlantı kendi sekmesinde açılır; silinme saati sunucuya yazılır
+      api("faaliyet_raporu_goruldu", { ay: gr.dataset.faaliyetGordu, tur: faaliyetTur, paylas: !!gr.dataset.paylas })
+        .then((r) => { const x = faaliyetVeri?.raporlar.find((y) => y.ay === gr.dataset.faaliyetGordu); if (x) { x.silinecek = r.silinecek; faaliyetCiz(); } }).catch(() => {});
+      return;
+    }
+    const ky = e.target.closest("[data-faaliyet-kaydet]");
+    if (ky) {
+      const ay = ky.dataset.faaliyetKaydet, url = faaliyetVeri.raporlar.find((r) => r.ay === ay)?.linkler?.[faaliyetTur]; if (!url) return;
+      const eski = ky.textContent; ky.disabled = true; ky.textContent = "⏳ Kaydediliyor…";
+      try {
+        if (raporDosya?.url !== url) { const r = await fetch(url); if (!r.ok) throw new Error(); raporDosya = { url, blob: await r.blob() }; }
+        const ad = `${ayAdi(ay)} ${RAPOR_TUR.find((x) => x[0] === faaliyetTur)[2]}.pdf`, dosya = new File([raporDosya.blob], ad, { type: "application/pdf" });
+        if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [dosya] })) {
+          try { await navigator.share({ files: [dosya] }); }
+          catch (err) { if (err?.name === "NotAllowedError") mesaj("Rapor hazır. Kaydetmek için tuşa bir kez daha basın."); else if (err?.name !== "AbortError") throw err; }
+        } else {
+          const a = document.createElement("a"); a.href = URL.createObjectURL(raporDosya.blob); a.download = ad;
+          document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+          mesaj("Rapor telefonunuza kaydedildi (İndirilenler).");
+        }
+      } catch { mesaj("Rapor kaydedilemedi, tekrar deneyin."); }
+      ky.disabled = false; ky.textContent = eski; return;
+    }
     const kp = e.target.closest("[data-faaliyet-kopya]");
     if (kp) {
       const url = faaliyetVeri.raporlar.find((r) => r.ay === kp.dataset.faaliyetKopya)?.linkler?.[faaliyetTur];
@@ -7889,7 +7900,6 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#parsel") return parselAc();
     if (location.hash === "#yakinlar") return yakinlarAc();
     if (location.hash === "#plaka") return plakaAc();
-    if (location.hash === "#plakalar") return plakalarAc();
     if (location.hash === "#restoran") return restoranAc();
     if (location.hash === "#saha" || (location.hash === "" && $("#ekran-liste").hidden)) return sahaAc();
     if (location.hash === "#servis" && $("#ekran-servis").hidden) return servisAc();
