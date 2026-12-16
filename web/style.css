@@ -2418,7 +2418,9 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .wa-yaz .wa-kutu textarea { height: 52px; }
 .wa-yaz .wa-bilgi { display: block; margin: 0 auto 6px; }
 .wa-secilen { background: #fff; border-radius: 10px; padding: 6px 10px; margin: 0 0 6px; font-size: 15px; color: #54656f; }
-.wa-secilen.hata { color: #c0392b; }
+.wa-secilen.hata { color: #c0392b; white-space: pre-line; }
+.pdf-uyari { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #fff4d6; border: 1px solid #f0c04a; color: #6b4a00; font-size: 16px; line-height: 1.35; text-align: left; }
+.pdf-uyari b { display: block; margin-bottom: 2px; }
 .wa-onizleme { background: #fff; border-radius: 12px; padding: 8px; margin: 0 0 6px; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
 .wa-onizleme img, .wa-onizleme video { max-height: 220px; }
 .wa-not { display: block; text-align: center; color: #667781; font-size: 12.5px; margin-top: 4px; }
@@ -2808,3 +2810,25 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .personel-kart.guvenlik .personel-foto { border-color: #c45500; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .personel-kart.guvenlik { background: #4a3416; border-color: #f0a04b; } :root:not([data-theme="light"]) .personel-kart.guvenlik .personel-gorev { color: #ffc98a; } }
 :root[data-theme="dark"] .personel-kart.guvenlik { background: #4a3416; border-color: #f0a04b; } :root[data-theme="dark"] .personel-kart.guvenlik .personel-gorev { color: #ffc98a; }
+
+/* Restoran sipariş kutusu dar telefonda taşmasın (2026-12-16): küçülür, yine sığmazsa tuşlar alta iner */
+.restoran-ust .restoran-siparis { flex-wrap: wrap; }
+@media (max-width: 429px) {
+  .restoran-ust .restoran-siparis { gap: 8px; }
+  .restoran-ust .restoran-siparis .tel { font-size: 20px; }
+  .restoran-ust .restoran-siparis .restoran-dugmeler { width: 142px; gap: 6px; }
+  .restoran-ust .restoran-dugmeler a { font-size: 12px; padding: 2px; }
+}
+
+/* Araçlar (2026-12-16): muayene ve sigorta tarihleri */
+.ana-kutu.ak-m-araclar { background: #e6e0f3; color: #43307a; border-color: #43307a33; }
+.ana-kutu.ak-m-araclar small { color: #a12020; font-weight: 700; }
+.yonetim-kutu.kutu-araclar { background: #e6e0f3; color: #43307a; border: 1.5px solid #43307a33; }
+.arac-kart { padding: 12px 14px; margin-bottom: 10px; }
+.arac-ust { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.arac-ust > div { flex: 1; min-width: 0; font-size: 18px; }
+.arac-plaka { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1.5px solid #333; border-radius: 6px; background: #fff; color: #111; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.arac-tarih { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--cizgi); font-size: 16px; }
+.arac-tarih > span:first-child { width: 104px; }
+.arac-tarih .mis-durum { margin: 0 0 0 auto; font-size: 14px; }
+.arac-yeni { margin-bottom: 12px; }

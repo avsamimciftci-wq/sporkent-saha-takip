@@ -196,7 +196,7 @@ const ANIMATOR_ISLEMLERI = ["durum", "yasam_liste", "sms_kod_dogrula", "sms_kod_
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
-  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet", "mistakip", "yasam"];
+  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet", "mistakip", "yasam", "araclar"];
 
 const temiz = (v: unknown, max = 2000) => String(v ?? "").trim().slice(0, max);
 
@@ -401,14 +401,15 @@ async function okunmamisSay(u: any) {
     gorulmeBaslangic = ilk?.ilk_at ?? new Date().toISOString();
   }
   const bas = [gorulmeBaslangic, u.created_at].filter(Boolean).sort().pop() as string;
-  const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, cihaz, stil").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
+  const { data: pp } = await db.from("restoran_paylasim").select("id, bolum, kategori, cihaz, stil, tur, created_at, onay_bekliyor").in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false)
     .gte("created_at", bas).order("created_at", { ascending: false }).limit(200);
-  const ids = (pp ?? []).map((p: any) => p.id);
+  const duran = (pp ?? []).filter((p: any) => !paylasimEskidi(p)); // süresi dolan duyuru rakama girmez
+  const ids = duran.map((p: any) => p.id);
   const { data: gr } = ids.length ? await db.from("paylasim_gorulme").select("paylasim_id").eq("cihaz", u.cihaz).in("paylasim_id", ids) : { data: [] };
   const goren = new Set((gr ?? []).map((x: any) => x.paylasim_id));
   const say: Record<string, number> = { duyuru: 0, restoran: 0, taziye: 0 };
   // Taziye duyurusu paylaşan YK Başkanına da sayılır: o da Duyurular tuşunun siyah yanıp söndüğünü görür (2026-12-02, kullanıcı isteği)
-  for (const p of pp ?? []) if ((p.cihaz !== u.cihaz || p.stil === "taziye") && !goren.has(p.id)) { say[p.bolum]++; if (p.stil === "taziye") say.taziye = Math.max(say.taziye, p.id); }
+  for (const p of duran) if ((p.cihaz !== u.cihaz || p.stil === "taziye") && !goren.has(p.id)) { say[p.bolum]++; if (p.stil === "taziye") say.taziye = Math.max(say.taziye, p.id); }
   return say; // taziye: görülmemiş en yeni taziye duyurusunun numarası (yoksa 0)
 }
 
@@ -433,7 +434,7 @@ async function yenilikBul(u: any, rol: Rol) {
   const son = (tablo: string, alan: string, zaman = "created_at") =>
     db.from(tablo).select(alan).gte(zaman, once).order(zaman, { ascending: false }).limit(20) as any;
   const [pay, aidat, prog, uye, dev] = await Promise.all([
-    db.from("restoran_paylasim").select("id, bolum, tur, metin, rol, cihaz, created_at").eq("onay_bekliyor", false).gte("created_at", once).order("created_at", { ascending: false }).limit(20),
+    db.from("restoran_paylasim").select("id, bolum, kategori, tur, metin, rol, cihaz, created_at, onay_bekliyor").eq("onay_bekliyor", false).gte("created_at", once).order("created_at", { ascending: false }).limit(20),
     rol === "restoran" || rol === "animator" ? bos : son("aidat_resimleri", "id, baslik, ekleyen, created_at"),
     PROGRAM_GIREN.includes(rol) ? son("is_programi", "id, tarih, saat, baslik, ekleyen, cihaz, created_at") : bos,
     rol === "baskan" ? son("uyeler", "cihaz, ad, rol, unvan, durum, dogrulama, created_at, onay_at") : bos,
@@ -441,7 +442,7 @@ async function yenilikBul(u: any, rol: Rol) {
   ]);
   const y: any[] = [];
   const baska = (x: any) => x.cihaz !== u.cihaz && !testCihaz(String(x.cihaz ?? ""));
-  for (const x of (pay.data ?? []).filter(baska)) {
+  for (const x of (pay.data ?? []).filter(baska).filter((x: any) => !paylasimEskidi(x))) {
     if (["muhasebe", "muhasebe_restoran", "muhasebe_masraf"].includes(x.bolum)) {
       if (MUHASEBE_GOREN.includes(rol)) y.push({ a: "m" + x.id, tip: "muhasebe", at: x.created_at,
         metin: kisa(x.metin) || ({ gorsel: "Resim paylaşıldı.", pdf: "PDF belge paylaşıldı." } as any)[x.tur] || "Yeni paylaşım." });
@@ -1750,8 +1751,9 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
       else if (g.tur !== undefined && g.tur !== null && g.tur !== "") throw new Hata("Geçersiz yükleme türü.");
       const coklu = g.tur === "restoran" || g.tur === "duyuru" || g.tur === "muhasebe" || g.tur === "tgsohbet";
-      // Duyuru, Restoran ve Muhasebe: görsel (jpg), PDF ve Excel (xlsx, xls, csv); Duyuru ve Restoran'a video da (48 saat sonra silinir)
-      const videoOlur = (g.tur === "duyuru" || g.tur === "restoran" || g.tur === "tgsohbet") && VIDEO_UZANTI.includes(g.uzanti);
+      // Duyuru, Restoran ve Muhasebe: görsel (jpg), PDF ve Excel (xlsx, xls, csv); video yalnız TG Sohbeti'ne (2026-12-16)
+      if ((g.tur === "duyuru" || g.tur === "restoran") && VIDEO_UZANTI.includes(g.uzanti)) throw new Hata(VIDEO_YOK);
+      const videoOlur = g.tur === "tgsohbet" && VIDEO_UZANTI.includes(g.uzanti);
       // TG Sohbeti sesli mesaj (2026-12-01)
       const sesOlur = g.tur === "tgsohbet" && ["webm", "m4a", "ogg"].includes(g.uzanti);
       const uzanti = g.tur === "tgkarar" ? (["pdf", "docx", "doc"].includes(g.uzanti) ? g.uzanti : "pdf") : g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur || sesOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
@@ -2834,15 +2836,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- Restoran: paylaşımlar (görsel, metin, PDF) ve sipariş telefonu ----------
     // ---------- Duyurular: yalnızca YK Başkanı paylaşır, herkes görür, her paylaşım herkese bildirilir ----------
     case "duyuru_liste": {
-      eskiVideolariSil().catch(() => {});
+      eskiPaylasimlariSil().catch(() => {});
       const { data: hepsi, error } = await db.from("restoran_paylasim").select("*").eq("bolum", "duyuru").order("created_at", { ascending: false }).limit(100);
-      const data = (hepsi ?? []).filter((x: any) => (!x.onay_bekliyor || rol === "baskan" || x.cihaz === u.cihaz) && !videoEskidi(x));
+      const data = (hepsi ?? []).filter((x: any) => (!x.onay_bekliyor || rol === "baskan" || x.cihaz === u.cihaz) && !paylasimEskidi(x));
       if (error) throw error;
       const yollar = (data ?? []).flatMap(dosyaYollari);
       const { data: u2 } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       return {
-        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: videoSilinme(x),
+        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: paylasimSilinme(x),
           ekleyen: DUYURU_EKLEYEN[x.rol] ?? "Kooperatif Yönetimi", stil: x.stil ?? null, url: x.yol ? harita.get(x.yol) ?? null : null,
           onay_bekliyor: !!x.onay_bekliyor, onaylayabilir: rol === "baskan" && !!x.onay_bekliyor,
           silebilir: rol === "baskan" || ((rol === "yonetim" || ONAYLI_DUYURU.includes(rol)) && x.cihaz === u.cihaz) })),
@@ -2854,13 +2856,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "duyuru_paylas": {
       if (!DUYURU_YAZAN(rol)) throw new Hata("Duyuruyu yalnızca YK Başkanı, YK üyeleri, müdür ve animatör paylaşır.", 403);
       const onayBekler = ONAYLI_DUYURU.includes(rol); // animatör ve müdürün duyurusu YK Başkanı onaylayınca yayına girer
-      const tur = ["gorsel", "metin", "pdf", "excel", "video"].includes(g.tur) ? g.tur : "";
+      if (g.tur === "video") throw new Hata(VIDEO_YOK);
+      const tur = ["gorsel", "metin", "pdf", "excel"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Duyuru türünü seçin.");
       const metin = temiz(g.metin, 3000);
       const yol = tur === "metin" ? null : temiz(g.yol, 200);
       if (tur === "metin" && !metin) throw new Hata("Duyuru metnini yazın.");
       if (tur !== "metin" && !yol?.startsWith("duyuru/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
-      if (tur === "video") await videoBoyutKontrol(yol!);
       // Taziye duyurusu (siyah kart, taziye müziği): yalnız YK Başkanı (2026-12-02, kullanıcı isteği)
       const stil = g.stil === "taziye" && rol === "baskan" && tur === "gorsel" ? "taziye" : null;
       const { data: p, error } = await db.from("restoran_paylasim").insert({ bolum: "duyuru", tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "duyuru"), ekleyen: u.ad, rol, cihaz: u.cihaz, onay_bekliyor: onayBekler, stil }).select("id").single();
@@ -3328,6 +3330,46 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
+    // ---------- Araçlar (2026-12-16, YK Başkanı isteği): muayene ve sigorta tarihleri. Muhasebe ve YK Başkanı yazar; Rutin İşler'i görenler görür ----------
+    case "arac_liste": {
+      if (!MIS_GOREN.includes(rol)) throw new Hata("Araçları YK Başkanı, YK üyeleri, müdür ve muhasebe görür.", 403);
+      const { data, error } = await db.from("araclar").select("id, ad, plaka, muayene, sigorta, guncelleyen, updated_at").order("ad").order("plaka");
+      if (error) throw error;
+      return { bugun: sonGun(new Date(), 0), yazar: ARAC_YAZAN.includes(rol), araclar: data ?? [] };
+    }
+
+    case "arac_kaydet": {
+      if (!ARAC_YAZAN.includes(rol)) throw new Hata("Araç bilgilerini muhasebe ve YK Başkanı yazar.", 403);
+      const ad = temiz(g.ad, 80), plaka = temiz(g.plaka, 15).toLocaleUpperCase("tr-TR").replace(/\s+/g, " ");
+      if (!ad) throw new Hata("Aracın adını yazın (ör. Traktör).");
+      const tarih = (v: unknown, ne: string) => {
+        const t = String(v ?? ""); if (!t) return null;
+        const d = new Date(t + "T00:00:00Z");
+        if (!/^20\d{2}-\d{2}-\d{2}$/.test(t) || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t) throw new Hata(`${ne} tarihi geçersiz.`);
+        return t;
+      };
+      const muayene = tarih(g.muayene, "Muayene"), sigorta = tarih(g.sigorta, "Sigorta"), bugun = sonGun(new Date(), 0);
+      const kayit: Record<string, unknown> = { ad, plaka: plaka || null, muayene, sigorta, guncelleyen: u.ad, updated_at: new Date().toISOString() };
+      // Tarih değişince hatırlatma baştan başlar; geçmiş bir tarih yazıldıysa ekranda zaten görünür, ayrıca bildirim gitmez
+      const bas = (t: string | null) => t && t < bugun ? 3 : 0;
+      if (g.id) {
+        const { data: eski } = await db.from("araclar").select("muayene, sigorta").eq("id", Number(g.id)).maybeSingle();
+        if (!eski) throw new Hata("Araç bulunamadı.", 404);
+        if (eski.muayene !== muayene) kayit.muayene_hatirlatma = bas(muayene);
+        if (eski.sigorta !== sigorta) kayit.sigorta_hatirlatma = bas(sigorta);
+        const { error } = await db.from("araclar").update(kayit).eq("id", Number(g.id)); if (error) throw error;
+      } else {
+        const { error } = await db.from("araclar").insert({ ...kayit, muayene_hatirlatma: bas(muayene), sigorta_hatirlatma: bas(sigorta) }); if (error) throw error;
+      }
+      return { tamam: true };
+    }
+
+    case "arac_sil": {
+      if (!ARAC_YAZAN.includes(rol)) throw new Hata("Aracı muhasebe ve YK Başkanı siler.", 403);
+      const { error } = await db.from("araclar").delete().eq("id", Number(g.id)); if (error) throw error;
+      return { tamam: true };
+    }
+
     case "masraf_liste": {
       // Yalnızca muhasebenin paylaştığı Aylık Masraflar Listeleri: TG ve Denetim Kurulu üyeleri ile yönetim görür
       if (!MUHASEBE_GOREN.includes(rol) && !tgGibi(u)) throw new Hata("Aylık Masraflar Listesini TG ve Denetim Kurulu üyeleri ile yönetim görür.", 403);
@@ -3437,16 +3479,16 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "restoran_liste": {
-      eskiVideolariSil().catch(() => {});
+      eskiPaylasimlariSil().catch(() => {});
       const { data: hepsi, error } = await db.from("restoran_paylasim").select("*").eq("bolum", "restoran").order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
-      const data = (hepsi ?? []).filter((x: any) => !videoEskidi(x));
+      const data = (hepsi ?? []).filter((x: any) => !paylasimEskidi(x));
       const yollar = (data ?? []).flatMap(dosyaYollari);
       const { data: u2 } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((u2 ?? []).map((d: any) => [d.path, d.signedUrl]));
       const { data: ayar } = await db.from("ayarlar").select("deger").eq("ad", "restoran_tel").maybeSingle();
       return {
-        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: videoSilinme(x),
+        paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at, silinme_at: paylasimSilinme(x),
           kategori: x.kategori === "menu" ? "menu" : "duyuru",
           ekleyen: x.rol === "baskan" ? "Kooperatif Yönetimi" : "Restoran", url: x.yol ? harita.get(x.yol) ?? null : null })),
         tel: ayar?.deger ?? "",
@@ -3456,17 +3498,18 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "restoran_paylas": {
       restoranYonetir();
-      const tur = ["gorsel", "metin", "pdf", "excel", "video"].includes(g.tur) ? g.tur : "";
+      if (g.tur === "video") throw new Hata(VIDEO_YOK);
+      const tur = ["gorsel", "metin", "pdf", "excel"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Paylaşım türünü seçin.");
       const metin = temiz(g.metin, 3000);
       const yol = tur === "metin" ? null : temiz(g.yol, 200);
       if (tur === "metin" && !metin) throw new Hata("Paylaşılacak metni yazın.");
       if (tur !== "metin" && !yol?.startsWith("restoran/")) throw new Hata("Dosya yüklenemedi, tekrar deneyin.");
-      if (tur === "video") await videoBoyutKontrol(yol!);
       // Restoran iki bölüm (2026-12-01, kullanıcı isteği): Menü ve Duyurular
       const kategori = g.kategori === "menu" ? "menu" : "duyuru";
       const { data: p, error } = await db.from("restoran_paylasim").insert({ tur, metin: metin || null, yol, dosya_adi: dosyaAdi(g, tur), onizleme_yol: onizlemeYol(g, tur, "restoran"), ekleyen: u.ad, rol, cihaz: u.cihaz, kategori }).select("id").single();
       if (error) throw error;
+      if (kategori === "menu") await eskiMenuSil(p.id).catch((e) => console.error("eski menü silinemedi", e)); // yeni menü yine de yayınlanır
       // Uygulamayı kullanan herkese (ortak yakınları dahil) sesli bildirim; görselde resim de görünür
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni duyuru", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel", video: "🎬 Yeni video" }[tur as "gorsel"];
       let resim: string | null = null;
@@ -4162,14 +4205,16 @@ async function eskiUyeleriSil() {
   return cihazlar.length;
 }
 
-// ---------- Video: Duyuru ve Restoran'da; en fazla VIDEO_MB, 48 saat sonra kendiliğinden silinir ----------
+// ---------- Duyurular ve Restoran duyuruları 24 saat sonra kendiliğinden silinir, Restoran menüsü yenisi yüklenene kadar kalır; video yalnız TG Sohbeti'ne yüklenir (2026-12-16, YK Başkanı isteği) ----------
 const VIDEO_UZANTI = ["mp4", "mov", "m4v", "webm", "3gp"];
-const VIDEO_MB = 25, VIDEO_SAAT = 48;
+const VIDEO_YOK = "Buraya video yüklenmez. Videoyu YouTube'a ya da Instagram'a koyup bağlantısını yazı kutusuna yapıştırın.";
 const VIDEO_MB_TG = 50; // TG Sohbeti (2026-12-03): üye sayısı az; depolamanın tek dosya sınırı 50 MB
-// Onay bekleyen (animatör) video, süresini onaylandığı andan sayar: onayda created_at yenilenir
-const videoSilinme = (x: any) => x.tur === "video" ? new Date(Date.parse(x.created_at) + VIDEO_SAAT * 3600e3).toISOString() : null;
-const videoEskidi = (x: any) => x.tur === "video" && !x.onay_bekliyor && Date.parse(x.created_at) < Date.now() - VIDEO_SAAT * 3600e3;
-async function videoBoyutKontrol(yol: string, sinirMb = VIDEO_MB) {
+const DUYURU_SAAT = 24;
+// Onay bekleyen duyurunun süresi onaylandığı andan sayılır: onayda created_at yenilenir
+const paylasimSaati = (x: any) => x.bolum === "duyuru" || (x.bolum === "restoran" && x.kategori !== "menu") ? DUYURU_SAAT : 0;
+const paylasimSilinme = (x: any) => paylasimSaati(x) ? new Date(Date.parse(x.created_at) + paylasimSaati(x) * 3600e3).toISOString() : null;
+const paylasimEskidi = (x: any) => paylasimSaati(x) > 0 && !x.onay_bekliyor && Date.parse(x.created_at) < Date.now() - paylasimSaati(x) * 3600e3;
+async function videoBoyutKontrol(yol: string, sinirMb = VIDEO_MB_TG) {
   const i = yol.lastIndexOf("/");
   const { data } = await db.storage.from(BUCKET).list(yol.slice(0, i), { search: yol.slice(i + 1), limit: 1 });
   const boyut = Number((data?.[0] as any)?.metadata?.size ?? 0);
@@ -4179,14 +4224,30 @@ async function videoBoyutKontrol(yol: string, sinirMb = VIDEO_MB) {
     throw new Hata(`Bu video ${(boyut / 1048576).toFixed(0)} MB; program için çok büyük. En fazla ${sinirMb} MB'lık video yayınlanabilir.`);
   }
 }
-async function eskiVideolariSil() {
-  const sinir = new Date(Date.now() - VIDEO_SAAT * 3600e3).toISOString();
-  const { data } = await db.from("restoran_paylasim").select("id, yol").eq("tur", "video").eq("onay_bekliyor", false).lt("created_at", sinir);
+// Yeni menü gelince öncekiler silinir. Son 1 saatte paylaşılanlar kalır: menü birkaç resim ya da sayfa olarak art arda yüklenebilir
+async function eskiMenuSil(yeniId: number) {
+  const { data, error } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol").eq("bolum", "restoran").eq("kategori", "menu")
+    .neq("id", yeniId).lt("created_at", new Date(Date.now() - 3600e3).toISOString());
+  if (error) throw error;
   if (!data?.length) return 0;
-  const yollar = data.map((x: any) => x.yol).filter(Boolean);
-  if (yollar.length) await db.storage.from(BUCKET).remove(yollar);
-  await db.from("restoran_paylasim").delete().in("id", data.map((x: any) => x.id));
+  const yollar = data.flatMap(dosyaYollari);
+  if (yollar.length) { const { error: e } = await db.storage.from(BUCKET).remove(yollar); if (e) throw e; }
+  const { error: e2 } = await db.from("restoran_paylasim").delete().in("id", data.map((x: any) => x.id));
+  if (e2) throw e2;
   return data.length;
+}
+
+async function eskiPaylasimlariSil() {
+  const { data, error } = await db.from("restoran_paylasim").select("id, bolum, kategori, tur, yol, onizleme_yol, created_at, onay_bekliyor")
+    .in("bolum", ["duyuru", "restoran"]).eq("onay_bekliyor", false).lt("created_at", new Date(Date.now() - DUYURU_SAAT * 3600e3).toISOString());
+  if (error) throw error;
+  const eski = (data ?? []).filter(paylasimEskidi);
+  if (!eski.length) return 0;
+  const yollar = eski.flatMap(dosyaYollari);
+  if (yollar.length) { const { error: e } = await db.storage.from(BUCKET).remove(yollar); if (e) throw e; } // dosya silinemezse kayıt durur, yeniden denenir
+  const { error: e2 } = await db.from("restoran_paylasim").delete().in("id", eski.map((x: any) => x.id));
+  if (e2) throw e2;
+  return eski.length;
 }
 
 async function eskiDevriyeSil() {
@@ -4281,6 +4342,29 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
 // yalnız muhasebe ve müdür "yapıldı" işaretler; YK Başkanı ekler, siler, tarih seçer. Hatırlatma son günden 1 gün önce dördüne de gider.
 const MIS_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "muhasebe"];
 const MIS_ISARETLEYEN: Rol[] = ["muhasebe", "mudur"];
+// Araçlar: her sabah 09.00'da; muayene ya da sigorta bitişine 7 gün kala, 1 gün kala ve süresi geçince birer bildirim
+const ARAC_YAZAN: Rol[] = ["muhasebe", "baskan"];
+async function aracHatirlat() {
+  const bugun = sonGun(new Date(), 0);
+  const { data, error } = await db.from("araclar").select("id, ad, plaka, muayene, sigorta, muayene_hatirlatma, sigorta_hatirlatma");
+  if (error) throw error;
+  const satirlar: { gun: number; yazi: string }[] = [];
+  for (const a of data ?? []) {
+    const yeni: Record<string, number> = {};
+    for (const [alan, ne] of [["muayene", "Muayene"], ["sigorta", "Sigorta"]]) {
+      if (!a[alan]) continue;
+      const gun = Math.round((Date.parse(a[alan]) - Date.parse(bugun)) / 864e5), asama = gun < 0 ? 3 : gun <= 1 ? 2 : gun <= 7 ? 1 : 0;
+      if (asama <= a[alan + "_hatirlatma"]) continue;
+      yeni[alan + "_hatirlatma"] = asama;
+      satirlar.push({ gun, yazi: `• ${a.ad}${a.plaka ? ` (${a.plaka})` : ""}: ${ne} ${a[alan].split("-").reverse().join(".")}, ${gun < 0 ? "süresi geçti" : gun === 0 ? "bugün son gün" : gun === 1 ? "yarın son gün" : `${gun} gün kaldı`}` });
+    }
+    if (Object.keys(yeni).length) { const { error: e } = await db.from("araclar").update(yeni).eq("id", a.id); if (e) throw e; }
+  }
+  if (!satirlar.length) return { arac: 0 };
+  satirlar.sort((x, y) => x.gun - y.gun);
+  await bildir(MIS_GOREN, satirlar[0].gun < 0 ? "⚠ Araç muayene / sigorta süresi geçti" : "🚜 Araç muayene / sigorta tarihi yaklaşıyor", satirlar.map((s) => s.yazi).join("\n").slice(0, 400), { sayfa: "araclar" });
+  return { arac: satirlar.length };
+}
 const misTarihli = (k: { gun: number | null; ayin_sonu: boolean; hafta_gunu?: number | null }) => !!(k.gun || k.ayin_sonu || k.hafta_gunu);
 const MIS_GUN_ADI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
 // "YYYY-AA" ya da haftalık işler için "YYYY-AA-GG" (o haftanın tarihi)
@@ -4419,12 +4503,13 @@ async function programHatirlat() {
 async function gunlukGecikme() {
   await misOdemeHatirlat().catch(() => {});
   await programHatirlat().catch(() => {});
+  await aracHatirlat().catch((e) => console.error("araç hatırlatma", e));
   // Ayın 1'i sabahı: muhasebeye "bugün Aylık Masraflar Listesi'ni paylaşın" hatırlatması
   await masrafDurumu(MASRAF_ALT.bolum).then((m) => m.bugun_gunu && !m.paylasildi_at
     ? bildir(MUHASEBE_GOREN, `📋 Bugün Aylık Masraflar Listesi günü`, `${m.liste_ayi} ayının masraflar listesi bugün muhasebe tarafından paylaşılmalı.`, { sayfa: "muhasebe" }) : null).catch(() => {});
   await eskiUyeleriSil().catch(() => {});
   await eskiDevriyeSil().catch(() => {});
-  await eskiVideolariSil().catch(() => {});
+  await eskiPaylasimlariSil().catch(() => {});
   const bugun = sonGun(new Date(), 0);
   const { data, error } = await db.from("kayitlar").select("id, no, yer, son_tarih")
     .neq("durum", "tamam").eq("onay_durumu", "onayli").lt("son_tarih", bugun).order("son_tarih");
@@ -4647,8 +4732,8 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "toplanti_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
-      const [t, b, so, yk] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), ykToplantiHatirlat().catch((e) => ({ hata: String(e) }))]);
-      return yanit({ ...t, basvuru: b, sohbet: so, yk_toplanti: yk });
+      const [t, b, so, yk, duy] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), ykToplantiHatirlat().catch((e) => ({ hata: String(e) })), eskiPaylasimlariSil().then((silinen) => ({ silinen })).catch((e) => ({ hata: String(e) }))]);
+      return yanit({ ...t, basvuru: b, sohbet: so, yk_toplanti: yk, duyuru: duy });
     }
     if (g.eylem === "rutin_saat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);

@@ -157,6 +157,7 @@
     gorevler: { e: ["gorevler:gunluk"], k: [YK, "#gorevler-ac"] },
     "gorevler-kontrol": { e: ["gorevler:kontrol"], k: [YK, "#kontrol-ac"] },
     "gorevler-haftalik": { e: ["gorevler:haftalik"], k: [YK, "#haftalik-ac"] },
+    araclar: { e: ["araclar"], k: [YK, "#araclar-ac", "#ana-kutular [data-ac=maraclar]"] },
     "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
     "muhasebe-rutin": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
     "muhasebe-takip": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
@@ -182,7 +183,7 @@
     "tg-sohbet": "TG Sohbeti", "tg-toplanti": "TG Toplantıları", "genel-kurul": "Genel Kurul Kararları", butce: "Bütçe", "ana-sozlesme": "Ana Sözleşme",
     "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Muhasebe", program: "İş Programı", smskod: "SMS Giriş Kodları",
     faaliyet: "Saha Takip Raporu", uyeler: "Üyeler ve Davet", kayit: "Saha Takip", gorevler: "Devriye", "gorevler-kontrol": "Günlük Kontrol",
-    "gorevler-haftalik": "Haftalık Kontrol", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
+    "gorevler-haftalik": "Haftalık Kontrol", araclar: "Araçlar", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
     parsel: "Parsel Temsilcileri", yakinlar: "Ortak Yakınları" };
   function kutuYanipSon() {
     const yanan = new Set(rozetYanar), neden = new Map();
@@ -353,7 +354,7 @@
   const ayarRolu = () => ["mudur", "muhasebe", "sef"].includes(oturum?.rol);
   const sadeGorunum = (v) => v && ayarRolu() && !veriGirisi ? { ...v, duzenler: false, mesai_duzenler: false, ekleyebilir: false } : gorunum(v);
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
+  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip", "araclar"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -1879,6 +1880,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
         else if (["muhasebe-takip", "muhasebe-odeme", "muhasebe-rutin"].includes(e.data.sayfa)) { if (!$("#ekran-mistakip").hidden) misTakipAc(); }
+        else if (e.data.sayfa === "araclar") { if (!$("#ekran-araclar").hidden && !aracDuzen) araclarAc(); }
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "yk-toplanti") { if (!$("#ekran-yktoplanti").hidden) ykToplantiAc(); else ykRozetYenile(); }
@@ -1951,7 +1953,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muhasebe-takip") return misTakipAc(null, null);
     if (location.hash === "#muhasebe-odeme") return misTakipAc(null, "odeme");
-    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin");
+    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin"); if (location.hash === "#araclar") return araclarAc();
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#yk-toplanti") return ykToplantiAc();
@@ -3640,11 +3642,13 @@ ${TG_ADRESI}`;
   // Paylaşımda tür seçilmez: dosya eklenirse türü dosyadan anlaşılır (görsel, PDF, Excel), eklenmezse metindir. Video kabul edilmez.
   const DOSYA_KABUL = "image/*,application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";
   const excelMi = (f) => /\.(xlsx|xls|csv)$/i.test(f?.name || "");
-  // Duyuru ve Restoran'a video eklenir: en fazla VIDEO_MB, 48 saat sonra kendiliğinden silinir
-  const VIDEO_MB = 25, VIDEO_MB_TG = 50, VIDEO_BOLUM = ["duyuru", "restoran"]; // TG Sohbeti'nde 50 MB (2026-12-03)
-  const videoSiniri = (b) => b === "tgsohbet" ? VIDEO_MB_TG : VIDEO_MB;
-  const dosyaKabul = (b) => VIDEO_BOLUM.includes(b) ? DOSYA_KABUL + ",video/*" : DOSYA_KABUL;
-  const videoBuyukMesaj = (f, mb = VIDEO_MB) => `Bu video ${(f.size / 1048576).toFixed(0)} MB. Program için çok büyük olduğundan yayınlanamaz.\n\nEn fazla ${mb} MB'lık video yayınlanabilir (telefonla çekilmiş yaklaşık ${mb > 25 ? "30-40" : "15-20"} saniyelik video). Daha kısa bir video seçin ya da videoyu kısaltın.`;
+  // Video yalnız TG Sohbeti'ne yüklenir (en fazla 50 MB). Duyurular ve Restoran'a YouTube / Instagram bağlantısı konur (2026-12-16, YK Başkanı isteği)
+  const VIDEO_MB_TG = 50, LINK_BOLUM = ["duyuru", "restoran"];
+  const VIDEO_YOK = "Buraya video yüklenmez.\n\nVideoyu YouTube'a ya da Instagram'a koyun, bağlantısını kopyalayıp yazı kutusuna yapıştırın.";
+  // Büyük PDF uyarısı: yalnız bilgi verir, göndermeye engel olmaz
+  const PDF_UYARI_MB = 2;
+  const pdfUyari = (b, f) => LINK_BOLUM.includes(b) && f.size > PDF_UYARI_MB * 1048576 ? `<div class="pdf-uyari"><b>⚠️ Bu PDF büyük: ${(f.size / 1048576).toFixed(1).replace(".", ",")} MB</b>Çok kişi açınca aylık indirme hakkı çabuk biter. Olabiliyorsa küçültün. İsterseniz böyle de gönderebilirsiniz.</div>` : "";
+  const videoBuyukMesaj = (f, mb = VIDEO_MB_TG) => `Bu video ${(f.size / 1048576).toFixed(0)} MB. Program için çok büyük olduğundan yayınlanamaz.\n\nEn fazla ${mb} MB'lık video yayınlanabilir (telefonla çekilmiş yaklaşık ${mb > 25 ? "30-40" : "15-20"} saniyelik video). Daha kısa bir video seçin ya da videoyu kısaltın.`;
   const videoMu = (f) => /^video\//.test(f?.type || "") || /\.(mp4|mov|m4v|avi|3gp|webm|mkv|hevc)$/i.test(f?.name || "");
   function dosyaTuru(f) {
     if (!f) return "metin";
@@ -3728,7 +3732,7 @@ ${TG_ADRESI}`;
     else if (p.tur === "video") {
       const kalan = p.silinme_at ? Math.max(1, Math.ceil((Date.parse(p.silinme_at) - Date.now()) / 3600e3)) : null;
       ic = p.url ? `<video class="paylasim-video" src="${kac(p.url)}#t=0.1" controls playsinline preload="metadata"></video>` : `<div class="foto-bos">Video açılamadı</div>`;
-      if (kalan) ic += `<small class="video-sure">🎬 Video ${p.onay_bekliyor ? "onaylandıktan 48 saat sonra" : `${kalan} saat sonra`} kendiliğinden silinecek</small>`;
+      if (kalan) ic += `<small class="video-sure">🎬 Video ${p.onay_bekliyor ? "onaylandıktan 24 saat sonra" : `${kalan} saat sonra`} kendiliğinden silinecek</small>`;
     }
     const masrafKart = b === "muhasebe" && String(p.metin || "").startsWith(MASRAF_BASLIK + " ·");
     if (wa && !(b === "duyuru" && p.stil === "taziye")) {
@@ -3786,13 +3790,12 @@ ${TG_ADRESI}`;
         <b class="restoran-form-baslik">${masraf ? `📋 ${MASRAF_BASLIK} · ${kac(v.masraf?.liste_ayi || "")}` : `➕ ${b === "duyuru" ? "Yeni duyuru" : b === "muhasebe" ? `Yeni paylaşım · ${kac(v.alt || "")}` : b === "restoran" ? (restoranSekme === "menu" ? "Menüye ekle" : "Yeni restoran duyurusu") : "Yeni paylaşım"}`}</b>
         ${masraf ? `<small class="ipucu">Listenin dosyasını ekleyin. Başlık kendiliğinden yazılır.</small>` : ""}
         <!-- Telefon tek "dosya" kutusunda galeriyi göstermiyor (Kamera / Dosyalar çıkıyor); bu yüzden üç ayrı tuş (2026-11-30, kullanıcı isteği) -->
-        <small class="ipucu">${masraf ? "Listenin dosyasını ekleyin:" : `Eklemek isterseniz${VIDEO_BOLUM.includes(b) ? " fotoğraf, video ya da dosya" : " fotoğraf ya da dosya"} seçin (isteğe bağlı):`}</small>
+        <small class="ipucu">${masraf ? "Listenin dosyasını ekleyin:" : `Eklemek isterseniz fotoğraf ya da dosya seçin (isteğe bağlı):`}</small>
         <div class="paylasim-kaynaklar">
           <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="image/*" capture="environment" hidden><span>📷<b>Kamera</b></span></label>
-          <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="${VIDEO_BOLUM.includes(b) ? "image/*,video/*" : "image/*"}" hidden><span>🖼️<b>Galeri</b></span></label>
+          <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="image/*" hidden><span>🖼️<b>Galeri</b></span></label>
           <label class="foto-dugme kaynak-tus"><input data-paylasim-dosya type="file" accept="${DOSYA_KABUL.replace("image/*,", "")}" hidden><span>📎<b>PDF / Excel</b></span></label>
         </div>
-        ${VIDEO_BOLUM.includes(b) ? `<small class="ipucu">🎬 Video en fazla ${VIDEO_MB} MB olabilir ve 48 saat sonra kendiliğinden silinir.</small>` : ""}
         <p data-paylasim-secilen class="ipucu" hidden></p>
         <div data-paylasim-onizleme class="paylasim-onizleme" hidden></div>
         <label>${masraf ? "Açıklama (isteğe bağlı)" : b === "duyuru" ? "Duyuru metni" : "Metin"}
@@ -3841,7 +3844,6 @@ ${TG_ADRESI}`;
       balonlar += paylasimHtml(b, p, v.silebilir ?? v.yonetir, true);
     }
     if (!sirali.length) balonlar = `<p class="wa-bilgi">${b === "restoran" ? (menu ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : "Henüz duyuru yok."}</p>`;
-    const kabul = VIDEO_BOLUM.includes(b) ? "image/*,video/*" : "image/*";
     const yazar = !!v.yonetir;
     const yazi = b === "duyuru" ? ("Duyuru yazın") : menu ? "Menüye ekleyin" : "Duyuru yazın";
     const kutu = yazar ? `<form class="sohbet-form wa-yaz" data-paylasim-form>
@@ -3852,11 +3854,12 @@ ${TG_ADRESI}`;
         <div data-paylasim-onizleme class="paylasim-onizleme wa-onizleme" hidden></div>
         <div data-link-onizleme class="paylasim-onizleme wa-onizleme" hidden></div>
         <div class="wa-ek-panel" data-wa-ek-panel hidden>
-          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input data-paylasim-dosya type="file" accept="${kabul}" hidden></label>
+          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input data-paylasim-dosya type="file" accept="image/*" hidden></label>
           <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input data-paylasim-dosya type="file" accept="image/*" capture="environment" hidden></label>
           <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input data-paylasim-dosya type="file" accept="${DOSYA_KABUL.replace("image/*,", "")}" hidden></label>
         </div>
         ${b === "duyuru" && v.onayli_paylasir ? `<small class="wa-onay-not">Duyurunuz YK Başkanı onaylayınca yayınlanır.</small>` : ""}
+        <small class="wa-onay-not">🎬 Video için YouTube ya da Instagram bağlantısını yapıştırın.</small>
         <div class="sohbet-satir">
           <div class="wa-kutu">
             <textarea name="metin" rows="1" maxlength="3000" placeholder="${yazi}"></textarea>
@@ -3868,7 +3871,7 @@ ${TG_ADRESI}`;
       </form>` : "";
     const onayNotu = b === "duyuru" && v.bekleyen_onay ? `<button type="button" class="onay-bekleyen-duyuru veri-git" data-veri-ac="duyuru">⏳ Onayınızı bekleyen <b>${v.bekleyen_onay}</b> animatör duyurusu var. Onaylamak için dokunun (Veri Girişi).</button>` : "";
     $("#" + b).innerHTML = `${ust}${onayNotu}<div class="wa-sayfa">
-      <div class="sohbet-liste wa-kanal">${balonlar}</div>
+      <div class="sohbet-liste wa-kanal"><p class="wa-bilgi">${menu ? "🍽️ Menü, yenisi yüklenene kadar burada kalır." : "🕒 Duyurular 24 saat sonra kendiliğinden silinir."}</p>${balonlar}</div>
       ${kutu}
     </div>`;
     // WhatsApp gibi en yeni mesaj altta görünsün
@@ -3950,7 +3953,8 @@ ${TG_ADRESI}`;
     let blob = f, uzanti, tip;
     if (tur === "gorsel") { blob = await kucult(f, 2400); uzanti = "jpg"; tip = "image/jpeg"; }
     else if (tur === "video") {
-      if (f.size > videoSiniri(b) * 1048576) throw new Error(videoBuyukMesaj(f, videoSiniri(b)));
+      if (b !== "tgsohbet") throw new Error(VIDEO_YOK);
+      if (f.size > VIDEO_MB_TG * 1048576) throw new Error(videoBuyukMesaj(f));
       uzanti = (f.name.split(".").pop() || "").toLowerCase();
       if (!["mp4", "mov", "m4v", "webm", "3gp"].includes(uzanti)) uzanti = /quicktime/.test(f.type) ? "mov" : "mp4";
       // Tür, sunucudaki izin listesiyle uyumlu olsun diye uzantıdan belirlenir (güvenlik raporu md. 8)
@@ -4207,17 +4211,15 @@ ${TG_ADRESI}`;
       y.classList.remove("hata");
       if (!f) { y.hidden = true; if (o) o.hidden = true; return; }
       const tur = dosyaTuru(f);
-      const videoOlmaz = tur === "video" && (!VIDEO_BOLUM.includes(b) || f.size > VIDEO_MB * 1048576);
-      if (videoOlmaz || !tur) {
-        const uyari = tur === "video" ? (VIDEO_BOLUM.includes(b) ? videoBuyukMesaj(f) : "Buraya video ekleyemezsiniz.") : "Bu dosya eklenemez.";
+      if (tur === "video" || !tur) {
+        const uyari = tur === "video" ? (LINK_BOLUM.includes(b) ? VIDEO_YOK : "Buraya video ekleyemezsiniz.") : "Bu dosya eklenemez.";
         e.target.value = ""; y.textContent = "⚠️ " + uyari; y.classList.add("hata"); y.hidden = false; if (o) o.hidden = true;
         alert(uyari); return;
       }
       y.textContent = `Seçilen: ${f.name} (${(f.size / 1048576).toFixed(1)} MB)`; y.hidden = false;
       if (o) {
         if (tur === "gorsel") { onizlemeAdres = URL.createObjectURL(f); o.innerHTML = `<small>Paylaşılacak görsel:</small><img src="${onizlemeAdres}" alt="Seçilen görsel"><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`; }
-        else if (tur === "video") { onizlemeAdres = URL.createObjectURL(f); o.innerHTML = `<small>Paylaşılacak video (${(f.size / 1048576).toFixed(1)} MB; 48 saat sonra silinir):</small><video src="${onizlemeAdres}" controls playsinline muted preload="metadata"></video><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`; }
-        else o.innerHTML = `<div class="paylasim-pdf">📎 ${kac(f.name)}</div><button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`;
+        else o.innerHTML = `<div class="paylasim-pdf">📎 ${kac(f.name)}</div>${tur === "pdf" ? pdfUyari(b, f) : ""}<button type="button" class="kucuk-dugme tehlike onizleme-kaldir" data-dosya-kaldir>✖ Kaldır</button>`;
         o.hidden = false;
       }
     });
@@ -4235,14 +4237,12 @@ ${TG_ADRESI}`;
       const f = e.target, d = f.querySelector("button[type=submit]"), eski = d.textContent, eskiHtml = d.innerHTML;
       const yuvarlak = d.classList.contains("sohbet-gonder");
       const dosya = [...f.querySelectorAll("[data-paylasim-dosya]")].map((i) => i.files?.[0]).find(Boolean) || f._yzDosya || null, tur = dosyaTuru(dosya), metin = f.metin.value;
-      if (tur === "video" && !VIDEO_BOLUM.includes(b)) return alert("Buraya video ekleyemezsiniz.");
-      if (tur === "video" && dosya.size > VIDEO_MB * 1048576) return alert(videoBuyukMesaj(dosya));
+      if (tur === "video") return alert(LINK_BOLUM.includes(b) ? VIDEO_YOK : "Buraya video ekleyemezsiniz.");
       if (!tur) return alert("Bu dosya eklenemez.");
       const masraf = b === "muhasebe" && muhasebeAlt === "masraf";
       if (masraf && !dosya) return mesaj("Önce listenin dosyasını ekleyin.");
       if (!dosya && !metin.trim()) return mesaj(b === "duyuru" ? "Duyuru metnini yazın ya da dosya ekleyin." : "Metin yazın ya da dosya ekleyin.");
-      d.disabled = true; d.textContent = yuvarlak ? "⏳" : tur === "video" ? "Video yükleniyor, bekleyin…" : "Yükleniyor…";
-      if (yuvarlak && tur === "video") mesaj("Video yükleniyor, bekleyin…");
+      d.disabled = true; d.textContent = yuvarlak ? "⏳" : "Yükleniyor…";
       try {
         const yol = dosya ? await paylasimDosyaYukle(b, dosya) : null;
         // PDF: ilk sayfa görsel olarak, başlığı da dosyanın adı olarak paylaşılır
@@ -4281,7 +4281,7 @@ ${TG_ADRESI}`;
   const BOLUM_ADI = { yasam: "🏡 Tadilat/Çöp Kuralları", duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
-    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler" };
+    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler", araclar: "🚜 Araçlar" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün" };
   let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
@@ -4601,6 +4601,7 @@ ${TG_ADRESI}`;
     for (const id of ["#m-sporkent-ac", "#m-restoran-ac", "#m-masraf-ac"]) $(id).hidden = !MUHASEBE_GOREN.includes(oturum?.rol);
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
     $("#mistakip-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
+    $("#araclar-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
     $("#yktoplanti-ac").hidden = !ykGorur(); if (ykGorur()) ykRozetYenile();
@@ -4733,7 +4734,8 @@ ${TG_ADRESI}`;
     // Saha Takip ve Parsel Temsilcileri yok
     const muhasebeci = oturum?.rol === "muhasebe";
     $("#ana-kutular [data-ac=yonetim]").hidden = !programGorur() || muhasebeci;
-    for (const k of ["msporkent", "mrestoran", "mmasraf", "mrutin", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
+    for (const k of ["msporkent", "mrestoran", "mmasraf", "mrutin", "maraclar", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
+    if (muhasebeci) api("arac_liste").then(aracRozeti).catch(() => {});
     // Plaka girişi talebi: yalnızca ortaklar (ve ortak yakınları)
     // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı. 2026-12-15: programda veri tutulmaz, e-posta uygulaması açılır
     $("#ana-kutular [data-ac=plaka]").hidden = !(ortakMi() || ["baskan", "yonetim"].includes(oturum?.rol) || tgGibi());
@@ -6773,6 +6775,72 @@ ${f.ham.value.trim()}`;
     catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
 
+  // ---------- Araçlar (2026-12-16, YK Başkanı isteği): muayene ve sigorta tarihleri; muhasebe ve YK Başkanı yazar ----------
+  let aracVeri = null, aracDuzen = null; // aracDuzen: null | "yeni" | araç no
+  const aracKalan = (t) => t ? Math.round((Date.parse(t) - Date.parse(aracVeri.bugun)) / 864e5) : null;
+  const aracEnYakin = (a) => Math.min(...[a.muayene, a.sigorta].map((t) => aracKalan(t) ?? 99999));
+  function aracRozeti(v) {
+    aracVeri = v;
+    const gecen = v.araclar.flatMap((a) => [a.muayene, a.sigorta]).filter((t) => t && t < v.bugun).length;
+    $("#ana-kutular [data-ac=maraclar] small").textContent = gecen ? `⚠ ${gecen} tarih geçti` : "";
+  }
+  async function araclarAc() {
+    if (!MIS_GOREN.includes(oturum?.rol)) return anaAc();
+    if (location.hash !== "#araclar") history.replaceState(history.state, "", "#araclar");
+    goster("araclar");
+    if (!aracVeri) $("#araclar").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { aracRozeti(await api("arac_liste")); araclarCiz(); }
+    catch (e) { $("#araclar").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function aracFormHtml(a) {
+    return `<form class="kart mis-ekle arac-form" data-arac-form ${a ? `data-id="${a.id}"` : ""}>
+        <h3 style="margin:0">${a ? "✏️ Aracı değiştir" : "➕ Yeni araç ekle"}</h3>
+        <label>Araç<input name="ad" maxlength="80" required placeholder="Örn. Traktör" value="${kac(a?.ad || "")}"></label>
+        <label>Plaka <small>(varsa)</small><input name="plaka" maxlength="15" autocapitalize="characters" autocomplete="off" value="${kac(a?.plaka || "")}"></label>
+        <label>🔧 Muayene bitiş tarihi<input type="date" name="muayene" value="${a?.muayene || ""}"></label>
+        <label>🛡️ Sigorta bitiş tarihi<input type="date" name="sigorta" value="${a?.sigorta || ""}"></label>
+        <button type="submit" class="ana-dugme">💾 Kaydet</button>
+        <button type="button" class="ikincil" data-arac-vazgec>Vazgeç</button>
+      </form>`;
+  }
+  function araclarCiz() {
+    const v = aracVeri;
+    const satir = (simge, ad, t) => {
+      const n = aracKalan(t), [sinif, yazi] = n === null ? ["bekliyor", "Tarih yazılmadı"] : n < 0 ? ["gecikti", "⚠ Süresi geçti"] : n === 0 ? ["gecikti", "⏰ Bugün son gün"] : n <= 7 ? ["gecikti", `⏰ ${n} gün kaldı`] : n <= 30 ? ["bugun", `${n} gün kaldı`] : ["tamam", "✅ Geçerli"];
+      return `<div class="arac-tarih"><span>${simge} ${ad}</span><b>${t ? new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "—"}</b><span class="mis-durum ${sinif}">${yazi}</span></div>`;
+    };
+    const liste = [...v.araclar].sort((a, b) => aracEnYakin(a) - aracEnYakin(b) || a.ad.localeCompare(b.ad, "tr"));
+    $("#araclar").innerHTML = `<h2 class="mis-sayfa-baslik">🚜 Araçlar</h2>
+      <p class="mis-ozet">Tarihi en yakın olan üstte. Bitişine 7 gün ve 1 gün kala bildirim gelir.</p>
+      ${v.yazar ? (aracDuzen === "yeni" ? aracFormHtml(null) : `<button type="button" class="ana-dugme arac-yeni" data-arac-yeni>➕ Yeni araç ekle</button>`) : ""}
+      ${liste.map((a) => v.yazar && aracDuzen === a.id ? aracFormHtml(a) : `<div class="kart arac-kart">
+        <div class="arac-ust"><div><b>${kac(a.ad)}</b>${a.plaka ? `<span class="arac-plaka">${kac(a.plaka)}</span>` : ""}</div>
+          ${v.yazar ? `<button type="button" class="mis-duzenle" data-arac-duzenle="${a.id}" aria-label="Değiştir">✏️</button><button type="button" class="mis-sil" data-arac-sil="${a.id}" aria-label="Sil">×</button>` : ""}</div>
+        ${satir("🔧", "Muayene", a.muayene)}${satir("🛡️", "Sigorta", a.sigorta)}</div>`).join("") || `<p class="bos">Henüz araç yazılmadı.</p>`}`;
+  }
+  $("#araclar").addEventListener("click", async (e) => {
+    const d = e.target.closest("[data-arac-duzenle]"), s = e.target.closest("[data-arac-sil]");
+    if (d || e.target.closest("[data-arac-yeni], [data-arac-vazgec]")) {
+      aracDuzen = d ? Number(d.dataset.aracDuzenle) : e.target.closest("[data-arac-yeni]") ? "yeni" : null;
+      araclarCiz(); $("#araclar .arac-form")?.scrollIntoView({ block: "center" }); return;
+    }
+    if (!s) return;
+    const a = aracVeri.araclar.find((x) => x.id === Number(s.dataset.aracSil));
+    if (!a || !confirm(`${a.ad}${a.plaka ? ` (${a.plaka})` : ""} listeden silinsin mi?`)) return;
+    s.disabled = true;
+    try { await api("arac_sil", { id: a.id }); mesaj("Araç silindi."); await araclarAc(); }
+    catch (err) { mesaj(err.message); s.disabled = false; }
+  });
+  $("#araclar").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, d = f.querySelector("button[type=submit]");
+    d.disabled = true; d.textContent = "Kaydediliyor…";
+    try {
+      await api("arac_kaydet", { id: f.dataset.id ? Number(f.dataset.id) : undefined, ad: f.ad.value, plaka: f.plaka.value, muayene: f.muayene.value, sigorta: f.sigorta.value });
+      aracDuzen = null; mesaj("Kaydedildi."); await araclarAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "💾 Kaydet"; }
+  });
+
   // ---------- Aylık Masraflar Listesi: TG ve Denetim Kurulu üyeleri muhasebenin paylaştığı listeleri görür ----------
   let masrafVeri = null;
   async function masrafListeAc() {
@@ -7962,6 +8030,7 @@ ${f.ham.value.trim()}`;
     $(id).addEventListener("click", () => { muhasebeAlt = alt; if (alt === "masraf") yeniSil("masraf"); history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
   $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-rutin"); misTakipAc(null, null); });
+  $("#araclar-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#araclar"); aracDuzen = null; araclarAc(); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#taziye-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#taziye"); taziyeAc(); });
   $("#yktoplanti-ac").addEventListener("click", () => { ykDuzen = null; ykKarar = null; history.pushState({ yk: 1 }, "", "#yk-toplanti"); ykToplantiAc(); });
@@ -8093,6 +8162,8 @@ ${f.ham.value.trim()}`;
     const rol = oturum?.rol, tur = dosyaTuru(f), y = [];
     if (!tur) return y;
     if (toplantiGorur()) y.push(["tgsohbet", "💬", "TG Sohbeti", "Temsilciler Grubu görür"]);
+    // Video yalnız TG Sohbeti'ne gider; Duyurular ve Restoran'a bağlantı yapıştırılır (2026-12-16)
+    if (tur === "video") return y;
     if (["baskan", "yonetim", "animator"].includes(rol)) y.push(["duyuru", "📢", "Duyurular", rol !== "animator" ? "Bütün ortaklar görür" : "YK Başkanının onayına gider"]);
     if (["baskan", "restoran"].includes(rol)) y.push(["restoran", "🍽️", "Restoran Duyuruları", "Bütün ortaklar görür"], ["menu", "📋", "Restoran Menüsü", "Bütün ortaklar görür"]);
     if (tur === "gorsel" && yeniGirebilir()) y.push(["saha", "🛠️", "Saha Takip", "Yeni kayıt açılır, resim eklenir"]);
@@ -8117,6 +8188,7 @@ ${f.ham.value.trim()}`;
       ${yerler.length ? `<h2>Nereye göndermek istiyorsunuz?</h2>
       <div class="paylasilan-yerler">${yerler.map(([k, e, ad, alt]) => `<button type="button" class="kisi-alt-tus" data-paylasilan-yer="${k}"><span>${e}</span><b>${ad}</b><small>${alt}</small></button>`).join("")}</div>
       <p class="ipucu">Bölüm açılınca dosya hazır olur. Siz Gönder'e basmadan paylaşılmaz.</p>` : `<p class="hata">Bu dosyayı gönderebileceğiniz bir bölüm yok.</p>`}
+      ${tur === "video" && ["baskan", "yonetim", "animator", "restoran"].includes(oturum?.rol) ? `<p class="ipucu">🎬 Duyurular ve Restoran'a video yüklenmez. Oraya YouTube ya da Instagram bağlantısını yapıştırın.</p>` : ""}
       <button type="button" class="ikincil" data-paylasilan-vazgec style="width:100%">Vazgeç</button></div>`;
   }
   // Dosyayı bölümün kendi dosya seçme kutusuna koyar: önizleme, boyut sınırı ve gönderme o bölümdeki gibi çalışır
@@ -8171,7 +8243,7 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muhasebe-takip") return misTakipAc(null, null);
     if (location.hash === "#muhasebe-odeme") return misTakipAc(null, "odeme");
-    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin");
+    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin"); if (location.hash === "#araclar") return araclarAc();
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#yk-toplanti") return ykToplantiAc();

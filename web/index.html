@@ -114,6 +114,7 @@
       <button type="button" data-ac="mrestoran" data-tik="#m-restoran-ac" class="ana-kutu ak-m-restoran" hidden><span>🍽️</span>Restoran Ödeme Tablosu</button>
       <button type="button" data-ac="mmasraf" data-tik="#m-masraf-ac" class="ana-kutu ak-m-masraf" hidden><span>📋</span>Aylık Masraflar Listesi</button>
       <button type="button" data-ac="mrutin" data-tik="#mistakip-ac" class="ana-kutu ak-m-rutin" hidden><span>📋</span>Muhasebe Rutin İşler</button>
+      <button type="button" data-ac="maraclar" data-tik="#araclar-ac" class="ana-kutu ak-m-araclar" hidden><span>🚜</span>Araçlar<small></small></button>
       <button type="button" data-ac="msms" data-tik="#smskod-ac" class="ana-kutu ak-m-sms" hidden><span>📩</span>SMS Giriş Kodları<small></small></button>
       <button type="button" data-ac="mmuavin" data-tik="#muavinler-ac" class="ana-kutu ak-m-muavin" hidden><span>📒</span>Hesap Özetleri</button>
       <button type="button" data-ac="iletisim" class="ana-kutu ak-iletisim"><span>☎️</span>İletişim</button>
@@ -281,6 +282,7 @@
       <button id="m-restoran-ac" class="yonetim-kutu kutu-m-restoran" hidden><span>🍽️</span>Restoran Ödeme Tablosu</button>
       <button id="m-masraf-ac" class="yonetim-kutu kutu-m-masraf" hidden><span>📋</span>Aylık Masraflar Listesi</button>
       <button id="mistakip-ac" class="yonetim-kutu kutu-mistakip" hidden><span>📋</span>Muhasebe Rutin İşler<small id="mistakip-sayi"></small></button>
+      <button id="araclar-ac" class="yonetim-kutu kutu-araclar" hidden><span>🚜</span>Araçlar<small>Muayene ve sigorta</small></button>
       <button id="smskod-ac" class="yonetim-kutu kutu-smskod" hidden><span>📩</span>SMS Giriş Kodları<small id="smskod-sayi"></small></button>
       <button id="muavinler-ac" class="yonetim-kutu kutu-muavinler" hidden><span>📒</span>Tüm Ortakların Hesap Özetleri<small>Ortakların hesap dökümleri</small></button>
       <button id="faaliyet-ac" class="yonetim-kutu kutu-faaliyet" hidden><span>📑</span>Saha Takip Raporu</button>
@@ -422,6 +424,11 @@
   <!-- Muhasebe İş Takibi: aylık rutin işler ve düzenli ödeme / beyanlar -->
   <main id="ekran-mistakip" class="ekran" hidden>
     <div id="mistakip"></div>
+  </main>
+
+  <!-- Araçlar: muayene ve sigorta tarihleri -->
+  <main id="ekran-araclar" class="ekran" hidden>
+    <div id="araclar"></div>
   </main>
 
   <main id="ekran-masraf" class="ekran" hidden>
