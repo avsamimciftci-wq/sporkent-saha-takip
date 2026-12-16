@@ -2025,10 +2025,11 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   function bildirimDurumu(u) {
     // İzin sonradan kapatıldıysa eski bildirim kaydı dursa da bildirim gitmez
     if (u.bildirim && u.bildirim_izni !== "denied") return `<br><small class="bildirim-acik">🔔 Bildirim açık</small>`;
+    // İzni kapalı olan, bildirim kilidi ekranından ileri geçemez (son görülme yine de yenilenir)
+    if (["denied", "default"].includes(u.bildirim_izni)) return `<br><small class="bildirim-kilitli">🔒 Bildirimi kapalı, programı kullanamıyor</small>`;
     const neden = {
-      denied: "telefonda izin reddedilmiş",
       "ios-tarayici": "iPhone'da ana ekrana eklenmemiş",
-      desteklenmiyor: "tarayıcı desteklemiyor",
+      desteklenmiyor: "telefonu desteklemiyor, programı bildirimsiz kullanıyor",
     }[u.bildirim_izni] || (u.bildirim_izni === "granted" ? "telefonda izin var, kaydı yenilenecek (uygulamayı açınca kendiliğinden düzelir)" : "bildirimleri açmamış");
     return `<br><small class="bildirim-kapali">🔕 Bildirim kapalı · ${neden}</small>`;
   }
@@ -2036,9 +2037,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Telefon + bilgisayar kullanabilenlerde (YK Başkanı, muhasebe, TG Başkanı) girişin hangisinden olduğu yazılır (2026-12-16)
   const girisCihazi = (u) => !(["baskan", "muhasebe"].includes(u.rol) || /^TG Başkan/i.test(u.unvan || "")) ? ""
     : u.cihaz_turu === "pc" ? ` <span class="giris-cihaz pc">💻 Bilgisayar</span>` : u.cihaz_turu === "mobil" ? ` <span class="giris-cihaz">📱 Telefon</span>` : "";
-  function uyeSatiri(u, dugmeler, uyari = "") {
+  function uyeSatiri(u, dugmeler, uyari = "", sinif = "") {
     const tel = u.telefon ? ` · <a href="tel:${kac(u.telefon.replace(/\s/g, ""))}">📞 ${kac(u.telefon)}</a>` : "";
-    return `<div class="uye">
+    return `<div class="uye${sinif}">
       <div><b>${kac(u.ad)}</b>${u.ben ? " (siz)" : ""}${girisCihazi(u)}<br><small>${kac(u.unvan || ROL_ADI[u.rol] || u.rol)}${u.ortak_adi ? ` (${kac(u.ortak_adi)})` : ""}${tel} · ${kac(sonGorulme(u.son_gorulme) || "Başvuru: " + tarihSaat(u.created_at))}</small>
         ${u.durum === "onayli" ? bildirimDurumu(u) : ""}</div>
       ${uyari ? `<div class="uye-uyari">${uyari}</div>` : ""}
@@ -2204,7 +2205,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
       <div data-bolum="grup" hidden>
       <h2>Gruptakiler (${gruptakiler.length} / ${MAKS_UYE})</h2>
-      ${gruptakiler.map((u) => uyeSatiri(u, u.rol === "baskan" ? "" : d("uye_cikar", u.cihaz, "Çıkar", "tehlike"))).join("")}
+      ${gruptakiler.map((u) => uyeSatiri(u, u.rol === "baskan" ? "" : d("uye_cikar", u.cihaz, "Çıkar", "tehlike"), "", " tek-satir")).join("")}
       </div>
 
       <div data-bolum="ayar" hidden>
