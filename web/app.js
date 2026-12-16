@@ -1116,15 +1116,22 @@
   // Düğmeye dokunulduğu hâlde telefon izin penceresini göstermediyse (Android'de daha önce kapatılan ya da
   // "sessiz bildirim" ayarı açık telefonda soru hiç çıkmaz, izin "sorulmadı" görünür) ayardan açma adımları gösterilir.
   let izinSorulmadi = false;
+  // Android'de izin üç yerde: tarayıcının site ayarı, tarayıcı uygulaması, Sporkent uygulaması. "denied" çoğunlukla ilkinden gelir;
+  // telefonun ayarı açık olsa da program kilitli kalır (2026-12-16, müdürün telefonu)
+  function androidBildirimAdimlari() {
+    const t = tarayici(), samsung = t.ad !== "Chrome", engelli = Notification.permission === "denied";
+    const site = `<p class="kilit-yol">${t.ad} ayarı</p><ol><li><b>${t.ad}</b> uygulamasını açın (Sporkent'i değil).</li><li>${samsung ? "<b>☰</b> › <b>Ayarlar</b> › <b>Siteler ve indirmeler</b> › <b>Site izinleri</b> › <b>Bildirimler</b>'e girin." : "Sağ üstte <b>⋮</b> › <b>Ayarlar</b> › <b>Site ayarları</b> › <b>Bildirimler</b>'e girin."}</li><li>En üstteki <b>Bildirimler</b> açık olsun.</li><li>Listede <b>${kac(location.hostname)}</b> adresine dokunup <b>İzin ver</b>'i seçin.</li><li>Sporkent'i tamamen kapatıp yeniden açın.</li></ol>`;
+    const telefon = `<p class="kilit-yol">Telefon ayarı</p><ol><li>Telefonun <b>Ayarlar</b>'ını açın › <b>Uygulamalar</b>.</li><li><b>${t.ad}</b> › <b>Bildirimler</b>: açın.</li><li><b>Sporkent</b> › <b>Bildirimler</b>: açın.</li><li>Sporkent'i tamamen kapatıp yeniden açın.</li></ol>`;
+    return (engelli ? site : telefon) + `<details class="kilit-diger"><summary>Bu yol olmadıysa</summary>${engelli ? telefon : site}</details><p class="kilit-bilgi">Bilgi: ${t.ad} ${t.surum} · izin: ${kac(Notification.permission)}</p>`;
+  }
   function kilitCiz() {
     const d = $("#kilit-dugme"), m = $("#kilit-metin");
     if (Notification.permission === "denied" || izinSorulmadi) {
       d.textContent = "🔄 Açtım, kontrol et";
       const neden = Notification.permission === "denied" ? "Bildirim izni kapatılmış." : "Telefonunuz izin sorusunu göstermedi.";
-      m.innerHTML = `<p>${neden} Telefonun ayarlarından açın:</p>` + (iosCihaz
+      m.innerHTML = `<p>${neden} ${iosCihaz ? "Telefonun ayarlarından açın:" : "Şu adımlarla açın:"}</p>` + (iosCihaz
         ? `<ol><li>Telefonun <b>Ayarlar</b>'ını açın.</li><li><b>Bildirimler</b>'e dokunun.</li><li>Listeden <b>SPORKENT ASİSTAN</b>'ı (ya da Sporkent'i) bulun.</li><li><b>Bildirimlere İzin Ver</b>'i açın.</li><li>Uygulamayı kapatıp yeniden açın.</li></ol>`
-        : `<ol><li>Ana ekrandaki <b>Sporkent</b> simgesine <b>uzun basın</b>.</li><li><b>Uygulama bilgisi</b> (ⓘ) yazısına dokunun.</li><li><b>Bildirimler</b>'e dokunup <b>açın</b>.</li><li>Buraya dönüp aşağıdaki düğmeye dokunun.</li></ol>
-          <details class="kilit-diger"><summary>Bu yol olmadıysa</summary><ol><li><b>Chrome</b>'u açın, sağ üstteki <b>⋮</b> → <b>Ayarlar</b> → <b>Site ayarları</b> → <b>Bildirimler</b>'e girin.</li><li><b>“Daha sessiz mesajlaşma kullan”</b> açıksa kapatın.</li><li>Listede <b>sporkentisletmekooperatifi.github.io</b> varsa dokunup <b>İzin ver</b>'i seçin.</li><li>Sporkent'i kapatıp yeniden açın, <b>Bildirimleri Aç</b>'a dokunun.</li></ol></details>`);
+        : androidBildirimAdimlari());
     } else {
       d.textContent = "🔔 Bildirimleri Aç";
       m.innerHTML = `<p>Duyurular ve haberler size bildirimle ulaşır. Aşağıdaki düğmeye dokunun, çıkan soruya <b>“İzin Ver”</b> deyin.</p>`;
@@ -1137,7 +1144,7 @@
     if (izin === "granted") izinOnay = true;
     else izinSorulmadi = true; // soru çıkmadı ya da reddedildi: bundan sonra ayardan açma adımları görünür
     if (await bildirimKilidi()) {
-      h.textContent = "Bildirimler hâlâ kapalı. Yukarıdaki adımlarla telefonun ayarından açın."; h.hidden = false;
+      h.textContent = "Bildirimler hâlâ kapalı. Yukarıdaki adımları yapın, Sporkent'i tamamen kapatıp yeniden açın."; h.hidden = false;
       if (oturum?.anahtar) izinBildir(Notification.permission);
     } else { if (oturum?.anahtar) bildirimAc(true); yenilikKontrol(true); }
   });
@@ -2907,7 +2914,7 @@ ${TG_ADRESI}`;
   // telefonun ayarı açık olsa da konum gelmez (2026-12-16, şefin telefonu)
   let konumIzni = "";
   async function konumIzniOku() { try { konumIzni = (await navigator.permissions.query({ name: "geolocation" })).state; } catch { konumIzni = ""; } }
-  const tarayici = () => { const u = navigator.userAgent, m = u.match(/SamsungBrowser\/(\d+)/) || u.match(/Chrome\/(\d+)/); return { ad: /SamsungBrowser/.test(u) ? "Samsung İnternet" : "Chrome", surum: m ? m[1] : "?" }; };
+  function tarayici() { const u = navigator.userAgent, m = u.match(/SamsungBrowser\/(\d+)/) || u.match(/Chrome\/(\d+)/); return { ad: /SamsungBrowser/.test(u) ? "Samsung İnternet" : "Chrome", surum: m ? m[1] : "?" }; }
   function androidKonumIzni() {
     const t = tarayici(), samsung = t.ad !== "Chrome";
     const site = `<ol><li>Telefonda <b>${t.ad}</b> uygulamasını açın (Sporkent'i değil).</li><li>${samsung ? "Alttaki <b>☰</b> › <b>Ayarlar</b> › <b>Siteler ve indirmeler</b> › <b>Site izinleri</b> › <b>Konum</b>'a girin." : "Sağ üstte <b>⋮</b> › <b>Ayarlar</b> › <b>Site ayarları</b> › <b>Konum</b>'a girin."}</li><li>En üstteki <b>Konum</b> açık olsun.</li><li>Listede <b>${kac(location.hostname)}</b> adresine dokunup <b>İzin ver</b>'i seçin.</li><li>Sporkent'i tamamen kapatıp yeniden açın.</li></ol>`;

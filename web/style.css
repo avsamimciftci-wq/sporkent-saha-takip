@@ -2786,3 +2786,10 @@ body:has(.ekran:not([hidden]) .wa-sayfa) > .ust { flex: none; }
 .iz-diger { margin: 8px 0; } .iz-diger summary { font-weight: 700; padding: 8px 0; }
 .wa-sayfa:has(.wa-yaz) .wa-kanal > :last-child { scroll-margin-bottom: 120px; }
 body:has(.ekran:not([hidden]) .wa-sayfa) > :is(.veri-bandi, .iz-cubuk) { position: static; flex: none; }
+/* Bildirim kilidi: büyük yazılı telefonda sağa taşmaz, kontrol tuşu hep görünür (2026-12-16) */
+.bildirim-kilit { grid-template-columns: minmax(0, 1fr); justify-items: center; overflow-x: hidden; }
+.kilit-kutu { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.kilit-kutu h1 { font-size: clamp(22px, 7vw, 27px); }
+.kilit-dugme { position: sticky; bottom: -10px; white-space: normal; box-shadow: 0 0 0 8px #fff, 0 16px 0 8px #fff; }
+.kilit-yol { font-weight: 800; text-align: left; margin: 0 0 6px !important; }
+.kilit-bilgi { font-size: 14px; color: #54656f; }
