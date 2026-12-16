@@ -2385,7 +2385,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "tgsohbet_sakla": {
-      // 48 saat kuralı (2026-12-01): TG Başkanı ya da YK Başkanının sakladığı mesaj silinmez
+      // 24 saat kuralı (2026-12-16; önce 48): TG Başkanı ya da YK Başkanının sakladığı mesaj silinmez
       if (!toplantiYonetir(u)) throw new Hata("Mesajı YK Başkanı ve TG Başkanı saklar.", 403);
       await db.from("tg_sohbet").update(g.sakla ? { saklandi_at: new Date().toISOString(), saklayan: u.ad } : { saklandi_at: null, saklayan: null }).eq("id", Number(g.id));
       return { tamam: true };
@@ -2469,7 +2469,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "tgsohbet_sil": {
       const { data: m } = await db.from("tg_sohbet").select("id, cihaz, yol, tur, kalis_at").eq("id", Number(g.id)).maybeSingle();
       if (!m) throw new Hata("Mesaj bulunamadı.", 404);
-      if (m.tur === "anket" && anketAcik(m)) throw new Hata("Toplantı anketi toplantıdan 15 dakika öncesine kadar silinemez; o saatte kendiliğinden silinir.", 403);
+      if (m.tur === "anket" && anketAcik(m)) throw new Hata("Toplantı anketi toplantıdan 15 dakika öncesine kadar silinemez; o saatte ekrandan kalkar.", 403);
       if (m.tur === "anket" && !toplantiYonetir(u)) throw new Hata("Anketi YK Başkanı ve TG Başkanı siler.", 403);
       // YK Başkanı ve TG Başkanı (2026-12-03) her mesajı siler; diğerleri yalnız kendi mesajını
       if (m.cihaz !== u.cihaz && !toplantiYonetir(u)) throw new Hata("Yalnızca kendi mesajınızı silebilirsiniz.", 403);
@@ -4512,18 +4512,18 @@ async function basvuruGecikme() {
   return { dusen: dusen.length };
 }
 
-// TG Sohbeti: 48 saati geçen, saklanmamış ve sabitlenmemiş mesajlar dosyalarıyla silinir (5 dakikalık zamanlayıcıyla)
-const SOHBET_SURESI = 48 * 3600e3;
+// TG Sohbeti: 24 saati geçen, saklanmamış ve sabitlenmemiş mesajlar dosyalarıyla silinir (5 dakikalık zamanlayıcıyla).
+// Toplantı anketleri hiç silinmez; toplantıya 15 dakika kala yalnız ekrandan kalkar (2026-12-16, YK Başkanı kararı)
+const SOHBET_SURESI = 24 * 3600e3;
 async function sohbetTemizle() {
   const sinir = new Date(Date.now() - SOHBET_SURESI).toISOString();
-  const { data } = await db.from("tg_sohbet").select("id, yol").lt("created_at", sinir).is("saklandi_at", null).is("sabit_at", null).or(`kalis_at.is.null,kalis_at.lt."${new Date().toISOString()}"`).limit(500);
-  // Toplantı anketi toplantıdan 15 dakika önce silinir (48 saat beklenmez)
-  const { data: an } = await db.from("tg_sohbet").select("id, yol").eq("tur", "anket").lt("kalis_at", new Date().toISOString()).limit(50);
-  if (an?.length) { await db.from("tg_sohbet").delete().in("id", an.map((x: any) => x.id)); }
-  if (!data?.length) return { silinen: an?.length ?? 0 };
+  const { data, error } = await db.from("tg_sohbet").select("id, yol").neq("tur", "anket").lt("created_at", sinir).is("saklandi_at", null).is("sabit_at", null).limit(500);
+  if (error) throw error;
+  if (!data?.length) return { silinen: 0 };
   const yollar = data.map((x: any) => x.yol).filter(Boolean);
   if (yollar.length) await db.storage.from(BUCKET).remove(yollar).catch(() => {});
-  await db.from("tg_sohbet").delete().in("id", data.map((x: any) => x.id));
+  const { error: silHata } = await db.from("tg_sohbet").delete().in("id", data.map((x: any) => x.id));
+  if (silHata) throw silHata;
   return { silinen: data.length };
 }
 

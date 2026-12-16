@@ -5611,7 +5611,7 @@ ${TG_ADRESI}`;
         <span class="wa-ses-cubuk"><i></i></span><span class="wa-ses-sure">${sureYaz(m.sure)}</span></div>` : `<div class="foto-bos">Sesli mesaj açılamadı</div>`;
     else if (m.tur === "anket") ic = sohbetAnket(m);
     const saat = new Date(m.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-    const alt = `<span class="wa-alt">${m.saklandi ? `<span class="wa-saklandi" title="Saklandı: 48 saat sonra silinmez">💾</span> ` : ""}${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
+    const alt = `<span class="wa-alt">${m.saklandi ? `<span class="wa-saklandi" title="Saklandı: 24 saat sonra silinmez">💾</span> ` : ""}${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
     const y = m.yanit ? `<button type="button" class="wa-alinti" data-sohbet-git="${m.yanit.id}" style="--r:${m.yanit.ben ? "#06cf9c" : sohbetRenk(m.yanit.ad || "")}">
         <b>${m.yanit.ben ? "Siz" : kac(m.yanit.ad || "")}</b><span>${kac(m.yanit.ozet || "")}</span></button>` : "";
     if (m.tur === "anket") return `<div class="sohbet-mesaj anket${ilk ? " ilk" : ""}" data-mesaj-id="${m.id}"><span class="wa-yanit-ok" aria-hidden="true">↩</span>
@@ -5637,7 +5637,7 @@ ${TG_ADRESI}`;
       <small class="wa-anket-not">${a.acik ? (a.benim ? "Seçiminizi değiştirebilirsiniz" : "Bir seçenek işaretleyin") : "Anket kapandı"}</small>
       ${sec("evet", "✅ Katılacağım")}${sec("hayir", "❌ Katılamayacağım")}
       <button type="button" class="wa-anket-gor" data-anket-oylar>Oyları gör${top ? ` (${top})` : ""}</button>
-      ${a.acik && kapanis ? `<small class="wa-anket-not alt">🔒 Anket toplantıdan 15 dakika önce (${kac(kapanis)}) kendiliğinden silinir</small>` : ""}
+      ${a.acik && kapanis ? `<small class="wa-anket-not alt">🔒 Anket toplantıdan 15 dakika önce (${kac(kapanis)}) kapanır</small>` : ""}
     </div>`;
   }
   // Açık toplantı anketi sohbetin üstünde sabit durur (2026-12-03): yeni mesajlar gelince kaybolmaz, oradan da işaretlenir
@@ -5805,7 +5805,7 @@ ${TG_ADRESI}`;
       + s("yanitla", "↩️", "Yanıtla")
       + (m.metin && m.tur !== "anket" ? s("kopyala", "📋", "Kopyala") : "")
       + (m.ben && m.tur !== "ses" ? s("duzenle", "✏️", "Düzenle") : "")
-      + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (48 saatte silinir)") : s("sakla", "💾", "Sakla (48 saat sonra silinmesin)")) : "")
+      + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (24 saatte silinir)") : s("sakla", "💾", "Sakla (24 saat sonra silinmesin)")) : "")
       + (sohbetVeri.sabitleyebilir ? (m.sabit ? s("sabit-kaldir", "📌", "Sabitlemeyi kaldır") : s("sabitle", "📌", "Sohbetin üstüne sabitle")) : "")
       + (m.ben || oturum?.rol === "baskan" ? s("okuyanlar", "👁️", "Kimler okudu") : "")
       + (m.silebilir ? s("sil", "🗑️", "Sil", "tehlike") : ""), b);
@@ -5817,7 +5817,7 @@ ${TG_ADRESI}`;
         if (k === "duzenle") return sohbetDuzenleBasla(id);
         if (k === "kopyala") { await navigator.clipboard.writeText(m.metin); return mesaj("Mesaj kopyalandı."); }
         if (k === "sabitle" || k === "sabit-kaldir") { await api("tgsohbet_sabitle", { id, sabit: k === "sabitle" }); mesaj(k === "sabitle" ? "Mesaj sohbetin üstüne sabitlendi." : "Sabitleme kaldırıldı."); return sohbetYenile(false); }
-        if (k === "sakla" || k === "sakla-kaldir") { await api("tgsohbet_sakla", { id, sakla: k === "sakla" }); mesaj(k === "sakla" ? "Mesaj saklandı; 48 saat sonra silinmeyecek." : "Saklama kaldırıldı; mesaj 48 saati doldurunca silinir."); sohbetImza = ""; return sohbetYenile(false); }
+        if (k === "sakla" || k === "sakla-kaldir") { await api("tgsohbet_sakla", { id, sakla: k === "sakla" }); mesaj(k === "sakla" ? "Mesaj saklandı; 24 saat sonra silinmeyecek." : "Saklama kaldırıldı; mesaj 24 saati doldurunca silinir."); sohbetImza = ""; return sohbetYenile(false); }
         if (k === "okuyanlar") return sohbetOkuyanlar(id);
         if (k === "sil") {
           if (!confirm("Bu mesaj silinsin mi? Herkesin ekranından kalkar.")) return;
