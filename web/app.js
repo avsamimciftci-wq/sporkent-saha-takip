@@ -1437,7 +1437,7 @@ Köksal YILMAZ
       : "Kaydınız YK Başkanına iletildi. Onaylandığında bu ekran kendiliğinden açılır.";
     if (!yakin) $("#bekle-temsilci").innerHTML = "";
     $("#bekle-metin").hidden = false;
-    $("#bekle-baslik").textContent = "Onay bekleniyor"; $("#bekle-sms").hidden = true;
+    $("#bekle-baslik").textContent = "Onay bekleniyor"; $("#bekle-sms").hidden = true; $("#ekran-bekle").classList.remove("sms-bekle");
     if (oturum.sms) smsBekleCiz(oturum.sms);
     bildirimKutusu();
     clearInterval(bekleZamani);
@@ -1847,7 +1847,12 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       swHazir = true;
       // Yeni sürüm yüklenince sayfayı bir kez yenile, eski ekran kalmasın.
       const ilkKontrol = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener("controllerchange", () => { if (ilkKontrol) location.reload(); });
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!ilkKontrol) return;
+        // SMS kodu yazılırken yeni sürüm gelirse ekran yazının ortasında yenilenmez; kod bitince yenilenir
+        const bekle = () => [...document.querySelectorAll(".ekran:not([hidden]) .sms-kod")].some((x) => x === document.activeElement || x.value) ? setTimeout(bekle, 3000) : location.reload();
+        bekle();
+      });
       navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((k) => k.update()).catch(() => {});
       // Uygulama açıkken bildirim gelirse hemen tazele (pencere ve ses yenilikKontrol'den)
       navigator.serviceWorker.addEventListener("message", (e) => {
@@ -7276,7 +7281,7 @@ ${f.ham.value.trim()}`;
       <p class="ipucu">Kodu yalnızca bir kez girersiniz; sonra hesap özetiniz bu telefonda hep açılır.</p></div>`;
     const bitti = durum === "suresi_doldu" || durum === "kilitli";
     return `<div class="kart sms-kutu"><h2>📩 SMS giriş kodu</h2>
-      <p>${neden}</p>
+      ${durum === "gonderildi" ? "" : `<p>${neden}</p>`}
       <p class="sms-durum ${durum}">${durum === "gonderildi" ? "✅ Kodunuz SMS ile gönderildi. Telefonunuza gelen kodu yazın."
         : durum === "suresi_doldu" ? "⌛ Kodun süresi doldu (3 saat). Aşağıdan yeni kod isteyin."
         : durum === "kilitli" ? "⛔ Çok fazla yanlış deneme yapıldı. Yeni kod isteyin."
@@ -7287,6 +7292,7 @@ ${f.ham.value.trim()}`;
         <button type="submit" class="ana-dugme">✔ Kodu gir</button>
       </form>`}
       <button type="button" class="${bitti ? "ana-dugme" : "metin-dugme"}" data-sms-tekrar>${bitti ? "📩 Yeni kod iste" : "Kod gelmedi mi? Yeniden iste"}</button>
+      ${durum === "gonderildi" ? `<p class="sms-neden">${neden}</p>` : ""}
       ${bsk ? "" : `<p class="sms-mesai">🕘 Muhasebe kodları <b>mesai saatleri içinde</b> gönderir. Mesai dışında ya da tatil gününde yaptığınız başvurunun kodu <b>bir sonraki mesai gününde</b> gelir.</p>`}
       <p class="ipucu">🔒 Kooperatif bu kodu sizden telefonla ya da mesajla <b>asla istemez</b>. Kodu kimseyle paylaşmayın.</p></div>`;
   }
@@ -7305,6 +7311,15 @@ ${f.ham.value.trim()}`;
       } else { mesaj("Telefonunuz doğrulandı."); await muavinAc(); }
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "✔ Kodu gir"; f.kod.select(); }
   });
+  // Klavye açılınca kod kutusu arkasında kalıyordu (2026-12-16, müdürün telefonu): kutu üst bandın hemen altına kaydırılır
+  function smsKutuGoster() {
+    const i = document.activeElement; if (!i?.matches?.(".sms-kod")) return;
+    document.body.classList.add("kod-yaziliyor"); // altta kaydıracak yer açar
+    const hedef = (window.visualViewport?.offsetTop || 0) + $(".ust").getBoundingClientRect().height + 48, fark = i.getBoundingClientRect().top - hedef;
+    if (Math.abs(fark) > 8) window.scrollBy(0, fark);
+  }
+  document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sms-kod")) for (const ms of [0, 250, 600, 1000]) setTimeout(smsKutuGoster, ms); });
+  window.visualViewport?.addEventListener("resize", smsKutuGoster);
   // 6 rakam yazılınca (ya da SMS'ten otomatik doldurulunca) kod kendiliğinden gönderilir
   document.addEventListener("input", (e) => {
     const i = e.target.closest?.("[data-sms-form] .sms-kod"); if (!i) return;
@@ -7325,7 +7340,13 @@ ${f.ham.value.trim()}`;
   function smsBekleCiz(durum) {
     oturum.sms = durum; sakla.koy("sk_oturum", oturum);
     const k = $("#bekle-sms"); if (!k) return;
+    // Kişi kodu yazarken ekran yenilenirse yazdığı silinmesin, klavye kapanmasın
+    const eski = k.querySelector(".sms-kod"), yazi = eski?.value || "", odakta = !!eski && document.activeElement === eski;
     k.innerHTML = smsKodFormu(durum, "kayit"); k.hidden = false;
+    const yeni = k.querySelector(".sms-kod");
+    if (yeni && yazi) yeni.value = yazi;
+    if (yeni && odakta) yeni.focus({ preventScroll: true });
+    $("#ekran-bekle").classList.add("sms-bekle");
     $("#bekle-metin").hidden = true; $("#bekle-not").hidden = true; $("#bekle-temsilci").innerHTML = "";
     $("#bekle-baslik").textContent = "Telefon doğrulaması";
   }

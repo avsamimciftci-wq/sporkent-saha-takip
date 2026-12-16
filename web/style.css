@@ -2793,3 +2793,6 @@ body:has(.ekran:not([hidden]) .wa-sayfa) > :is(.veri-bandi, .iz-cubuk) { positio
 .kilit-dugme { position: sticky; bottom: -10px; white-space: normal; box-shadow: 0 0 0 8px #fff, 0 16px 0 8px #fff; }
 .kilit-yol { font-weight: 800; text-align: left; margin: 0 0 6px !important; }
 .kilit-bilgi { font-size: 14px; color: #54656f; }
+/* SMS kodu: kutu yukarıda, klavye açılınca görünür kalır (2026-12-16) */
+#ekran-bekle.sms-bekle > .kart > div:first-child { display: none; }
+body.kod-yaziliyor .ekran:has(.sms-kod) { padding-bottom: 70vh; }
