@@ -725,9 +725,8 @@
     const uyari = $("#gecikme-uyari");
     uyari.hidden = !geciken;
     uyari.textContent = `⚠ ${geciken} iş süresi içinde yapılmadı`;
-    $("#gorunurluk").textContent = kapatabilir()
-      ? `${ROL_ADI[oturum.rol]}: sorunları fotoğrafla "Yapıldı" olarak kapatabilirsiniz.`
-      : "Bildirilen sorunları ve yapılan işleri gruptaki herkes görür.";
+    $("#gorunurluk").hidden = kapatabilir(); // YK Başkanı, müdür ve şefte açıklama yok (2026-12-16)
+    $("#gorunurluk").textContent = "Bildirilen sorunları ve yapılan işleri gruptaki herkes görür.";
     // Müdür ve şef sorun bildirmez, yalnızca "Yapıldı" girer
     $("#yeni-ac").style.display = yeniGirebilir() ? "" : "none";
     if (!$("#ekran-ana").hidden) anaAc(); // ana sayfadaki "onay bekliyor" sayısı güncellensin
