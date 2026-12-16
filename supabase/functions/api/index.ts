@@ -170,6 +170,8 @@ const KAYIT_ONAYLAYAN: Rol[] = ["baskan", "yonetim"];
 const AIDAT_EKLEYEN: Rol[] = ["baskan", "muhasebe"];
 // Personel: YK Başkanı, YK, müdür, şef ve muhasebe görür; YK Başkanı, muhasebe, müdür ve şef düzenler
 const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
+// Güvenlik personeli listede her zaman en altta durur (2026-12-16, YK Başkanı isteği)
+const guvenlikMi = (p: any) => /g[üuÜU]venl[iıİI]/i.test(p?.gorev ?? "");
 const PERSONEL_DUZENLEYEN: Rol[] = ["baskan", "muhasebe", "mudur", "sef"];
 const DUYURU_PAYLASAN: Rol[] = ["baskan", "yonetim"];
 // Duyurusu YK Başkanının onayıyla yayına giren roller (2026-12-02: müdür ve muhasebe eklendi)
@@ -2241,7 +2243,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: im } = yollar.length ? await db.storage.from(BUCKET).createSignedUrls(yollar, 60 * 60 * 6) : { data: [] };
       const harita = new Map((im ?? []).map((d: any) => [d.path, d.signedUrl]));
       return { mesai: m?.deger ?? "", duzenler: PERSONEL_DUZENLEYEN.includes(rol), mesai_duzenler: rol === "baskan",
-        personel: (data ?? []).map(({ resim, telefon, ...x }: any) => ({ ...x, ...(telefonsuz ? {} : { telefon }), resim_url: resim ? harita.get(resim) ?? null : null })) };
+        personel: [...(data ?? [])].sort((a: any, b: any) => Number(guvenlikMi(a)) - Number(guvenlikMi(b))).map(({ resim, telefon, ...x }: any) => ({ ...x, ...(telefonsuz ? {} : { telefon }), resim_url: resim ? harita.get(resim) ?? null : null })) };
     }
 
     // ---------- Genel Kurul / Bütçe: PDF belgeler ----------
@@ -2760,6 +2762,11 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       }
       const kayit: Record<string, unknown> = { ad, gorev: gorev || null, telefon: telefon || null, resim, guncelleyen: u.ad, updated_at: new Date().toISOString() };
       kayit.bolum = "genel"; // personel tek listede
+      if (!id) { // yeni personel sıranın en altına eklenir (güvenlik yine onun altında listelenir)
+        const { data: son, error: sonHata } = await db.from("personel").select("sira").order("sira", { ascending: false }).limit(1).maybeSingle();
+        if (sonHata) throw sonHata;
+        kayit.sira = (son?.sira ?? 0) + 1;
+      }
       const { error } = id ? await db.from("personel").update(kayit).eq("id", id) : await db.from("personel").insert(kayit);
       if (error) throw error;
       if (eski?.resim && eski.resim !== resim) await db.storage.from(BUCKET).remove([eski.resim]);

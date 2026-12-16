@@ -348,6 +348,10 @@
     return { ...v, yonetir: false, silebilir: false, ekleyebilir: false, duzenler: false, mesai_duzenler: false, onayli_paylasir: false, bekleyen_onay: bekleyen,
       ...(v.paylasimlar ? { paylasimlar: v.paylasimlar.filter((p) => !p.onay_bekliyor).map((p) => ({ ...p, silebilir: false, onaylayabilir: false })) } : {}) };
   }
+  // 2026-12-16 (YK Başkanı isteği): Personel'deki sıra / düzenleme ve Aidat'taki "Tabloyu düzenle" ana ekrandan açınca görünmez;
+  // YK Başkanı Veri Girişi'nden, müdür, muhasebe ve şef ana ekrandaki ⚙️ Ayarlar tuşundan düzenler
+  const ayarRolu = () => ["mudur", "muhasebe", "sef"].includes(oturum?.rol);
+  const sadeGorunum = (v) => v && ayarRolu() && !veriGirisi ? { ...v, duzenler: false, mesai_duzenler: false, ekleyebilir: false } : gorunum(v);
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
   const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip"];
   function genelGeriKoy(ad) {
@@ -364,7 +368,7 @@
     const s = history.state;
     if (s?.ana || s?.ayarlar || s?.yk || s?.muh || s?.yon || s?.tg || s?.mis) return history.back();
     const ad = document.querySelector(".ekran:not([hidden])")?.id.replace("ekran-", "");
-    if (veriGirisi && VERI_EKRANLARI.includes(ad)) return yonetimAc("veri");
+    if (veriGirisi && VERI_EKRANLARI.includes(ad)) return ayarRolu() ? ayarlarimAc() : yonetimAc("veri");
     anaAc();
   });
   let hizmetEngelli = false; // ana sözleşme md. 22: sunucu "engel" derse bütün ekranlar kapanır
@@ -372,7 +376,11 @@
     if (hizmetEngelli && ad !== "engel" && ad !== "muavin") return; // engelli ortağa yalnız Hesap Özeti açık
     genelGeriKoy(ad);
     setTimeout(() => yeniEkranAcildi(ad), 0);
-    const bant = $("#veri-bandi"); if (bant) bant.hidden = !(oturum?.rol === "baskan" && veriGirisi && VERI_EKRANLARI.includes(ad));
+    const bant = $("#veri-bandi");
+    if (bant) {
+      bant.hidden = !((oturum?.rol === "baskan" || ayarRolu()) && veriGirisi && VERI_EKRANLARI.includes(ad));
+      bant.innerHTML = ayarRolu() ? "⚙️ <b>Ayarlar</b> · Burada değişiklik yapabilirsiniz." : "✏️ <b>Veri girişi</b> · Ortaklar bu ekranı düzenleme tuşları olmadan görür.";
+    }
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
@@ -1934,6 +1942,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#veri-girisi" && yonetici()) return yonetimAc("veri");
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
+    if (location.hash === "#ayarlarim") return ayarlarimAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc("yk");
     if (location.hash === "#tg-uyeleri") return ykIletisimAc("tg");
     if (location.hash === "#belgeler") return belgelerAc(null);
@@ -2016,6 +2025,24 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
     const k = t.dataset.veriAc; if (!VERI_AC[k]) return;
+    veriGirisi = true;
+    history.pushState({ ayarlar: 1 }, "", "#" + VERI_ADRES[k]);
+    VERI_AC[k]();
+  });
+  // Müdür ve muhasebenin ⚙️ Ayarlar ekranı (2026-12-16)
+  const AYARLARIM = { mudur: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"]], sef: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"]],
+    muhasebe: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"], ["aidat", "💳", "Aidat tablosu", "Tutarları düzenle"]] };
+  function ayarlarimAc() {
+    if (!ayarRolu()) return anaAc();
+    veriGirisi = false;
+    if (location.hash !== "#ayarlarim") history.replaceState(history.state, "", "#ayarlarim");
+    goster("ayarlarim");
+    $("#ayarlarim").innerHTML = `<h1>⚙️ Ayarlar</h1><p class="ipucu">Değiştirmek istediğiniz bölüme dokunun.</p>
+      ${AYARLARIM[oturum.rol].map(([k, e, ad, alt]) => `<button type="button" class="kisi-alt-tus ayarlarim-tus" data-ayarim="${k}"><span>${e}</span><b>${ad}</b><small>${alt}</small></button>`).join("")}`;
+  }
+  $("#ayarlarim").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-ayarim]"); if (!t || !ayarRolu()) return;
+    const k = t.dataset.ayarim;
     veriGirisi = true;
     history.pushState({ ayarlar: 1 }, "", "#" + VERI_ADRES[k]);
     VERI_AC[k]();
@@ -4679,14 +4706,22 @@ ${TG_ADRESI}`;
     siteyeHazirlan();
     if (location.hash !== "#iletisim") history.replaceState(null, "", "#iletisim");
     goster("iletisim");
+    iletisimSigdir();
   }
+  // İletişim: bütün satırlar kaydırmadan tek ekrana sığsın; sığmazsa yazı ve simgeler birlikte küçülür (2026-12-16)
+  function iletisimSigdir() {
+    const e = $("#ekran-iletisim"); if (e.hidden) return;
+    const tasar = () => e.scrollHeight > e.clientHeight + 1 || [...e.querySelectorAll(".iletisim-satir")].some((s) => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1);
+    for (let o = 1; o >= .5; o -= .05) { e.style.setProperty("--ilt", o.toFixed(2)); if (!tasar()) return; }
+  }
+  window.addEventListener("resize", () => requestAnimationFrame(iletisimSigdir));
   // Kooperatifin IBAN'ı: dokununca kopyalanır
   $("#ekran-iletisim").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-iban]"); if (!b) return;
     try { await navigator.clipboard.writeText(b.dataset.iban); mesaj("IBAN kopyalandı. Banka uygulamanıza yapıştırabilirsiniz."); }
     catch { mesaj("IBAN kopyalanamadı. Lütfen numarayı elle yazın."); }
   });
-  const MODUL_AC = { kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { ayarlarim: () => ayarlarimAc(), kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     veriGirisi = false;
@@ -4738,6 +4773,7 @@ ${TG_ADRESI}`;
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=ayarlar]").hidden = !yonetici();
     $("#ana-kutular [data-ac=veri]").hidden = !yonetici();
+    $("#ana-kutular [data-ac=ayarlarim]").hidden = !ayarRolu();
     // TG Başkanı ve TG üyeleri (2026-12-01, kullanıcı isteği): YK gibi tek bir Temsilciler Grubu tuşu; TG tuşları onun içinde.
     // Denetim Kurulu üyelerinde tuşlar eskisi gibi ana ekranda.
     const tgUyesi = oturum?.rol === "uye" && /^TG/.test(oturum?.unvan || "");
@@ -4816,7 +4852,7 @@ ${TG_ADRESI}`;
       const kalan = [...kutular.children].filter((k) => k.classList.contains("ana-kutu") && !sabit.has(k) && !k.matches(".ak-yakinlar, .ak-kayitonay"));
       kutular.append(...kalan.sort((x, y) => kutuAdi(x).localeCompare(kutuAdi(y), "tr")));
       // YK Başkanının yönetim tuşları her zaman en altta (2026-12-15, YK Başkanı isteği)
-      kutular.append(...["rapor", "uyeler", "ayarlar", "veri"].map((k) => kutular.querySelector(`[data-ac=${k}]`)));
+      kutular.append(...["rapor", "uyeler", "ayarlar", "veri", "ayarlarim"].map((k) => kutular.querySelector(`[data-ac=${k}]`)));
     }
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay):not(.tg-cift)")].filter((k) => !k.hidden);
@@ -4838,7 +4874,7 @@ ${TG_ADRESI}`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { ayarlarim: "ayarlarim", yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -6780,7 +6816,7 @@ ${f.ham.value.trim()}`;
     goster("aidat");
     const kutu = $("#aidat");
     if (!kutu.innerHTML) kutu.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { aidatCiz(gorunum(await api("aidat_liste"))); }
+    try { aidatCiz(sadeGorunum(await api("aidat_liste"))); }
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
 
@@ -6802,7 +6838,7 @@ ${f.ham.value.trim()}`;
   function aidatCiz(v) {
     if (v) aidatVeri = v;
     v = aidatVeri;
-    if (aidatTaslak) return aidatDuzenleCiz();
+    if (aidatTaslak && v.ekleyebilir) return aidatDuzenleCiz();
     const t = v.tablo;
     if (!t) {
       $("#aidat").innerHTML = `<p class="bos">Henüz aidat tablosu girilmedi.</p>${v.ekleyebilir ? `<button type="button" class="ana-dugme" data-aidat-duzenle>✏️ Tabloyu doldur</button>` : ""}`;
@@ -6905,6 +6941,7 @@ ${f.ham.value.trim()}`;
   const PERSONEL_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe", "uye"];
   let personelVeri = null, personelDuzen = null; // personelDuzen: null | "mesai" | "yeni" | id
   let personelSiraAcik = null, personelSiraYetki = false; // sırası değiştirilecek personelin id'si (kartına dokunulunca)
+  const guvenlikMi = (p) => /g[üuÜU]venl[iıİI]/i.test(p?.gorev || ""); // güvenlik personeli her zaman en altta, ayrı renkte (2026-12-16)
   const personelTel = (t) => /^\+/.test(String(t || "")) ? String(t) : telefonYaz(String(t || "").replace(/\D/g, "").replace(/^0(?=5\d{9}$)/, ""));
   async function personelAc() {
     if (!PERSONEL_GOREN.includes(oturum?.rol)) return anaAc();
@@ -6912,8 +6949,14 @@ ${f.ham.value.trim()}`;
     goster("personel");
     const k = $("#personel");
     if (!personelVeri) k.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    // Sıra değiştirme, YK Başkanında Veri girişi'ne girmeden de çalışır (ana ekrandaki Personel'den; 2026-11-30)
-    try { const v0 = await api("personel_liste"); personelSiraYetki = !!v0.duzenler; personelVeri = gorunum(v0); personelCiz(); }
+    // Sıra ve düzenleme tuşları yalnız Veri Girişi'nden (YK Başkanı) ya da Ayarlar'dan (müdür, muhasebe) açılınca görünür (2026-12-16)
+    try {
+      personelVeri = sadeGorunum(await api("personel_liste"));
+      personelVeri.personel.sort((a, b) => guvenlikMi(a) - guvenlikMi(b));
+      personelSiraYetki = !!personelVeri.duzenler;
+      if (!personelVeri.duzenler) { personelDuzen = null; personelSiraAcik = null; }
+      personelCiz();
+    }
     catch (e) { k.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   function personelForm(p) {
@@ -6939,7 +6982,7 @@ ${f.ham.value.trim()}`;
     const kart = (p) => {
       if (personelDuzen === p.id) return personelForm(p);
       const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
-      return `<div class="kart personel-kart${personelSiraYetki ? " sirali" : ""}${personelSiraAcik === p.id ? " sira-secili" : ""}" data-personel-kart="${p.id}">
+      return `<div class="kart personel-kart${guvenlikMi(p) ? " guvenlik" : ""}${personelSiraYetki ? " sirali" : ""}${personelSiraAcik === p.id ? " sira-secili" : ""}" data-personel-kart="${p.id}">
         <div class="personel-kimlik">
           <span class="personel-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "👤"}</span>
           <div><b>${kac(p.ad)}</b>${p.gorev ? `<span class="personel-gorev">${kac(p.gorev)}</span>` : ""}${p.telefon ? `<span class="personel-tel">📞 ${kac(personelTel(p.telefon))}</span>` : ""}</div>
@@ -7003,7 +7046,9 @@ ${f.ham.value.trim()}`;
     const sb = e.target.closest("[data-personel-sira]");
     if (sb) {
       const liste = personelVeri.personel, i = liste.findIndex((x) => x.id === personelSiraAcik); if (i < 0) return;
-      const [p] = liste.splice(i, 1), yer = { ilk: 0, son: liste.length, yukari: Math.max(0, i - 1), asagi: Math.min(liste.length, i + 1) }[sb.dataset.personelSira];
+      // Herkes kendi grubunda yer değiştirir: güvenlik, öbür personelin üstüne çıkamaz
+      const [p] = liste.splice(i, 1), genel = liste.filter((x) => !guvenlikMi(x)).length, [ust, alt] = guvenlikMi(p) ? [genel, liste.length] : [0, genel];
+      const yer = { ilk: ust, son: alt, yukari: Math.max(ust, i - 1), asagi: Math.min(alt, i + 1) }[sb.dataset.personelSira];
       liste.splice(yer, 0, p); personelCiz();
       $(`#personel [data-personel-kart="${p.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
       try { await api("personel_sira", { ids: liste.map((x) => x.id) }); mesaj(`${p.ad}: ${yer + 1}. sıraya alındı.`); }
@@ -8119,6 +8164,7 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#veri-girisi") return yonetimAc("veri");
     if (location.hash === "#aidat") return aidatAc();
     if (location.hash === "#personel") return personelAc();
+    if (location.hash === "#ayarlarim") return ayarlarimAc();
     if (location.hash === "#yk-iletisim") return ykIletisimAc("yk");
     if (location.hash === "#tg-uyeleri") return ykIletisimAc("tg");
     if (location.hash === "#belgeler") return belgelerAc(null);
