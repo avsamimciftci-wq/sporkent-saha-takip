@@ -89,6 +89,9 @@
   const bugun = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
   const DURUM = { acik: "Henüz yapılmayan", devam: "Henüz yapılmayan", tamam: "Yapıldı" };
   const DURUM_ROZET = { acik: "yapilmayan", devam: "yapilmayan", tamam: "tamam" };
+  // YK Başkanının adı "Ad SOYAD (YK Başkanı)" diye kayıtlı; yalın ad ve karşılaştırma için
+  const yalinAd = (a) => String(a ?? "").replace(/\s*\(YK Başkanı\)\s*$/i, "").trim();
+  const kisiAd = (a) => yalinAd(a).toLocaleLowerCase("tr");
   // Ekranda hitap: "Temsilciler Grubu Üyesi Sayın", "Yönetim Kurulu Üyesi Sayın", "Ortağımız Sayın" …
   function hitap(o = oturum) {
     const un = String(o?.unvan || "");
@@ -487,16 +490,16 @@
   const YENILIK_AC = { duyuru: "duyuru", restoran: "restoran", muhasebe: "muhasebe", aidat: "aidat", uyebekler: "uyeler", uye: "uyeler", yakin: "yakinlar" };
   // Bir kaydın yenilikleri; kişinin kendi yaptığı iş kendisine yenilik sayılmaz
   function kayitYenilikleri(k) {
-    const y = [], ben = oturum?.ad, ek = (son, tip, at, metin, kim) => at && y.push({ a: k.id + ":" + son, tip, at, metin, kim, kayit: k });
+    const y = [], ben = kisiAd(oturum?.ad), ek = (son, tip, at, metin, kim) => at && y.push({ a: k.id + ":" + son, tip, at, metin, kim, kayit: k });
     if (onayBekliyor(k)) { if (benOnaylarim(k)) ek("b", "onay", k.created_at, k.sorun, k.bildiren); return y; }
-    if (k.durum === "tamam") { if (k.kapatan !== ben) ek("t", "yapildi", k.kapanis_at, k.sonuc || k.sorun, k.kapatan); }
+    if (k.durum === "tamam") { if (kisiAd(k.kapatan) !== ben) ek("t", "yapildi", k.kapanis_at, k.sonuc || k.sorun, k.kapatan); }
     else {
-      if (!k.benim && k.bildiren !== ben && k.onaylayan !== ben) ek("a", k.gizli ? "emir" : "sorun", k.onaylama_at || k.created_at, k.sorun, k.bildiren);
-      if (k.yanit && k.yanit_veren !== ben) ek("y" + k.yanit_at, "cevap", k.yanit_at, k.yanit, k.yanit_veren);
+      if (!k.benim && kisiAd(k.bildiren) !== ben && kisiAd(k.onaylayan) !== ben) ek("a", k.gizli ? "emir" : "sorun", k.onaylama_at || k.created_at, k.sorun, k.bildiren);
+      if (k.yanit && kisiAd(k.yanit_veren) !== ben) ek("y" + k.yanit_at, "cevap", k.yanit_at, k.yanit, k.yanit_veren);
       if (gecikti(k) && ["baskan", "mudur", "sef", "yonetim"].includes(oturum?.rol) && !(k.gizli && sureGormez())) ek("g" + k.son_tarih, "gecikti", new Date(Date.parse(k.son_tarih) + 864e5).toISOString(), k.sorun);
     }
-    if (k.gizli) (k.cevaplar || []).forEach((c, i) => c.ad !== ben && ek("c" + (i + 1), "cevap", c.at, c.metin, c.ad));
-    if (k.benim) (k.temsilci_cevaplari || []).forEach((c, i) => c.ad !== ben && ek("m" + (i + 1), "cevap", c.at, c.metin, c.ad));
+    if (k.gizli) (k.cevaplar || []).forEach((c, i) => kisiAd(c.ad) !== ben && ek("c" + (i + 1), "cevap", c.at, c.metin, c.ad));
+    if (k.benim) (k.temsilci_cevaplari || []).forEach((c, i) => kisiAd(c.ad) !== ben && ek("m" + (i + 1), "cevap", c.at, c.metin, c.ad));
     return y;
   }
   const butunYenilikler = () => [...kayitlar.flatMap(kayitYenilikleri), ...sunucuYenilik,
@@ -695,7 +698,7 @@
   function listeCiz() {
     const saat = new Date().getHours();
     const selam = saat < 12 ? "Günaydın" : saat < 18 ? "İyi günler" : "İyi akşamlar";
-    $("#karsilama").innerHTML = `<span class="k-ikon">👋</span><span><b>${selam}, ${kac(hitap())} ${kac(oturum.ad)}</b><small>${kac(oturum.unvan || ROL_ADI[oturum.rol] || "")} · Sporkent Asistan</small></span>`;
+    $("#karsilama").innerHTML = `<span class="k-ikon">👋</span><span><b>${selam}, ${kac(hitap())} ${kac(yalinAd(oturum.ad))}</b><small>${kac(oturum.unvan || ROL_ADI[oturum.rol] || "")} · Sporkent Asistan</small></span>`;
     parselUstCiz();
     const bekleyenKayit = kayitlar.filter(benOnaylarim);
     const ou = $("#onay-uyari");
@@ -2037,6 +2040,13 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Telefon + bilgisayar kullanabilenlerde (YK Başkanı, muhasebe, TG Başkanı) girişin hangisinden olduğu yazılır (2026-12-16)
   const girisCihazi = (u) => !(["baskan", "muhasebe"].includes(u.rol) || /^TG Başkan/i.test(u.unvan || "")) ? ""
     : u.cihaz_turu === "pc" ? ` <span class="giris-cihaz pc">💻 Bilgisayar</span>` : u.cihaz_turu === "mobil" ? ` <span class="giris-cihaz">📱 Telefon</span>` : "";
+  // YK Başkanı tek kişidir: telefon ve bilgisayar girişi tek satırda, altında iki cihaz (2026-12-16)
+  const soyadBuyuk = (ad) => { const p = String(ad || "").trim().split(/\s+/); if (p.length > 1) p.push(p.pop().toLocaleUpperCase("tr")); return p.join(" "); };
+  function baskanSatiri(l) {
+    const s = [...l].sort((a, b) => (a.cihaz_turu === "pc") - (b.cihaz_turu === "pc")), ad = yalinAd((s.find((u) => !/ba[sş]kan/i.test(yalinAd(u.ad))) || s[0]).ad);
+    return `<div class="uye tek-satir"><div><b>${kac(soyadBuyuk(ad))} (YK Başkanı)</b>
+      ${s.map((u) => `<div class="baskan-cihaz">${girisCihazi(u)}${u.ben ? " <small>(şu an bu cihazdasınız)</small>" : ""}<br><small>${kac(sonGorulme(u.son_gorulme))}</small>${bildirimDurumu(u)}</div>`).join("")}</div></div>`;
+  }
   function uyeSatiri(u, dugmeler, uyari = "", sinif = "") {
     const tel = u.telefon ? ` · <a href="tel:${kac(u.telefon.replace(/\s/g, ""))}">📞 ${kac(u.telefon)}</a>` : "";
     return `<div class="uye${sinif}">
@@ -2073,6 +2083,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     const bekleyen = uyeler.filter((u) => u.durum === "bekliyor");
     const gruptakiler = uyeler.filter((u) => u.durum === "onayli")
       .sort((a, b) => ROL_SIRASI.indexOf(a.rol) - ROL_SIRASI.indexOf(b.rol) || a.ad.localeCompare(b.ad, "tr"));
+    const baskanlar = gruptakiler.filter((u) => u.rol === "baskan"), grupSayisi = gruptakiler.length - Math.max(0, baskanlar.length - 1);
     const cikan = uyeler.filter((u) => u.durum === "cikarildi");
     bekleyenSayisi = bekleyen.length;
     // Aynı ortaklık numarasıyla gruptaki biri varsa onaylamadan önce uyar
@@ -2110,7 +2121,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       return `<div class="eslesme eslesme-uymuyor">✖ Ortağın bilgileri örtüşmüyor<small>${neden}</small></div>`;
     }
     const d = (eylem, hedef, yazi, sinif = "") => `<button class="kucuk-dugme ${sinif}" data-eylem="${eylem}" data-hedef="${kac(hedef)}">${yazi}</button>`;
-    const sayilar = { onay: bekleyen.length, grup: gruptakiler.length, cikan: cikan.length, giris: "", ayar: "", davet: "", pc: "", bagla: "" };
+    const sayilar = { onay: bekleyen.length, grup: grupSayisi, cikan: cikan.length, giris: "", ayar: "", davet: "", pc: "", bagla: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
         ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
@@ -2204,8 +2215,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>
 
       <div data-bolum="grup" hidden>
-      <h2>Gruptakiler (${gruptakiler.length} / ${MAKS_UYE})</h2>
-      ${gruptakiler.map((u) => uyeSatiri(u, u.rol === "baskan" ? "" : d("uye_cikar", u.cihaz, "Çıkar", "tehlike"), "", " tek-satir")).join("")}
+      <h2>Gruptakiler (${grupSayisi} / ${MAKS_UYE})</h2>
+      ${baskanlar.length ? baskanSatiri(baskanlar) : ""}${gruptakiler.filter((u) => u.rol !== "baskan").map((u) => uyeSatiri(u, d("uye_cikar", u.cihaz, "Çıkar", "tehlike"), "", " tek-satir")).join("")}
       </div>
 
       <div data-bolum="ayar" hidden>
@@ -5547,7 +5558,7 @@ ${TG_ADRESI}`;
       ${ilk ? `<b class="sohbet-ad" style="color:#00a884">📊 ${kac(m.ad || "Sporkent Asistan")} <small>${kac(m.unvan || "")}</small></b>` : ""}
       ${y}<p class="wa-anket-metin">${kac(m.metin || "").replace(/\n/g, "<br>")}</p>${ic}${alt}</div>`;
     return `<div class="sohbet-mesaj${m.ben ? " ben" : ""}${ilk ? " ilk" : ""}${m.tur === "ses" ? " ses" : ""}" data-mesaj-id="${m.id}"><span class="wa-yanit-ok" aria-hidden="true">↩</span>
-      ${!m.ben && ilk ? `<b class="sohbet-ad" style="color:${sohbetRenk(m.ad || "")}">${kac(m.ad || "")}${m.unvan ? ` <small>${kac(m.unvan)}</small>` : ""}</b>` : ""}
+      ${!m.ben && ilk ? `<b class="sohbet-ad" style="color:${sohbetRenk(m.ad || "")}">${kac(m.ad || "")}${m.unvan && !String(m.ad).includes(`(${m.unvan})`) ? ` <small>${kac(m.unvan)}</small>` : ""}</b>` : ""}
       ${y}${ic}${m.metin ? `<p>${linkliMetin(m.metin)}${alt}</p>` : alt}
     </div>`;
   }

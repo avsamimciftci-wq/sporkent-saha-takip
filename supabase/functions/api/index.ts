@@ -105,7 +105,7 @@ async function temsilciBul(no: number | null | undefined) {
 // Kullanıcının temsilcisi olduğu parseller (temsilci, şahsi koduyla giren TG üyesidir; adı eşleşir)
 async function temsilcilikleri(u: any): Promise<any[]> {
   if (u.rol !== "uye" || u.ortak_no) return [];
-  const { data } = await db.from("parsel_temsilcileri").select("*").eq("ad", u.ad).order("id");
+  const { data } = await db.from("parsel_temsilcileri").select("*").in("ad", [u.ad, yalinAd(u.ad)]).order("id");
   return data ?? [];
 }
 async function temsilciGorunumu(liste: any[]) {
@@ -448,7 +448,7 @@ async function yenilikBul(u: any, rol: Rol) {
     y.push({ a: (duyuru ? "d" : "r") + x.id, tip: duyuru ? "duyuru" : "restoran", at: x.created_at,
       metin: kisa(x.metin) || ({ gorsel: "Resim paylaşıldı.", pdf: "PDF belge paylaşıldı." } as any)[x.tur] || "Yeni paylaşım." });
   }
-  for (const x of (aidat.data ?? []).filter((x: any) => x.ekleyen !== u.ad)) y.push({ a: "a" + x.id, tip: "aidat", at: x.created_at, metin: kisa(x.baslik) || "Yıl içindeki ödemeler güncellendi." });
+  for (const x of (aidat.data ?? []).filter((x: any) => kisiAnahtar(x.ekleyen) !== kisiAnahtar(u.ad))) y.push({ a: "a" + x.id, tip: "aidat", at: x.created_at, metin: kisa(x.baslik) || "Yıl içindeki ödemeler güncellendi." });
   for (const x of (prog.data ?? []).filter(baska)) {
     const [yil, ay, gun] = String(x.tarih).split("-");
     y.push({ a: "p" + x.id, tip: "program", at: x.created_at, metin: kisa(`${gun}.${ay}.${yil}${x.saat ? " " + String(x.saat).slice(0, 5) : ""}: ${x.baslik} · ${x.ekleyen}`) });
@@ -755,6 +755,17 @@ async function davetBul(ip: string) {
   return d ? { tur: d.tur, link: d.link ?? undefined } : { tur: null };
 }
 
+// YK Başkanının adı "Ad SOYAD (YK Başkanı)" diye kayıtlıdır; karşılaştırmalarda ve başka listelerde yalın hâli kullanılır
+const BASKAN_EKI = /\s*\(YK Başkanı\)\s*$/i;
+const yalinAd = (a: unknown) => String(a ?? "").replace(BASKAN_EKI, "").trim();
+// Adaylardan ilk gerçek ad (yalnız "Yönetim Kurulu Başkanı" yazılmışsa ad sayılmaz)
+function baskanAdi(adaylar: unknown[]): string | null {
+  const ad = adaylar.map(yalinAd).find((x) => x && !/ba[sş]kan/i.test(x));
+  if (!ad) return null;
+  const p = ad.split(/\s+/); if (p.length > 1) p.push(p.pop()!.toLocaleUpperCase("tr"));
+  return p.join(" ") + " (YK Başkanı)";
+}
+
 // ---------- Gruba katılma ----------
 // 2026-12-14 (YK Başkanı kararı): herkesin tek girişi olur; aynı kişi (aynı ad, rol ve ortak no) yeni bir cihazdan
 // girip onaylanınca eski girişleri kapanır. Bilgisayarı da kullanan YK Başkanı, muhasebe ve TG Başkanı en çok
@@ -822,6 +833,11 @@ async function giris(g: any, ip: string) {
   }
   await denemeTemizle(cihaz);
   if (!ad) throw new Hata("Ad ve cihaz bilgisi gerekli.");
+  // YK Başkanı tektir: her cihazında aynı adla görünür, "Ad SOYAD (YK Başkanı)" (2026-12-16, YK Başkanı isteği)
+  if (rol === "baskan") {
+    const { data: ob } = await db.from("uyeler").select("ad").eq("rol", "baskan").eq("durum", "onayli").neq("cihaz", cihaz);
+    ad = baskanAdi([...(ob ?? []).map((x: any) => x.ad), ad]) ?? ad;
+  }
 
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
   if (var_?.durum === "cikarildi") throw new Hata("Bu telefonun gruba erişimi YK Başkanı tarafından kaldırıldı.", 403);
@@ -949,7 +965,7 @@ async function hesapNolari(u: any): Promise<{ nolar: number[]; neden?: string; d
     return h.hak ? { nolar: [u.ortak_no] } : { nolar: [], neden: h.neden, dogrulama: h.dogrulama };
   }
   if (!(tgGibi(u) || u.rol === "baskan" || u.rol === "yonetim")) return { nolar: [] };
-  const { data: k } = await db.from("tg_uyeleri").select("hesap_nolari").eq("ad", u.ad).maybeSingle();
+  const { data: k } = await db.from("tg_uyeleri").select("hesap_nolari").eq("ad", yalinAd(u.ad)).maybeSingle();
   if (Array.isArray(k?.hesap_nolari) && k.hesap_nolari.length) return { nolar: [...k.hesap_nolari].sort((a: number, b: number) => a - b) };
   return { nolar: [], neden: "Ortak numaranız henüz tanımlanmamış. YK Başkanından Kişisel Kodlar bölümünde eklemesini isteyin." };
 }
@@ -1803,7 +1819,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (k.durum === "tamam") throw new Hata("Bu iş zaten yapıldı.");
       // YK iş emrinin süresini yalnızca emri veren değiştirir (YK Başkanı ve diğer YK üyeleri değiştiremez)
       const verenRolu = k.gizli && k.cihaz ? (await db.from("uyeler").select("rol").eq("cihaz", k.cihaz).maybeSingle()).data?.rol : null;
-      if (k.gizli && k.cihaz !== u.cihaz && k.bildiren !== u.ad && !SURE_GORMEYEN.includes(verenRolu)) {
+      if (k.gizli && k.cihaz !== u.cihaz && kisiAnahtar(k.bildiren) !== kisiAnahtar(u.ad) && !SURE_GORMEYEN.includes(verenRolu)) {
         throw new Hata(`Bu YK iş emrinin süresini yalnızca emri veren (${k.bildiren}) değiştirebilir.`, 403);
       }
       const son_tarih = sonGun(k.created_at, gun);
@@ -4029,7 +4045,10 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       await db.from("abonelikler").update({ rol: eskiRol }).in("cihaz", eskiCihazlar);
       // Kişisel kod listesi: yeni başkan kendi koduyla girse de başkan (YK Başkanı) olarak girer; eski başkan seçilen göreve iner
       const { data: eskiAdlar } = await db.from("uyeler").select("ad").in("cihaz", eskiCihazlar);
-      const eskiAd = [...new Set((eskiAdlar ?? []).map((x: any) => x.ad))];
+      const eskiAd = [...new Set((eskiAdlar ?? []).map((x: any) => yalinAd(x.ad)))];
+      // Addaki "(YK Başkanı)" eki de devredilir
+      for (const x of new Set((eskiAdlar ?? []).map((x: any) => String(x.ad)))) if (yalinAd(x) !== x) await db.from("uyeler").update({ ad: yalinAd(x) }).in("cihaz", eskiCihazlar).eq("ad", x);
+      await db.from("uyeler").update({ ad: baskanAdi([yeni.ad]) ?? yeni.ad }).eq("cihaz", hedef);
       if (eskiAd.length) await db.from("tg_uyeleri").update({ rol: eskiRol, unvan: eskiRol === "yonetim" ? "YK Üyesi" : "TG Üyesi" }).in("ad", eskiAd).eq("rol", "baskan");
       await db.from("tg_uyeleri").update({ rol: "baskan", unvan: "YK Başkanı" }).eq("ad", yeni.ad);
       // Ortakların gördüğü Yönetim Kurulu kartları: "Başkan" görevi yeni başkana geçer
@@ -4411,7 +4430,7 @@ const anketMetni = (z: string, degisti = false) => {
 // Anket toplantı saatinden 15 dakika önce kalkar (2026-12-03, kullanıcı isteği)
 const anketKalis = (z: string) => new Date(new Date(z).getTime() - 15 * 60e3).toISOString();
 const anketAcik = (x: any) => !!x.kalis_at && new Date(x.kalis_at).getTime() > Date.now();
-const kisiAnahtar = (a: unknown) => String(a ?? "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+const kisiAnahtar = (a: unknown) => yalinAd(a).toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
 async function anketOzetleri(idler: number[], u: any) {
   const ozet = new Map<number, { evet: number; hayir: number; benim: string | null }>();
   if (!idler.length) return ozet;
@@ -4442,7 +4461,7 @@ async function tgKatilimcilar() {
     liste.push({ ad: String(ad).trim(), etiket: e });
   };
   // YK Başkanı: aynı kişinin birden çok cihazı olabilir; küçük harfli (Ad Soyad) yazımı tercih edilir
-  const bAd = (bsk ?? []).map((x: any) => String(x.ad)).sort((a, b) => Number(a === a.toLocaleUpperCase("tr-TR")) - Number(b === b.toLocaleUpperCase("tr-TR")))[0];
+  const bAd = (bsk ?? []).map((x: any) => yalinAd(x.ad)).sort((a, b) => Number(a === a.toLocaleUpperCase("tr-TR")) - Number(b === b.toLocaleUpperCase("tr-TR")))[0];
   for (const t of tg ?? []) ekle(t.ad, t.rol === "baskan" ? "YK Bşk." : t.rol === "yonetim" ? "YK" : /^TG Ba/i.test(t.unvan) ? "TG Bşk." : "");
   if (bAd) ekle(bAd, "YK Bşk.");
   return liste.sort((a, b) => a.ad.localeCompare(b.ad, "tr"));

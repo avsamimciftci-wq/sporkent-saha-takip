@@ -2772,3 +2772,4 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .uye.tek-satir small { font-size: 14px; }
 .uye.tek-satir .giris-cihaz { font-size: 13px; padding: 1px 8px; }
 .uye.tek-satir .uye-dugmeler:empty { display: none; }
+.baskan-cihaz { margin-top: 8px; }
