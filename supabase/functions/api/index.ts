@@ -3753,7 +3753,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "uye_listesi": {
       yonetici();
       let { data, error } = await db.from("uyeler")
-        .select("cihaz, ad, rol, unvan, durum, ortak_no, ortak_adi, telefon, davetli_at, created_at, onay_at, son_gorulme, bildirim_izni, dogrulama").order("created_at", { ascending: false });
+        .select("cihaz, ad, rol, unvan, durum, ortak_no, ortak_adi, telefon, davetli_at, created_at, onay_at, son_gorulme, bildirim_izni, dogrulama, cihaz_turu").order("created_at", { ascending: false });
       if (error) throw error;
       const { data: ab } = await db.from("abonelikler").select("cihaz");
       const aboneler = new Set((ab ?? []).map((x: any) => x.cihaz));
