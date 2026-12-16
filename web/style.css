@@ -2774,9 +2774,15 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .uye.tek-satir .uye-dugmeler:empty { display: none; }
 .baskan-cihaz { margin-top: 8px; }
 /* Duyurular / Restoran: sayfa ekrana tam oturur, yazı kutusu en altta; altta boşluk ve gereksiz kayma olmaz (2026-12-16) */
-.ekran:has(.wa-sayfa) { padding-bottom: 0 !important; margin-bottom: 0; }
-.wa-sayfa { min-height: calc(100dvh - 72px - env(safe-area-inset-top)); }
+/* Üstte bant, Geri tuşu ya da başka kutu olsa da kalan yeri doldurur; overflow-x: clip olmazsa yazı kutusu altta sabit kalmaz */
+body:has(.ekran:not([hidden]) .wa-sayfa) { overflow-x: clip; display: flex; flex-direction: column; min-height: 100dvh; box-sizing: border-box; }
+body:has(.ekran:not([hidden]) .wa-sayfa) > .ust { flex: none; }
+.ekran:has(.wa-sayfa) { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; box-sizing: border-box; padding-bottom: 0 !important; margin-bottom: 0; }
+.ekran > div:has(> .wa-sayfa) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.ekran .wa-sayfa { flex: 1 0 auto; min-height: 0; }
 .wa-kutu textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wa-yaz { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 .wa-onay-not { display: block; width: fit-content; margin: 0 auto 6px; background: #fff; color: #54656f; border-radius: 10px; padding: 3px 12px; font-size: 14px; }
 .iz-diger { margin: 8px 0; } .iz-diger summary { font-weight: 700; padding: 8px 0; }
+.wa-sayfa:has(.wa-yaz) .wa-kanal > :last-child { scroll-margin-bottom: 120px; }
+body:has(.ekran:not([hidden]) .wa-sayfa) > :is(.veri-bandi, .iz-cubuk) { position: static; flex: none; }
