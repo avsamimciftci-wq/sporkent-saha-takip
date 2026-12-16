@@ -637,12 +637,25 @@ async function smsTalepAc(u: { cihaz: string; ad: string; ortak_no: number | nul
       { sayfa: "smskod" });
   }
 }
+// Girişi silinmiş telefonların bekleyen kod istekleri (2026-12-16): kişi başka telefondan/simgeden girince ya da kaydı
+// silinince istek sahipsiz kalıyordu; o kod artık işe yaramaz. Yeni açılan istekle çakışmasın diye 2 dakika beklenir.
+async function sahipsizSmsSil() {
+  const { data: l, error: e1 } = await db.from("sms_dogrulama").select("id, cihaz").is("dogrulandi_at", null).lt("created_at", new Date(Date.now() - 120000).toISOString());
+  if (e1 || !l?.length) return 0;
+  const { data: v, error: e2 } = await db.from("uyeler").select("cihaz").in("cihaz", l.map((x: any) => x.cihaz));
+  if (e2 || !v) return 0; // üyeler okunamadıysa hiçbir istek silinmez
+  const var_ = new Set(v.map((x: any) => x.cihaz)), ids = l.filter((x: any) => !var_.has(x.cihaz)).map((x: any) => x.id);
+  if (ids.length) await db.from("sms_dogrulama").delete().in("id", ids).is("dogrulandi_at", null);
+  return ids.length;
+}
 async function smsBekleyenSay(rol?: string) {
   let q = db.from("sms_dogrulama").select("id", { count: "exact", head: true }).is("dogrulandi_at", null).is("kod_ozet", null)
     .gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString());
   if (rol !== "baskan") q = q.eq("yalniz_baskan", false); // YK Başkanının özel davetleri muhasebede görünmez
   const { count } = await q;
-  return count ?? 0;
+  if (!count) return 0;
+  // Sahipsiz istek varsa silinir ve yeniden sayılır (tuş boşuna yanmasın)
+  return await sahipsizSmsSil() ? smsBekleyenSay(rol) : count;
 }
 // Ortağın ekranında gösterilecek durum
 const smsDurumu = (t: any) => !t ? "yok" : t.suresi_doldu ? "suresi_doldu" : t.deneme >= SMS_DENEME ? "kilitli" : t.kod_ozet ? "gonderildi" : "istendi";
@@ -3627,6 +3640,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- SMS ile doğrulama ----------
     case "sms_bekleyenler": {
       if (!SMS_GOREN.includes(rol)) throw new Hata("SMS Giriş Kodlarını muhasebe ve YK Başkanı görür.", 403);
+      await sahipsizSmsSil();
       // YK Başkanının özel davetiyle gelenler yalnız YK Başkanında görünür
       let q1 = db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, telefon, eslesti, amac, kod_ozet, son, deneme, gonderen, gonderildi_at, created_at, yalniz_baskan, tg_id")
         .is("dogrulandi_at", null).gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("created_at", { ascending: false });
