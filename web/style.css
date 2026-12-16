@@ -2796,3 +2796,7 @@ body:has(.ekran:not([hidden]) .wa-sayfa) > :is(.veri-bandi, .iz-cubuk) { positio
 /* SMS kodu: kutu yukarıda, klavye açılınca görünür kalır (2026-12-16) */
 #ekran-bekle.sms-bekle > .kart > div:first-child { display: none; }
 body.kod-yaziliyor .ekran:has(.sms-kod) { padding-bottom: 70vh; }
+/* Klavye açıkken: ekranın altında kaydıracak yer, pencereler ve alta sabit yazma kutusu klavyenin üstünde (2026-12-16) */
+body.klavye-acik .ekran:not(:has(.wa-sayfa)) { padding-bottom: calc(var(--klavye, 0px) + 50vh); }
+body.klavye-acik .perde { padding-bottom: calc(max(var(--klavye, 0px), var(--perde-alt, 0px)) + 12px); overflow-y: auto; }
+body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }

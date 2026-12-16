@@ -7320,6 +7320,44 @@ ${f.ham.value.trim()}`;
   }
   document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sms-kod")) for (const ms of [0, 250, 600, 1000]) setTimeout(smsKutuGoster, ms); });
   window.visualViewport?.addEventListener("resize", smsKutuGoster);
+  // ---------- Klavye: her ekranda yazı kutusu klavyenin üstünde kalır (2026-12-16) ----------
+  // TG Sohbeti kendi ölçüsünü, SMS kodu kendi kaydırmasını kullanır. iPhone kutuyu kendisi gösterir; orada yalnız görünmüyorsa kaydırılır.
+  const yaziKutusu = (e) => !!e?.matches?.("textarea, [contenteditable=true], input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=time]):not([type=month]):not([type=datetime-local]):not([type=range]):not([type=color]):not([type=button]):not([type=submit])")
+    && !e.readOnly && !e.matches(".sms-kod") && !e.closest("#ekran-tgsohbet");
+  let tamBoy = 0, tamEn = 0, kutuZaman = [];
+  function klavyeOlc() {
+    const v = window.visualViewport; if (!v || masaustu || v.scale > 1.01) return 0;
+    if (v.width !== tamEn) { tamEn = v.width; tamBoy = 0; }
+    tamBoy = Math.max(tamBoy, v.height, yaziKutusu(document.activeElement) ? window.innerHeight : 0);
+    const acik = yaziKutusu(document.activeElement) && tamBoy - v.height > 120;
+    const ortu = acik && androidCihaz ? Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop)) : 0; // ekranın klavyenin altında kalan kısmı
+    document.documentElement.style.setProperty("--klavye", ortu + "px");
+    document.body.classList.toggle("klavye-acik", acik && androidCihaz); document.documentElement.style.removeProperty("--perde-alt");
+    return acik ? tamBoy - v.height : 0;
+  }
+  function kutuyuGoster(sonDeneme) {
+    const i = document.activeElement; if (masaustu || !yaziKutusu(i) || (window.visualViewport?.scale || 1) > 1.01) return;
+    const acik = klavyeOlc(); if (!acik && !(sonDeneme && androidCihaz)) return;
+    const v = window.visualViewport, bant = $(".ust").getBoundingClientRect(), yapisik = i.closest(".wa-yaz");
+    if (yapisik && acik) return; // alta sabit yazma kutusu --klavye ile yukarı çıkar
+    const ust = Math.max((v?.offsetTop || 0), i.closest(".perde") ? 0 : bant.bottom) + 10;
+    // Telefon klavyenin boyunu bildirmiyorsa ekranın alt yarısı kapalı sayılır
+    const alt = (acik ? v.offsetTop + v.height : window.innerHeight * .5) - 14, r = i.getBoundingClientRect();
+    if (r.top >= ust && (r.bottom <= alt || r.top <= ust + 40)) return;
+    const boy = Math.min(r.height, alt - ust), fark = r.top - (ust + Math.max(0, (alt - ust - boy) / 3));
+    if (!acik) { document.body.classList.add("klavye-acik"); document.documentElement.style.setProperty("--perde-alt", "45vh"); }
+    let k = i.parentElement; while (k && k !== document.body && !(/auto|scroll/.test(getComputedStyle(k).overflowY) && k.scrollHeight > k.clientHeight + 4)) k = k.parentElement;
+    (k && k !== document.body ? k : window).scrollBy(0, fark);
+  }
+  document.addEventListener("focusin", (e) => {
+    kutuZaman.forEach(clearTimeout); kutuZaman = [];
+    if (yaziKutusu(e.target)) kutuZaman = [[300], [650], [1000, true]].map(([ms, son]) => setTimeout(() => kutuyuGoster(son), ms));
+  });
+  document.addEventListener("focusout", () => setTimeout(() => { if (!yaziKutusu(document.activeElement)) klavyeOlc(); }, 150));
+  window.visualViewport?.addEventListener("resize", () => { klavyeOlc(); kutuyuGoster(); });
+  window.visualViewport?.addEventListener("scroll", klavyeOlc);
+  klavyeOlc();
+
   // 6 rakam yazılınca (ya da SMS'ten otomatik doldurulunca) kod kendiliğinden gönderilir
   document.addEventListener("input", (e) => {
     const i = e.target.closest?.("[data-sms-form] .sms-kod"); if (!i) return;
