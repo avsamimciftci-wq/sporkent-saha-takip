@@ -704,9 +704,6 @@
   const genelde = (k) => !k.gizli;
 
   function listeCiz() {
-    const saat = new Date().getHours();
-    const selam = saat < 12 ? "Günaydın" : saat < 18 ? "İyi günler" : "İyi akşamlar";
-    $("#karsilama").innerHTML = `<span class="k-ikon">👋</span><span><b>${selam}, ${kac(hitap())} ${kac(yalinAd(oturum.ad))}</b><small>${kac(oturum.unvan || ROL_ADI[oturum.rol] || "")} · Sporkent Asistan</small></span>`;
     parselUstCiz();
     const bekleyenKayit = kayitlar.filter(benOnaylarim);
     const ou = $("#onay-uyari");
@@ -4732,8 +4729,6 @@ ${TG_ADRESI}`;
   function anaAc() {
     if (location.hash !== "#ana") history.replaceState(null, "", "#ana");
     goster("ana");
-    $("#ana-hitap").textContent = hitap();
-    $("#ana-ad").textContent = oturum?.ad || "";
     // Muhasebe (2026-12-09, kullanıcı isteği): Yönetim Kurulu tuşu YK üyelerinin kartlarını açar; muhasebe tuşları ana ekranda;
     // Saha Takip ve Parsel Temsilcileri yok
     const muhasebeci = oturum?.rol === "muhasebe";
