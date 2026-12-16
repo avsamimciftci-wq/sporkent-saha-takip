@@ -1410,6 +1410,7 @@ Köksal YILMAZ
 
   // ---------- Giriş / onay bekleme / çıkış ----------
   function cikisYap() {
+    try { caches.delete("sk-resim").catch(() => {}); } catch {} // girişi silinen telefonda resim kopyası kalmaz
     oturum = null; sakla.sil("sk_oturum"); sakla.sil("sk_abone"); sakla.sil("sk_gorulen"); sakla.sil("sk_ortak_tel"); sunucuYenilik = []; duyurulan.clear(); $("#yenilik").hidden = true; sakla.sil("sk_parsel"); parsel = null;
     kayitlar = []; bekleyenSayisi = 0; clearInterval(bekleZamani); girisEkrani(); goster("giris");
   }

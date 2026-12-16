@@ -1,7 +1,39 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v385";
+const SURUM = "sk-v386";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "icons/sk-mavi-192.png"];
+
+// Resimler telefona bir kez iner (2026-12-16): aylık indirme hakkı boşa gitmesin. Dosya adı hiç değişmediği için kopya hep günceldir.
+// Yalnız herkesin gördüğü bölümler saklanır; sohbet, muhasebe, Saha Takip ve Günlük Kontrol resimleri saklanmaz.
+const RESIM = "sk-resim", RESIM_GUN = 30, RESIM_ADET = 150;
+const RESIM_YOL = /^\/storage\/v1\/object\/sign\/fotograflar\/(duyuru|restoran|yasam|aidat|personel|ykiletisim|temsilci|sokak|belge)\/[0-9a-f-]+\.jpg$/;
+const resimMi = (url) => url.hostname.endsWith(".supabase.co") && RESIM_YOL.test(url.pathname);
+const inenler = new Map(); // aynı resim aynı anda iki kez inmesin
+const resimEski = (r) => Date.now() - Number(r.headers.get("X-An") || 0) > RESIM_GUN * 864e5;
+async function resimTemizle(c) {
+  const hepsi = [];
+  for (const k of await c.keys()) { const r = await c.match(k); if (!r || resimEski(r)) await c.delete(k); else hepsi.push([Number(r.headers.get("X-An")), k]); }
+  hepsi.sort((a, b) => b[0] - a[0]);
+  for (const [, k] of hepsi.slice(RESIM_ADET)) await c.delete(k);
+}
+async function resimIndir(adres, anahtar) {
+  const r = await fetch(adres, { mode: "cors", credentials: "omit" });
+  if (!r.ok) return r;
+  const b = await r.blob(), yeni = () => new Response(b, { headers: { "Content-Type": b.type || "image/jpeg", "X-An": String(Date.now()) } });
+  try { const c = await caches.open(RESIM); await c.put(anahtar, yeni()); await resimTemizle(c); } catch {} // telefonda yer yoksa saklanmadan gösterilir
+  return yeni();
+}
+async function resimVer(istek, url) {
+  const anahtar = url.origin + url.pathname; // imza her açılışta değişir, dosya aynıdır
+  try {
+    const r = await (await caches.open(RESIM)).match(anahtar);
+    if (r && !resimEski(r)) return r;
+  } catch {}
+  try {
+    if (!inenler.has(anahtar)) inenler.set(anahtar, resimIndir(istek.url, anahtar).finally(() => inenler.delete(anahtar)));
+    return (await inenler.get(anahtar)).clone();
+  } catch { return fetch(istek); }
+}
 
 self.addEventListener("install", (e) => {
   // GitHub Pages dosyalarÄ± 10 dk tarayÄ±cÄ± Ã¶nbelleÄŸinde tutar; "reload" ile her zaman sunucudan alÄ±nÄ±r.
@@ -13,7 +45,8 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((adlar) => Promise.all(adlar.filter((a) => a !== SURUM && a !== DURUM).map((a) => caches.delete(a))))
+      .then((adlar) => Promise.all(adlar.filter((a) => a !== SURUM && a !== DURUM && a !== RESIM).map((a) => caches.delete(a))))
+      .then(() => caches.open(RESIM).then(resimTemizle).catch(() => {}))
       .then(() => self.clients.claim())
   );
 });
@@ -23,6 +56,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   // Telefonun Paylas menusunden gelen dosya (2026-12-15): gecici saklanir, uygulama "nereye?" diye sorar
   if (e.request.method === "POST" && url.origin === location.origin && url.pathname.endsWith("/paylas-al")) return e.respondWith(paylasilaniAl(e.request));
+  if (e.request.method === "GET" && resimMi(url)) return e.respondWith(resimVer(e.request, url));
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.includes("/video/")) return; // videolar parça parça iner, önbelleğe alınmaz
   e.respondWith(
