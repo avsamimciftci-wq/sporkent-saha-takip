@@ -2100,7 +2100,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         const k = ayniNoluar.filter((x) => !yakinMi(x));
         ek = k.length ? `<br><small class="ayni-no">ℹ️ Bu ortak başka telefonla da kayıtlı: ${k.map((x) => `<b>${kac(x.ad)}</b>${x.telefon ? " · " + kac(x.telefon) : ""}`).join(", ")}. Onaylamak onu silmez.</small>` : "";
       }
-      if (u.dogrulama === "sms") ek += `<br><small class="ayni-no">📩 Bilgileri eşleşti; <b>SMS kodu bekliyor</b>. “SMS kodunu gönder”e dokunun, kodu üretip telefonunuzdan SMS ile gönderin. Ortak kodu girince kendiliğinden katılır; ayrıca onaylamanız gerekmez.</small>`;
+      if (u.dogrulama === "sms" && u.sms_son) ek += `<p class="sms-bekliyor">✅ Kod gönderildi, girmesi bekleniyor. Saat <b>${saatYazisi(u.sms_son)}</b> olana kadar girmezse bu başvuru kendiliğinden kalkar. Yeniden kod isterse yine burada görürsünüz.</p>`;
+      else if (u.dogrulama === "sms") ek += `<br><small class="ayni-no">📩 Bilgileri eşleşti; <b>SMS kodu bekliyor</b>. “SMS kodunu gönder”e dokunun, kodu üretip telefonunuzdan SMS ile gönderin. Ortak kodu girince kendiliğinden katılır; ayrıca onaylamanız gerekmez.</small>`;
       return eslesmeKutusu(u) + ek;
     };
     // Resmi ortak listesiyle karşılaştırma: mavi örtüşüyor, kırmızı örtüşmüyor
@@ -2210,7 +2211,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       <div data-bolum="onay" hidden>
       <h2>Onay bekleyenler (${bekleyen.length})</h2>
       <p class="ipucu">Parsel temsilcisi olan parsellerin başvurularını önce temsilci onaylar, size “katıldı” bildirimi gelir. Temsilci 12 saat içinde onaylamazsa başvuru buraya düşer; onaylamak ya da reddetmek size kalır.</p>
-      ${bekleyen.length ? bekleyen.map((u) => uyeSatiri(u, (u.dogrulama === "sms" ? d("sms_git", u.cihaz, "📩 SMS kodunu gönder") : d("uye_onayla", u.cihaz, "✔ Onayla")) + d("uye_sil", u.cihaz, "Reddet", "tehlike"), (u.temsilci_gecikti ? `<small class="temsilci-gecikti">⏰ Parsel temsilcisi 12 saattir onaylamadı; karar sizde.</small>` : "") + ayniNo(u))).join("")
+      ${bekleyen.length ? bekleyen.map((u) => uyeSatiri(u, (u.dogrulama === "sms" ? d("sms_git", u.cihaz, u.sms_son ? "📩 Kodu yeniden gönder" : "📩 SMS kodunu gönder") : d("uye_onayla", u.cihaz, "✔ Onayla")) + d("uye_sil", u.cihaz, "Reddet", "tehlike"), (u.temsilci_gecikti ? `<small class="temsilci-gecikti">⏰ Parsel temsilcisi 12 saattir onaylamadı; karar sizde.</small>` : "") + ayniNo(u))).join("")
         : `<p class="ipucu">Onay bekleyen kimse yok. 👍</p>`}
       </div>
 
@@ -2902,7 +2903,21 @@ ${TG_ADRESI}`;
       (e) => { if (e.code === 1) bitir({ sorun: "izin" }); }, { enableHighAccuracy: true, maximumAge: 0, timeout: IZ_DENE_MS });
     if (bitti) navigator.geolocation.clearWatch(no);
   });
+  // Android'de konum izni iki yerde: telefonun ayarında (tarayıcı uygulaması) ve tarayıcının site ayarında. "denied" = site tarayıcıda engelli,
+  // telefonun ayarı açık olsa da konum gelmez (2026-12-16, şefin telefonu)
+  let konumIzni = "";
+  async function konumIzniOku() { try { konumIzni = (await navigator.permissions.query({ name: "geolocation" })).state; } catch { konumIzni = ""; } }
+  const tarayici = () => { const u = navigator.userAgent, m = u.match(/SamsungBrowser\/(\d+)/) || u.match(/Chrome\/(\d+)/); return { ad: /SamsungBrowser/.test(u) ? "Samsung İnternet" : "Chrome", surum: m ? m[1] : "?" }; };
+  function androidKonumIzni() {
+    const t = tarayici(), samsung = t.ad !== "Chrome";
+    const site = `<ol><li>Telefonda <b>${t.ad}</b> uygulamasını açın (Sporkent'i değil).</li><li>${samsung ? "Alttaki <b>☰</b> › <b>Ayarlar</b> › <b>Siteler ve indirmeler</b> › <b>Site izinleri</b> › <b>Konum</b>'a girin." : "Sağ üstte <b>⋮</b> › <b>Ayarlar</b> › <b>Site ayarları</b> › <b>Konum</b>'a girin."}</li><li>En üstteki <b>Konum</b> açık olsun.</li><li>Listede <b>${kac(location.hostname)}</b> adresine dokunup <b>İzin ver</b>'i seçin.</li><li>Sporkent'i tamamen kapatıp yeniden açın.</li></ol>`;
+    const telefon = `<ol><li>Telefonun <b>Ayarlar</b>'ını açın › <b>Uygulamalar</b> › <b>${t.ad}</b>.</li><li><b>İzinler</b> › <b>Konum</b>'a dokunun.</li><li><b>Uygulamayı kullanırken izin ver</b>'i seçin, <b>Kesin konum</b>'u açın.</li><li>Sporkent'i tamamen kapatıp yeniden açın.</li></ol>`;
+    const engelli = konumIzni === "denied";
+    return (engelli ? `<p><b>${t.ad}</b>, Sporkent'in konumunu <b>engellemiş</b>. Telefonun uygulama izni açık olsa da bunu ayrıca açmak gerekir:</p>${site}` : `<p>Telefon, <b>${t.ad}</b> uygulamasına konum vermiyor:</p>${telefon}`)
+      + `<details class="iz-diger"><summary>Bu yol olmadıysa</summary>${engelli ? telefon : site}</details><p class="iz-ek">Bilgi: ${t.ad} ${t.surum} · izin: ${kac(konumIzni || "bilinmiyor")}</p>`;
+  }
   const konumYardimi = (sorun) => {
+    if (sorun === "izin" && !iPhoneMu()) return androidKonumIzni();
     if (sorun === "zayif") return `<p>Telefonun konum sinyali zayıf.</p><ol><li><b>Açık alana çıkın</b>, bina içinde ya da çatı altında durmayın.</li><li>Bir dakika bekleyip yeniden deneyin.</li></ol>`;
     if (sorun === "kapali") return `<p>Telefon konum vermedi.</p><ol><li>${iPhoneMu() ? "Ayarlar › Gizlilik ve Güvenlik › <b>Konum Servisleri</b>'ni açın." : "Ekranın üstünden aşağı çekin, <b>Konum</b> tuşunu açın."}</li><li>Açık alana çıkıp yeniden deneyin.</li></ol>`;
     return `<p>${sorun === "izin" ? "Sporkent'in <b>konum izni kapalı</b>." : "Telefon yalnız <b>yaklaşık konum</b> veriyor."}</p>` + (iPhoneMu()
@@ -2913,11 +2928,12 @@ ${TG_ADRESI}`;
     const k = $("#iz-uyari-perde");
     k.querySelector("h2").textContent = baslik; $("#iz-uyari-govde").innerHTML = govde; $("#iz-uyari-tamam").textContent = dugme; k.hidden = false;
   }
-  function izAlarm(sorun) {
+  async function izAlarm(sorun) {
     izIyiAn = Date.now(); // sürerse yaklaşık 2 dakikada bir yeniden uyarır
     iz.sorun = sorun; izSakla();
     api("tur_nokta", { tur_id: iz.tur, noktalar: [], konum_sorun: sorun }).catch(() => {});
     sesCal();
+    await konumIzniOku();
     izPerde("⚠ Konum alınamıyor", `<p><b>Devriyeniz şu an kaydedilmiyor.</b></p>${konumYardimi(sorun)}`, "Anladım, yeniden dene");
   }
   // Telefon yerinde dururken konum göndermeyebilir: uyarmadan önce konum bir kez daha sorulur
@@ -2998,6 +3014,7 @@ ${TG_ADRESI}`;
     b.disabled = true; b.textContent = "📍 Konum alınıyor…";
     if (iPhoneMu()) izVideoBaslat(); // iPhone: dokunma anında başlatılmalı
     const k = await konumDene();
+    if (!k.tamam) await konumIzniOku();
     izDeneniyor = false;
     if (!k.tamam) {
       izIzlemeyiKapat();
@@ -3790,7 +3807,7 @@ ${TG_ADRESI}`;
     if (!sirali.length) balonlar = `<p class="wa-bilgi">${b === "restoran" ? (menu ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : "Henüz duyuru yok."}</p>`;
     const kabul = VIDEO_BOLUM.includes(b) ? "image/*,video/*" : "image/*";
     const yazar = !!v.yonetir;
-    const yazi = b === "duyuru" ? (v.onayli_paylasir ? "Duyuru yazın (onaya gider)" : "Duyuru yazın") : menu ? "Menüye ekleyin" : "Duyuru yazın";
+    const yazi = b === "duyuru" ? ("Duyuru yazın") : menu ? "Menüye ekleyin" : "Duyuru yazın";
     const kutu = yazar ? `<form class="sohbet-form wa-yaz" data-paylasim-form>
         ${b === "restoran" && oturum?.rol === "restoran" ? `<details class="restoran-tel-ayar wa-tel"><summary>📞 Sipariş telefonunu değiştir</summary>
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
@@ -3803,6 +3820,7 @@ ${TG_ADRESI}`;
           <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input data-paylasim-dosya type="file" accept="image/*" capture="environment" hidden></label>
           <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input data-paylasim-dosya type="file" accept="${DOSYA_KABUL.replace("image/*,", "")}" hidden></label>
         </div>
+        ${b === "duyuru" && v.onayli_paylasir ? `<small class="wa-onay-not">Duyurunuz YK Başkanı onaylayınca yayınlanır.</small>` : ""}
         <div class="sohbet-satir">
           <div class="wa-kutu">
             <textarea name="metin" rows="1" maxlength="3000" placeholder="${yazi}"></textarea>
