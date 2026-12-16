@@ -2762,3 +2762,4 @@ body:has(.ekran:not([hidden]) .wa-sayfa) { background-color: #efeae2;
 .borc-uyari .ana-dugme { display: block; width: 100%; margin-top: 10px; }
 .uye-sekme.sekme-bagla { background: #c9e3d3; color: #1f4e45; }
 .uye-panel.sekme-bagla { border-color: #c9e3d3; }
+.sms-bekliyor { background: #e8f3ea; color: #1f5130; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 16px; }

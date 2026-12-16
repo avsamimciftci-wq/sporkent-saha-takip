@@ -613,13 +613,17 @@ const SMS_GONDEREN: Rol[] = ["muhasebe", "baskan"];
 // Müdür SMS Giriş Kodları listesini görür ama kod göndermez; bildirimi almaz (2026-12-09, kullanıcı isteği)
 // Güvenlik raporu md. 3 (2026-12-13, YK Başkanı kararı): müdür SMS taleplerini ve hesap özetlerini görmez
 const SMS_GOREN: Rol[] = ["muhasebe", "baskan"];
-const SMS_SURE_SAAT = 48, SMS_DENEME = 5;
+// 2026-12-16 (YK Başkanı isteği): gönderilen kod 3 saat geçerli; girilmezse istek gönderenin listesinden kalkar, kişi yeniden ister
+const SMS_SURE_SAAT = 3, SMS_DENEME = 5;
+const smsSonu = (t: any): number | null => t?.gonderildi_at ? Math.min(Date.parse(t.gonderildi_at) + SMS_SURE_SAAT * 3600e3, t.son ? Date.parse(t.son) : Infinity) : t?.son ? Date.parse(t.son) : null;
+const smsDustu = (t: any) => { const s = smsSonu(t); return (s !== null && s < Date.now()) || t.deneme >= SMS_DENEME; };
 const smsKodOzeti = (id: number, kod: string) => rehberOzeti(`sms:${id}:${kod}`);
 // Bu telefonun bekleyen (henüz doğrulanmamış, süresi geçmemiş) talebi
 async function smsTalebi(cihaz: string) {
   const { data } = await db.from("sms_dogrulama").select("*").eq("cihaz", cihaz).is("dogrulandi_at", null).order("id", { ascending: false }).limit(1).maybeSingle();
   if (!data) return null;
-  if (data.son && Date.parse(data.son) < Date.now()) return { ...data, suresi_doldu: true };
+  const sonu = smsSonu(data);
+  if (sonu !== null && sonu < Date.now()) return { ...data, suresi_doldu: true };
   return data;
 }
 // Yeni talep: aynı telefonun eski doğrulanmamış talepleri silinir; muhasebe ve YK Başkanına bildirim gider
@@ -1410,7 +1414,7 @@ async function davetliKayit(g: any, telDavet: any = null) {
   await db.from("abonelikler").update({ rol: gv.rol }).eq("cihaz", cihaz);
   if (!ayni) {
     const t = await smsTalebi(cihaz);
-    if (!t || t.suresi_doldu || t.ortak_no || !t.yalniz_baskan || t.telefon !== telefon) await smsTalepAc({ cihaz, ad, ortak_no: null, telefon, eslesti: true, gorev: gv.ad }, "kayit", true);
+    if (!t || t.suresi_doldu || t.deneme >= SMS_DENEME || t.ortak_no || !t.yalniz_baskan || t.telefon !== telefon) await smsTalepAc({ cihaz, ad, ortak_no: null, telefon, eslesti: true, gorev: gv.ad }, "kayit", true);
   }
   if (!ozelDavet.kullanildi_at) await db.from("baskan_davetleri").update({ kullanildi_at: new Date().toISOString(), kullanan_cihaz: cihaz, kullanan_ad: ad }).eq("id", ozelDavet.id);
   return { rol: gv.rol, durum, anahtar, ad, unvan: gv.unvan, vapid: VAPID_PUBLIC || null, sms: !ayni || undefined, sms_baskan: !ayni || undefined };
@@ -1493,7 +1497,7 @@ async function ortakKayit(g: any) {
   if (smsBekler) {
     // Aynı telefonla aynı bilgiler yeniden yazıldıysa ve kod zaten istendiyse yeni talep açılmaz
     const t = await smsTalebi(cihaz);
-    if (!t || t.suresi_doldu || t.ortak_no !== no || !!t.yalniz_baskan !== !!ozelDavet) await smsTalepAc({ cihaz, ad, ortak_no: no, telefon, eslesti: uyuyor }, "kayit", !!ozelDavet);
+    if (!t || t.suresi_doldu || t.deneme >= SMS_DENEME || t.ortak_no !== no || !!t.yalniz_baskan !== !!ozelDavet) await smsTalepAc({ cihaz, ad, ortak_no: no, telefon, eslesti: uyuyor }, "kayit", !!ozelDavet);
   }
   if (ozelDavet && !ozelDavet.kullanildi_at) await db.from("baskan_davetleri").update({ kullanildi_at: new Date().toISOString(), kullanan_cihaz: cihaz, kullanan_ad: ad }).eq("id", ozelDavet.id);
   if ((durum === "bekliyor" || yeniOnay) && !testCihaz(cihaz)) {
@@ -3650,7 +3654,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (error) throw error;
       const { data: son } = await q2;
       return { gonderebilir: SMS_GONDEREN.includes(rol),
-        bekleyenler: (data ?? []).map(({ kod_ozet, cihaz: _c, ...x }: any) => ({ ...x, gonderildi: !!kod_ozet, suresi_doldu: !!x.son && Date.parse(x.son) < Date.now(), kilitli: x.deneme >= SMS_DENEME })),
+        // Süresi dolan ya da çok yanlış denenen istek listede durmaz; kişi "Yeni kod iste"ye basınca yeni istek olarak gelir
+        bekleyenler: (data ?? []).filter((x: any) => !smsDustu(x)).map(({ kod_ozet, cihaz: _c, ...x }: any) => ({ ...x, gonderildi: !!kod_ozet, son: smsSonu(x) })),
         dogrulananlar: son ?? [],
       };
     }
@@ -3658,13 +3663,13 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     case "sms_kod_uret": {
       if (!SMS_GONDEREN.includes(rol)) throw new Hata("SMS kodlarını yalnızca muhasebe ve YK Başkanı gönderir.", 403);
       const { data: t } = await db.from("sms_dogrulama").select("*").eq("id", Number(g.id)).is("dogrulandi_at", null).maybeSingle();
-      if (!t || (t.yalniz_baskan && rol !== "baskan")) throw new Hata("Talep bulunamadı ya da zaten doğrulandı.");
+      if (!t || (t.yalniz_baskan && rol !== "baskan")) throw new Hata("Bu istek artık geçerli değil: kişi girmiş ya da yeniden kod istemiş olabilir. Ekrandan çıkıp yeniden girin.");
       // Her basışta yeni kod: öncekiler geçersiz olur
       const kod = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
       const { error } = await db.from("sms_dogrulama").update({ kod_ozet: await smsKodOzeti(t.id, kod), son: new Date(Date.now() + SMS_SURE_SAAT * 3600e3).toISOString(),
         deneme: 0, gonderen: u.ad, gonderildi_at: new Date().toISOString() }).eq("id", t.id);
       if (error) throw error;
-      const metin = `Sporkent Asistan giriş kodunuz: ${kod.slice(0, 3)} ${kod.slice(3)}\nBu kodu kimseyle paylaşmayın; kooperatif bu kodu sizden asla istemez.`;
+      const metin = `Sporkent Asistan giriş kodunuz: ${kod.slice(0, 3)} ${kod.slice(3)}\nKod ${SMS_SURE_SAAT} saat geçerlidir. Bu kodu kimseyle paylaşmayın; kooperatif bu kodu sizden asla istemez.`;
       return { kod, telefon: t.telefon, metin };
     }
 

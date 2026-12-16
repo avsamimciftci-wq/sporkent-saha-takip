@@ -7237,7 +7237,7 @@ ${f.ham.value.trim()}`;
     return `<div class="kart sms-kutu"><h2>📩 SMS giriş kodu</h2>
       <p>${neden}</p>
       <p class="sms-durum ${durum}">${durum === "gonderildi" ? "✅ Kodunuz SMS ile gönderildi. Telefonunuza gelen kodu yazın."
-        : durum === "suresi_doldu" ? "⌛ Kodun süresi doldu (48 saat). Yeni kod isteyin."
+        : durum === "suresi_doldu" ? "⌛ Kodun süresi doldu (3 saat). Aşağıdan yeni kod isteyin."
         : durum === "kilitli" ? "⛔ Çok fazla yanlış deneme yapıldı. Yeni kod isteyin."
         : `⏳ Talebiniz ${bsk ? "YK Başkanına" : "muhasebeye"} iletildi. SMS gelince kodu buraya yazın.`}</p>
       ${bitti ? "" : `<form data-sms-form data-amac="${amac}">
@@ -7300,18 +7300,27 @@ ${f.ham.value.trim()}`;
     catch (e) { $("#smskod").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   const smsTel = (t) => { const d = String(t || "").replace(/\D/g, ""); return String(t || "").startsWith("+") ? "+" + d : d.startsWith("0") ? "+90" + d.slice(1) : "+90" + d; };
+  const smsImza = (v) => JSON.stringify([(v?.bekleyenler || []).map((t) => [t.id, t.gonderildi]), (v?.dogrulananlar || []).length, v?.dogrulananlar?.[0]?.dogrulandi_at]);
+  // Ekran açıkken liste kendiliğinden yenilenir: kodu giren ya da süresi dolan kişi kalkar, yeni istek gelir
+  setInterval(async () => {
+    if ($("#ekran-smskod").hidden || document.visibilityState !== "visible" || !smsVeri) return;
+    try { const v = await api("sms_bekleyenler"), degisti = smsImza(v) !== smsImza(smsVeri); if ($("#ekran-smskod").hidden) return; smsVeri = v; if (degisti) smsKodlariCiz(); } catch {}
+  }, 20000);
   function smsKodlariCiz() {
     const v = smsVeri;
+    // Yeni üretilmiş kod, liste yenilenirken ekrandan silinmesin
+    const hazir = new Map([...document.querySelectorAll("#smskod [data-sms-talep]")].map((k) => [k.dataset.smsTalep, k.querySelector("[data-sms-hazir]").innerHTML]).filter((x) => x[1]));
     $("#smskod").innerHTML = `
       <button class="geri geri-tam" type="button" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       ${v.gonderebilir === false ? `<p class="ipucu">Kod bekleyen ortakları buradan izlersiniz; kodu muhasebe ya da YK Başkanı gönderir.</p>` : ""}
-      <p class="ipucu" ${v.gonderebilir === false ? "hidden" : ""}>Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod 48 saat geçerlidir. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
+      <p class="ipucu" ${v.gonderebilir === false ? "hidden" : ""}>Bilgileri kooperatif kayıtlarıyla eşleşen ortaklar burada bekler. “Kodu gönder”e basın: kod üretilir ve telefonunuzun mesaj uygulaması, ortağın <b>kooperatifte kayıtlı</b> numarası ve hazır metinle açılır; yalnızca “Gönder”e basarsınız. Kod <b>3 saat</b> geçerlidir; bu sürede girilmezse istek buradan kendiliğinden kalkar, kişi isterse yeniden kod ister. <b>Kodu asla başka bir numaraya göndermeyin.</b> Numarası değişen ortağın önce kooperatif kaydı düzeltilmelidir.</p>
       ${v.bekleyenler.length ? v.bekleyenler.map((t) => `<div class="kart sms-talep ${t.gonderildi ? "gonderildi" : ""}" data-sms-talep="${t.id}">
           <div class="sms-talep-ust"><b>${t.ortak_no ? `${kac(t.ortak_no)} No'lu Ortak` : t.tg_id ? "🔑 Kişisel link" : "👑 Davetliniz"}</b><span class="sms-amac">${t.amac === "kayit" ? "🆕 Programa katılım" : "📒 Hesap Özeti"}</span></div>
           ${t.tg_id ? `<p class="sms-ozel">🔑 Kişisel linkiyle giriş kodu istiyor · yalnız siz görürsünüz, muhasebe görmez</p>` : t.yalniz_baskan ? `<p class="sms-ozel">👑 Özel davetinizle geldi · yalnız siz görürsünüz, muhasebe görmez</p>` : ""}
           <div>${kac(t.ad)}${t.telefon ? ` · 📞 ${kac(t.telefon)}` : ""}</div>
           ${t.tg_id && !t.telefon ? `<p class="sms-uyari">“Kodu gönder”e basınca mesaj uygulaması açılır; alıcı olarak <b>${kac(t.ad)}</b> kişisini rehberinizden seçin.</p>` : t.eslesti === false ? `<p class="sms-uyari">⚠️ Yazdığı telefon kooperatif kaydıyla <b>eşleşmiyor</b>. Kodu bu numaraya değil, ortağın <b>kooperatifte kayıtlı numarasına</b> gönderin.</p>` : ""}
-          <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}${t.suresi_doldu ? " · ⌛ süresi doldu" : ""}${t.kilitli ? " · ⛔ çok yanlış deneme" : ""}</small>
+          <small class="ipucu">İstek: ${tarihSaat(t.created_at)}${t.gonderildi ? ` · Kod gönderildi: ${tarihSaat(t.gonderildi_at)} (${kac(t.gonderen)})` : ""}</small>
+          ${t.gonderildi ? `<p class="sms-bekliyor">✅ Kod gönderildi, girmesi bekleniyor. Saat <b>${saatYazisi(t.son)}</b> olana kadar girmezse bu istek kendiliğinden kalkar.</p>` : ""}
           <div class="sms-hazir" data-sms-hazir></div>
           ${v.gonderebilir === false ? "" : `<div class="dugmeler">
             <button type="button" class="kucuk-dugme tehlike" data-sms-reddet="${t.id}">Reddet</button>
@@ -7320,6 +7329,7 @@ ${f.ham.value.trim()}`;
         </div>`).join("") : `<p class="bos">Kod bekleyen ortak yok. 👍</p>`}
       ${v.dogrulananlar.length ? `<details class="sms-gecmis"><summary>Son doğrulananlar (${v.dogrulananlar.length})</summary>
         ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${x.ortak_no ? `${kac(x.ortak_no)} No'lu Ortak` : x.tg_id ? `🔑 ${kac(x.ad || "")}` : `Davetli ${kac(x.ad || "")}`} · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}`;
+    for (const [id, h] of hazir) { const k = $(`#smskod [data-sms-talep="${id}"] [data-sms-hazir]`); if (k) k.innerHTML = h; }
   }
   $("#smskod").addEventListener("click", async (e) => {
     const u = e.target.closest("[data-sms-uret]");
