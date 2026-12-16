@@ -973,6 +973,9 @@ body.gorucu-acik { overflow: hidden; }
 .iz-uyari-kutu h2 { color: #c62828; margin-top: 0; font-size: 22px; }
 .iz-uyari-kutu p { font-size: 17px; line-height: 1.45; }
 .iz-uyari-kutu .ana-dugme { width: 100%; }
+.iz-uyari-kutu ol { font-size: 18px; line-height: 1.45; padding-left: 26px; margin: 8px 0 14px; text-align: left; }
+.iz-uyari-kutu li { margin-bottom: 8px; }
+.iz-uyari-kutu .iz-ek { font-size: 15px; }
 .altlik-sec { display: flex; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .altlik-sec button { border: 0; padding: 8px 12px; font: inherit; font-size: 14px; font-weight: 800; background: #fff; color: #1b2421; cursor: pointer; }
 .altlik-sec button.secili { background: #1565c0; color: #fff; }

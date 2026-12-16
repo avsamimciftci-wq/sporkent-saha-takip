@@ -139,7 +139,7 @@ async function yakinBasvurulari(temsil: any[]) {
   const kapsar = (no: number) => temsil.some((t) => no >= t.no_bas && no <= t.no_bit);
   const liste = (data ?? []).filter((x: any) => katilimBasvurusu(x) && kapsar(x.ortak_no));
   const nolar = [...new Set(liste.map((x: any) => x.ortak_no))];
-  const { data: rh } = nolar.length ? await db.from("ortak_rehberi").select("no, ad_ozet, tel_ozetleri").in("no", nolar) : { data: [] };
+  const { data: rh } = nolar.length ? await db.from("ortak_rehberi").select("no, ad_ozet, tel_ozetleri, kelime_ozetleri").in("no", nolar) : { data: [] };
   const rehber = new Map((rh ?? []).map((r: any) => [r.no, r]));
   const sonuc = [];
   for (const x of liste) {
@@ -434,7 +434,7 @@ async function yenilikBul(u: any, rol: Rol) {
     rol === "restoran" || rol === "animator" ? bos : son("aidat_resimleri", "id, baslik, ekleyen, created_at"),
     PROGRAM_GIREN.includes(rol) ? son("is_programi", "id, tarih, saat, baslik, ekleyen, cihaz, created_at") : bos,
     rol === "baskan" ? son("uyeler", "cihaz, ad, rol, unvan, durum, created_at, onay_at") : bos,
-    rol === "baskan" ? son("devriye_turlari", "id, cihaz, ad, basla, bitis, mesafe_m", "bitis") : bos,
+    rol === "baskan" ? son("devriye_turlari", "id, cihaz, ad, basla, bitis, mesafe_m, nokta_sayisi, konum_sorun", "bitis") : bos,
   ]);
   const y: any[] = [];
   const baska = (x: any) => x.cihaz !== u.cihaz && !testCihaz(String(x.cihaz ?? ""));
@@ -460,7 +460,7 @@ async function yenilikBul(u: any, rol: Rol) {
     else if (x.durum === "onayli" && x.rol !== "baskan") y.push({ a: "uk" + x.cihaz.slice(0, 12), tip: "uye", at: x.onay_at ?? x.created_at, metin: kisa(`${kim} programa katıldı.`) });
   }
   for (const x of (dev.data ?? []).filter(baska)) {
-    y.push({ a: "dv" + x.id, tip: "devriye", at: x.bitis, metin: `${x.ad} · ${Math.max(1, Math.round((Date.parse(x.bitis) - Date.parse(x.basla)) / 60000))} dk · ${((x.mesafe_m ?? 0) / 1000).toFixed(1).replace(".", ",")} km` });
+    y.push({ a: "dv" + x.id, tip: "devriye", at: x.bitis, metin: `${x.ad} · ${Math.max(1, Math.round((Date.parse(x.bitis) - Date.parse(x.basla)) / 60000))} dk · ${x.nokta_sayisi ? `${((x.mesafe_m ?? 0) / 1000).toFixed(1).replace(".", ",")} km` : konumYokMetni(x.konum_sorun)}` });
   }
   return y;
 }
@@ -872,6 +872,29 @@ async function rehberOzeti(metin: string) {
   const imza = await crypto.subtle.sign("HMAC", rehberAnahtar, new TextEncoder().encode(metin));
   return [...new Uint8Array(imza)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+// Türkçe harf farkı (ğ/g, ı/i, ş/s, ç/c, ö/o, ü/u) ad uyuşmazlığı sayılmaz (2026-12-16, YK Başkanı kararı).
+// Listede yalnız özet olduğu için yazılan her kelimenin harf seçenekleri özetlenip listedeki kelimelerde aranır;
+// bulunan kelimelerle kurulan adın tamamı yine listedeki ad özetiyle birebir aynı olmalıdır.
+const HARF_ESI: Record<string, string> = { "Ç": "C", "C": "Ç", "Ğ": "G", "G": "Ğ", "İ": "I", "I": "İ", "Ö": "O", "O": "Ö", "Ş": "S", "S": "Ş", "Ü": "U", "U": "Ü" };
+async function adUyuyorMu(r: any, ad: string) {
+  const n = adNorm(String(ad ?? "").normalize("NFC"));
+  if (!n) return false;
+  if (r.ad_ozet === await rehberOzeti(n)) return true;
+  const listede = new Set<string>(r.kelime_ozetleri ?? []), bulunan: string[] = [];
+  const kelimeler = n.split(" ");
+  if (!listede.size || kelimeler.length > 6) return false;
+  for (const k of kelimeler) {
+    let secenek = [""];
+    for (const h of k) {
+      const es = secenek.length < 1024 ? HARF_ESI[h] : undefined;
+      secenek = es ? secenek.flatMap((s) => [s + h, s + es]) : secenek.map((s) => s + h);
+    }
+    const ozetler = await Promise.all(secenek.map(rehberOzeti)), i = ozetler.findIndex((o) => listede.has(o));
+    if (i < 0) return false;
+    bulunan.push(secenek[i]);
+  }
+  return r.ad_ozet === await rehberOzeti(bulunan.join(" "));
+}
 // Başvurunun listeyle karşılaştırılması: telefon listedekilerden biri mi, ad listedekiyle aynı mı
 async function listeyleKarsilastir(r: any, ad: string, telefon: string) {
   if (!r) return { listede: false, uyuyor: false, ad_uyuyor: false };
@@ -879,7 +902,7 @@ async function listeyleKarsilastir(r: any, ad: string, telefon: string) {
   return {
     listede: true,
     uyuyor: tel.length >= 7 && r.tel_ozetleri.includes(await rehberOzeti(tel)),
-    ad_uyuyor: r.ad_ozet === await rehberOzeti(adNorm(ad)),
+    ad_uyuyor: await adUyuyorMu(r, ad),
   };
 }
 
@@ -893,7 +916,7 @@ const muavinYakinMi = (u: any) => /Yakını/.test(u?.unvan ?? "");
 async function muavinHakki(u: any): Promise<{ hak: boolean; neden?: string; dogrulama?: boolean }> {
   if (u.rol !== "uye" || !u.ortak_no) return { hak: false, neden: "Muavini yalnızca ortağın kendisi görür." };
   if (muavinYakinMi(u)) return { hak: false, neden: "Muavini yalnızca ortağın kendisi görür; ortak yakınları göremez." };
-  const { data: r } = await db.from("ortak_rehberi").select("ad_ozet, tel_ozetleri").eq("no", u.ortak_no).maybeSingle();
+  const { data: r } = await db.from("ortak_rehberi").select("ad_ozet, tel_ozetleri, kelime_ozetleri").eq("no", u.ortak_no).maybeSingle();
   const e = await listeyleKarsilastir(r, u.ad, u.telefon ?? "");
   if (!e.uyuyor || !e.ad_uyuyor) return { hak: false, neden: "Adınız, ortak numaranız ve telefonunuz kooperatif kayıtlarıyla birebir örtüşmediği için hesap özetinizi buradan gösteremiyoruz. Lütfen muhasebeyle görüşün." };
   if (!u.sms_dogrulandi_at) return { hak: false, dogrulama: true, neden: "Hesap özetinizi görmek için telefonunuzun bir kez doğrulanması gerekiyor." };
@@ -1173,6 +1196,18 @@ function izMesafe(iz: { zaman: string; lat: number; lng: number; kopuk: boolean 
   }
   return Math.round(m);
 }
+// Devriyede konumun neden alınamadığı (telefon bildirir); hiç nokta yoksa "0 km" yerine bu yazılır
+const KONUM_SORUN: Record<string, string> = {
+  izin: "telefonda konum izni kapalı", yaklasik: "telefonda tam (kesin) konum kapalı", zayif: "konum sinyali zayıf",
+  kapali: "telefon konum vermedi", sinir: "site sınırının dışında",
+};
+async function konumSorunYaz(tur: any, sorun: unknown) {
+  if (!Object.hasOwn(KONUM_SORUN, String(sorun ?? ""))) return;
+  tur.konum_sorun = String(sorun);
+  const { error } = await db.from("devriye_turlari").update({ konum_sorun: tur.konum_sorun }).eq("id", tur.id);
+  if (error) throw error;
+}
+const konumYokMetni = (sorun?: string | null) => `konum alınamadı${sorun && KONUM_SORUN[sorun] ? ` (${KONUM_SORUN[sorun]})` : ""}`;
 // Devriyeyi kapatır, mesafeyi hesaplar ve YK Başkanına bildirir
 async function turKapat(tur: any, neden: string, bitisIstenen?: number, kesinti?: number) {
   const iz = await turIzleri([tur.id]);
@@ -1191,7 +1226,7 @@ async function turKapat(tur: any, neden: string, bitisIstenen?: number, kesinti?
     const dk = Math.max(1, Math.round((bitis - basla) / 60000));
     const ek = neden === "kullanici" ? "" : neden === "mesai" ? " (mesai bitince kendiliğinden durdu)" : " (uzun süre konum gelmediği için kendiliğinden kapandı)";
     await bildir(["baskan"], "🚶 Devriye tamamlandı",
-      `${tur.ad}: ${saatMetni(basla)} – ${saatMetni(bitis)} · ${dk} dk · ${(guncel.mesafe_m / 1000).toFixed(1).replace(".", ",")} km${ek}`,
+      `${tur.ad}: ${saatMetni(basla)} – ${saatMetni(bitis)} · ${guncel.nokta_sayisi ? `${dk} dk · ${(guncel.mesafe_m / 1000).toFixed(1).replace(".", ",")} km` : `⚠ ${konumYokMetni(tur.konum_sorun)}`}${ek}`,
       { sayfa: "gorevler" }).catch(() => {});
   }
   return data;
@@ -1215,7 +1250,7 @@ async function devriyeVerisi(istenen: string, u: { cihaz: string; rol: Rol }) {
   const gun = /^\d{4}-\d{2}-\d{2}$/.test(istenen) && istenen <= bugun ? istenen : bugun;
   const izleyen = IZ_IZLEYEN.includes(u.rol), yapan = DEVRIYE_ISARETLEYEN.includes(u.rol);
   await acikTurlariKapat().catch(() => {});
-  let q = db.from("devriye_turlari").select("id, cihaz, ad, rol, basla, bitis, bitis_nedeni, mesafe_m, nokta_sayisi, kesinti_sn, cihaz_turu, ekran").eq("gun", gun).order("basla");
+  let q = db.from("devriye_turlari").select("id, cihaz, ad, rol, basla, bitis, bitis_nedeni, mesafe_m, nokta_sayisi, kesinti_sn, cihaz_turu, ekran, konum_sorun").eq("gun", gun).order("basla");
   if (!izleyen) q = q.eq("cihaz", u.cihaz); // müdür ve şef yalnızca kendi devriyesini görür
   const { data: turlar, error: e2 } = (izleyen || yapan) ? await q : { data: [], error: null };
   if (e2) throw e2;
@@ -1394,7 +1429,7 @@ async function ortakKayit(g: any) {
   // Kişisel kodu olan (TG/YK) kişi düz ortak olarak kayıt olamaz: kendi koduyla girmeli.
   // Yazdığı ad ya da ortak listesinde bu numaradaki ad, kişisel kod listesindeki bir adla eşleşirse engellenir.
   const { data: kodlular } = await db.from("tg_uyeleri").select("ad, unvan");
-  const { data: listede } = await db.from("ortak_rehberi").select("ad_ozet, tel_ozetleri").eq("no", no).maybeSingle();
+  const { data: listede } = await db.from("ortak_rehberi").select("ad_ozet, tel_ozetleri, kelime_ozetleri").eq("no", no).maybeSingle();
   // Ortağın kendisi TG/YK üyesiyse yakını yine de ortak numarasıyla katılabilir (yakında bu kontrol yapılmaz)
   let kodlu: any = yakinlik ? null : (kodlular ?? []).find((t: any) => adNorm(t.ad) === adNorm(ad));
   if (!kodlu && listede && !yakinlik) {
@@ -3708,7 +3743,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       data = (data ?? []).filter((x: any) => !temsilciOnaylar(x, uyeAr));
       // Ortak başvurusunu resmi ortak listesiyle karşılaştır: aynı ortak no + listedeki telefonlardan biri
       const nolar = [...new Set((data ?? []).map((x: any) => x.ortak_no).filter(Boolean))];
-      const { data: rehber } = nolar.length ? await db.from("ortak_rehberi").select("no, ad_ozet, tel_ozetleri").in("no", nolar) : { data: [] };
+      const { data: rehber } = nolar.length ? await db.from("ortak_rehberi").select("no, ad_ozet, tel_ozetleri, kelime_ozetleri").in("no", nolar) : { data: [] };
       const rh = new Map((rehber ?? []).map((r: any) => [r.no, r]));
       const liste = await Promise.all((data ?? []).map(async (x: any) => ({
         ...x,
@@ -3760,6 +3795,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (!DEVRIYE_ISARETLEYEN.includes(rol)) throw new Hata("Yetkisiz.", 403);
       const { data: tur } = await db.from("devriye_turlari").select("*").eq("id", Number(g.tur_id)).eq("cihaz", u.cihaz).maybeSingle();
       if (!tur) throw new Hata("Devriye bulunamadı.", 404);
+      await konumSorunYaz(tur, g.konum_sorun);
       const alt = Date.parse(tur.basla) - 60000, ust = (tur.bitis ? Date.parse(tur.bitis) : Date.now()) + 60000;
       const alan = await siteSiniri();
       const satirlar = (Array.isArray(g.noktalar) ? g.noktalar : []).slice(0, 1000).map((n: any) => ({
@@ -3779,6 +3815,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data: tur } = await db.from("devriye_turlari").select("*").eq("id", Number(g.tur_id)).eq("cihaz", u.cihaz).maybeSingle();
       if (!tur) throw new Hata("Devriye bulunamadı.", 404);
       if (["kilit", "video", "yok"].includes(g.ekran)) await db.from("devriye_turlari").update({ ekran: g.ekran }).eq("id", tur.id);
+      await konumSorunYaz(tur, g.konum_sorun);
       if (tur.bitis) return { tur };
       return { tur: await turKapat(tur, g.neden === "mesai" ? "mesai" : "kullanici", Number(g.bitis), Number(g.kesinti_sn)) };
     }

@@ -2872,11 +2872,56 @@ ${TG_ADRESI}`;
     const u = navigator.userAgent, ios = u.match(/OS (\d+)[_.](\d+)/), an = u.match(/Android (\d+(?:\.\d+)?)/);
     return iPhoneMu() ? `iPhone · iOS ${ios ? ios[1] + "." + ios[2] : "?"}` : an ? `Android ${an[1]}` : "Diğer";
   };
+  // ---------- Konum denetimi (2026-12-16): konum alınmadan devriye başlamaz; 2 dk konum gelmezse telefon sesli uyarır ----------
+  const IZ_DENE_MS = 40000, IZ_SESSIZ_MS = 100000, YAKLASIK_M = 500;
+  const KONUM_SORUN = { izin: "telefonda konum izni kapalı", yaklasik: "telefonda tam (kesin) konum kapalı", zayif: "konum sinyali zayıf", kapali: "telefon konum vermedi", sinir: "site sınırının dışında" };
+  let izIyiAn = 0, izSorun = "", izBekciMesgul = false, izDeneniyor = false;
+  const zayifTuru = (m) => m >= YAKLASIK_M ? "yaklasik" : "zayif";
+  // İlk konumu bekler: { tamam } ya da { sorun }
+  const konumDene = () => new Promise((ok) => {
+    let en = Infinity, no = null, bitti = false;
+    const bitir = (r) => { if (bitti) return; bitti = true; clearTimeout(zaman); if (no != null) navigator.geolocation.clearWatch(no); ok(r); };
+    const zaman = setTimeout(() => bitir({ sorun: en === Infinity ? "kapali" : zayifTuru(en) }), IZ_DENE_MS);
+    no = navigator.geolocation.watchPosition((p) => { en = Math.min(en, p.coords.accuracy); if (en <= IZ_DOGRULUK_M) bitir({ tamam: true }); },
+      (e) => { if (e.code === 1) bitir({ sorun: "izin" }); }, { enableHighAccuracy: true, maximumAge: 0, timeout: IZ_DENE_MS });
+    if (bitti) navigator.geolocation.clearWatch(no);
+  });
+  const konumYardimi = (sorun) => {
+    if (sorun === "zayif") return `<p>Telefonun konum sinyali zayıf.</p><ol><li><b>Açık alana çıkın</b>, bina içinde ya da çatı altında durmayın.</li><li>Bir dakika bekleyip yeniden deneyin.</li></ol>`;
+    if (sorun === "kapali") return `<p>Telefon konum vermedi.</p><ol><li>${iPhoneMu() ? "Ayarlar › Gizlilik ve Güvenlik › <b>Konum Servisleri</b>'ni açın." : "Ekranın üstünden aşağı çekin, <b>Konum</b> tuşunu açın."}</li><li>Açık alana çıkıp yeniden deneyin.</li></ol>`;
+    return `<p>${sorun === "izin" ? "Sporkent'in <b>konum izni kapalı</b>." : "Telefon yalnız <b>yaklaşık konum</b> veriyor."}</p>` + (iPhoneMu()
+      ? `<ol><li>Ayarlar › Gizlilik ve Güvenlik › <b>Konum Servisleri</b>'ni açın.</li><li>Aynı yerde <b>Safari Web Siteleri</b>'ne dokunun.</li><li><b>Uygulamayı Kullanırken</b>'i seçin, <b>Kesin Konum</b>'u açın.</li><li>Sporkent'e dönüp yeniden deneyin.</li></ol>`
+      : `<ol><li>Ana ekranda <b>Sporkent simgesine uzun basın</b>.</li><li><b>Uygulama bilgisi</b> (ⓘ) › <b>İzinler</b> › <b>Konum</b>'a dokunun.</li><li><b>Uygulamayı kullanırken izin ver</b>'i seçin, <b>Kesin konum</b>'u açın.</li><li>Sporkent'e dönüp yeniden deneyin.</li></ol><p class="iz-ek">İzinler'de Konum yoksa aynı izni <b>Chrome</b> uygulamasına verin.</p>`);
+  };
+  function izPerde(baslik, govde, dugme) {
+    const k = $("#iz-uyari-perde");
+    k.querySelector("h2").textContent = baslik; $("#iz-uyari-govde").innerHTML = govde; $("#iz-uyari-tamam").textContent = dugme; k.hidden = false;
+  }
+  function izAlarm(sorun) {
+    izIyiAn = Date.now(); // sürerse yaklaşık 2 dakikada bir yeniden uyarır
+    iz.sorun = sorun; izSakla();
+    api("tur_nokta", { tur_id: iz.tur, noktalar: [], konum_sorun: sorun }).catch(() => {});
+    sesCal();
+    izPerde("⚠ Konum alınamıyor", `<p><b>Devriyeniz şu an kaydedilmiyor.</b></p>${konumYardimi(sorun)}`, "Anladım, yeniden dene");
+  }
+  // Telefon yerinde dururken konum göndermeyebilir: uyarmadan önce konum bir kez daha sorulur
+  function izBekci() {
+    if (izIzle == null || izBekciMesgul || document.visibilityState !== "visible" || Date.now() - izIyiAn < IZ_SESSIZ_MS) return;
+    izBekciMesgul = true;
+    const son = () => { izBekciMesgul = false; if (izSuruyor() && izIzle != null && document.visibilityState === "visible" && Date.now() - izIyiAn >= IZ_SESSIZ_MS) izAlarm(izSorun || "kapali"); };
+    navigator.geolocation.getCurrentPosition((p) => { izKonum(p); son(); }, (e) => { if (e.code === 1) izSorun = "izin"; son(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 18000 });
+  }
+  function izYenile() {
+    if (!izSuruyor()) return;
+    if (izIzle != null) navigator.geolocation.clearWatch(izIzle);
+    izIzle = null; izIzlemeyiAc();
+  }
   function izKonum(p) {
     if (!izSuruyor()) return;
     const { latitude: lat, longitude: lng, accuracy } = p.coords;
+    if (accuracy <= IZ_DOGRULUK_M) { izIyiAn = Date.now(); izSorun = ""; } else izSorun = zayifTuru(accuracy);
     if (accuracy > IZ_DOGRULUK_M) { izSonDurum = `Konum zayıf (±${Math.round(accuracy)} m); açık alanda düzelir.`; return izDurumYaz(); }
-    if (!alanIcinde(lat, lng)) { iz.kopukSonraki = true; izSonDurum = "Site sınırının dışındasınız; burada konum kaydedilmiyor."; izSakla(); return izDurumYaz(); }
+    if (!alanIcinde(lat, lng)) { iz.kopukSonraki = true; iz.disarida = true; izSonDurum = "Site sınırının dışındasınız; burada konum kaydedilmiyor."; izSakla(); return izDurumYaz(); }
     izSonDurum = "";
     const t = Date.now(), son = iz.son, d = son ? metre(son, [lat, lng]) : Infinity, dt = son ? t - son[2] : Infinity;
     if (!son || (d >= IZ_ADIM_M && dt >= 3000) || dt >= IZ_ARALIK_MS) {
@@ -2912,10 +2957,12 @@ ${TG_ADRESI}`;
   }
   function izIzlemeyiAc() {
     if (izIzle != null || !navigator.geolocation) return;
+    izIyiAn = Date.now(); izSorun = "";
     izEkranAcik();
     izIzle = navigator.geolocation.watchPosition(izKonum, (e) => {
       izSonDurum = e.code === 1 ? "Konum izni verilmedi. Telefonun ayarlarından bu uygulamaya konum izni verin." : "Konum alınamadı; açık alanda bekleyin.";
-      if (e.code === 1) mesaj(izSonDurum);
+      if (e.code === 1) { izSorun = "izin"; if (izSuruyor() && iz.sorun !== "izin") izAlarm("izin"); }
+      else if (!izSorun) izSorun = "kapali";
       izDurumYaz();
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     izZamanlayici(); izCubuk();
@@ -2930,8 +2977,17 @@ ${TG_ADRESI}`;
   async function devriyeBaslat(b) {
     if (!navigator.geolocation) return mesaj("Bu telefon konum vermiyor.");
     if (!mesaideMi()) return mesaj(`Devriye yalnızca mesai saatlerinde (${mesaiBilgi().metin}) başlatılabilir.`);
-    b.disabled = true; b.textContent = "Başlatılıyor…";
+    if (izDeneniyor) return;
+    izDeneniyor = true;
+    b.disabled = true; b.textContent = "📍 Konum alınıyor…";
     if (iPhoneMu()) izVideoBaslat(); // iPhone: dokunma anında başlatılmalı
+    const k = await konumDene();
+    izDeneniyor = false;
+    if (!k.tamam) {
+      izIzlemeyiKapat();
+      b.disabled = false; b.textContent = "▶ Devriyeyi Başlat"; gorevCizGuvenli();
+      return izPerde("📍 Konum alınamadı", `<p><b>Devriye başlatılmadı.</b></p>${konumYardimi(k.sorun)}`, "Anladım");
+    }
     try {
       const r = await api("tur_basla", { cihaz_turu: cihazTuru() });
       iz = { tur: r.tur.id, basla: Date.parse(r.tur.basla), son: null, kuyruk: [], cizgi: [], mesafe: 0, sayi: 0,
@@ -2944,7 +3000,9 @@ ${TG_ADRESI}`;
   async function devriyeBitir(neden = "kullanici") {
     if (!izSuruyor()) return;
     izIzlemeyiKapat();
-    iz.bitis = Date.now(); iz.neden = neden; iz.ekran = iz.ekranGordu ? (iz.ekranGordu === "video" ? "video" : "kilit") : "yok"; izSakla();
+    iz.bitis = Date.now(); iz.neden = neden; iz.ekran = iz.ekranGordu ? (iz.ekranGordu === "video" ? "video" : "kilit") : "yok";
+    if (!iz.sayi) iz.sorun = iz.sorun || izSorun || (iz.disarida ? "sinir" : "kapali");
+    izSakla();
     if (neden === "mesai") mesaj("Mesai saati bitti; devriye kaydı kendiliğinden durduruldu.");
     await izTamamla(true);
   }
@@ -2954,9 +3012,10 @@ ${TG_ADRESI}`;
     for (let i = 0; i < 10 && iz?.kuyruk.length; i++) if (!(await izGonder())) break;
     if (iz?.kuyruk.length) { izZamanlayici(); izCubuk(); if (ekrandan) mesaj("Devriye bitti. İnternet gelince bilgiler kendiliğinden gönderilecek."); return gorevCizGuvenli(); }
     try {
-      const r = await api("tur_bitir", { tur_id: iz.tur, bitis: iz.bitis, neden: iz.neden, kesinti_sn: Math.round(iz.kesinti), ekran: iz.ekran || "yok" });
+      const r = await api("tur_bitir", { tur_id: iz.tur, bitis: iz.bitis, neden: iz.neden, kesinti_sn: Math.round(iz.kesinti), ekran: iz.ekran || "yok", konum_sorun: iz.sorun });
+      const noktasiz = !iz.sayi;
       iz = null; izSakla(); clearInterval(izZaman); izCubuk();
-      mesaj(`✓ Devriye kaydedildi: ${izSure(Date.parse(r.tur.bitis) - Date.parse(r.tur.basla))} · ${kmYazisi(r.tur.mesafe_m)}. YK Başkanına bildirildi.`);
+      mesaj(`✓ Devriye kaydedildi: ${izSure(Date.parse(r.tur.bitis) - Date.parse(r.tur.basla))} · ${noktasiz ? "konum alınamadı" : kmYazisi(r.tur.mesafe_m)}. YK Başkanına bildirildi.`);
       if (!$("#ekran-gorevler").hidden) gorevlerAc("gunluk");
     } catch {
       izZamanlayici(); izCubuk();
@@ -2974,14 +3033,14 @@ ${TG_ADRESI}`;
       iz.kesinti += (Date.now() - gizli) / 1000; iz.kopukSonraki = true; iz.uyarilar.push([gizli, Date.now()]);
       izUyari([gizli, Date.now()]);
     }
+    izIyiAn = Date.now();
+    if (izSorun === "izin") izYenile(); // telefon ayarından izin verip dönmüş olabilir
     izSakla(); izEkranAcik(); izGonder(); izDurumYaz();
   });
   window.addEventListener("online", () => { if (iz) { izGonder(); if (iz.bitis) izTamamla(); } });
   function izUyari([a, b]) {
     try { navigator.vibrate?.([300, 120, 300]); } catch {}
-    const k = $("#iz-uyari-perde");
-    k.querySelector("p").innerHTML = `Uygulama <b>${saatYazisi(a)} – ${saatYazisi(b)}</b> arasında arka plandaydı ya da ekran kapandı.<br>Bu sürede <b>konum kaydedilemedi</b>; haritada bu aralık boş görünecek.<br><br>Devriye sürerken ekranı açık tutun, başka uygulamaya geçmeyin.`;
-    k.hidden = false;
+    izPerde("⚠ Konum kaydı durdu", `<p>Uygulama <b>${saatYazisi(a)} – ${saatYazisi(b)}</b> arasında arka plandaydı ya da ekran kapandı.<br>Bu sürede <b>konum kaydedilemedi</b>; haritada bu aralık boş görünecek.<br><br>Devriye sürerken ekranı açık tutun, başka uygulamaya geçmeyin.</p>`, "Anladım, devam et");
   }
   // Açılışta yarım kalan devriye: aynı gün ve mesaideyse devam eder, değilse kapatılır
   function devriyeDevam() {
@@ -3015,8 +3074,8 @@ ${TG_ADRESI}`;
           : "Ayarlar › Ekran › Ekran zaman aşımı › <b>10 dakika</b> yapın."}</small>`}`;
     if (izSuruyor() && izEkranYontemi && iz.ekranGordu !== izEkranYontemi && iz.ekranGordu !== "kilit") { iz.ekranGordu = izEkranYontemi; izSakla(); }
   }
-  setInterval(() => { if (izSuruyor()) izDurumYaz(); }, 1000);
-  $("#iz-uyari-tamam").addEventListener("click", () => { $("#iz-uyari-perde").hidden = true; });
+  setInterval(() => { if (izSuruyor()) { izDurumYaz(); izBekci(); } }, 1000);
+  $("#iz-uyari-tamam").addEventListener("click", () => { $("#iz-uyari-perde").hidden = true; if (izSorun) izYenile(); });
   $("#iz-cubuk").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#gorevler"); gorevlerAc("gunluk"); });
 
   // ---------- Devriye haritası ----------
@@ -3115,7 +3174,8 @@ ${TG_ADRESI}`;
     return `<div class="iz-tur ${bit ? "" : "suruyor"}">
       <div class="iz-tur-ust"><span class="iz-renk" style="background:${izRengi(t.rol)}"></span>${izleyen ? `<b>${kac(t.ad)}</b> <small>${kac(ROL_ADI[t.rol] || t.rol)}</small>` : `<b>Devriye</b>`}
         <span class="iz-tur-saat">${saatYazisi(bas)} – ${bit ? saatYazisi(bit) : "sürüyor"}</span></div>
-      <div class="iz-tur-alt">${bit ? `⏱ ${izSure(bit - bas)} · 🚶 ${kmYazisi(t.mesafe_m)}` : `● Devam ediyor · ${t.iz.length} nokta`}
+      <div class="iz-tur-alt">${bit && !t.iz.length ? `<span class="iz-kesinti">📍 Konum alınamadı${KONUM_SORUN[t.konum_sorun] ? `: ${KONUM_SORUN[t.konum_sorun]}` : ""}</span>${bit - bas >= 60000 ? ` · ⏱ ${izSure(bit - bas)}` : ""}`
+        : bit ? `⏱ ${izSure(bit - bas)} · 🚶 ${kmYazisi(t.mesafe_m)}${KONUM_SORUN[t.konum_sorun] ? ` · <span class="iz-kesinti">⚠ bir süre konum alınamadı: ${KONUM_SORUN[t.konum_sorun]}</span>` : ""}` : `● Devam ediyor · ${t.iz.length} nokta`}
         ${t.kesinti_sn >= 30 ? ` · <span class="iz-kesinti">⚠ ${izSure(t.kesinti_sn * 1000)} kayıt yapılamadı</span>` : ""}${kac(neden)}</div>
       ${izleyen && t.cihaz_turu ? `<div class="iz-tur-cihaz">📱 ${kac(t.cihaz_turu)}${t.ekran ? ` · ${t.ekran === "yok" ? "⚠ ekran açık tutulamadı" : "🔆 ekran açık tutuldu"}` : ""}</div>` : ""}
     </div>`;
