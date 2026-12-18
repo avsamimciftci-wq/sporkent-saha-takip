@@ -794,7 +794,8 @@ async function tekGiris(cihaz: string) {
   let q = db.from("uyeler").select("cihaz, ad, cihaz_turu, son_gorulme").eq("rol", u.rol).neq("cihaz", cihaz).neq("durum", "cikarildi");
   q = u.ortak_no == null ? q.is("ortak_no", null) : q.eq("ortak_no", u.ortak_no);
   const { data: l } = await q;
-  const kucuk = (x: unknown) => String(x ?? "").trim().toLocaleLowerCase("tr");
+  // Türkçe harf farkı aynı sayılır: "Oral" ile "Öral" aynı kişidir (2026-12-18, YK Başkanı isteği)
+  const kucuk = (x: unknown) => String(x ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("tr").replace(/[çğıöşüâîû]/g, (h) => ({ ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", â: "a", î: "i", û: "u" } as Record<string, string>)[h]);
   // YK Başkanı tektir: adının yazılışı farklı olsa da aynı kişidir
   let digerleri = (l ?? []).filter((x: any) => !testCihaz(x.cihaz) && (u.rol === "baskan" || kucuk(x.ad) === kucuk(u.ad)));
   if (cokGirisli(u)) {
