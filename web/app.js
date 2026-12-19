@@ -7506,13 +7506,16 @@ ${f.ham.value.trim()}`;
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "✔ Kodu gir"; f.kod.select(); }
   });
   // Klavye açılınca kod kutusu arkasında kalıyordu (2026-12-16, müdürün telefonu): kutu üst bandın hemen altına kaydırılır
+  // iPhone'da bu kaydırma kapalı (2026-12-19, ortağın iPhone 17'si): iPhone kutuyu klavyenin üstüne kendisi getiriyor;
+  // ikisi birbiriyle yarışınca kod kutusu sürekli yer değiştirip yanıp sönüyor, dokunulamıyordu.
   function smsKutuGoster() {
+    if (iosCihaz) return;
     const i = document.activeElement; if (!i?.matches?.(".sms-kod")) return;
     document.body.classList.add("kod-yaziliyor"); // altta kaydıracak yer açar
     const hedef = (window.visualViewport?.offsetTop || 0) + $(".ust").getBoundingClientRect().height + 48, fark = i.getBoundingClientRect().top - hedef;
     if (Math.abs(fark) > 8) window.scrollBy(0, fark);
   }
-  document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sms-kod")) for (const ms of [0, 250, 600, 1000]) setTimeout(smsKutuGoster, ms); });
+  document.addEventListener("focusin", (e) => { if (e.target.matches?.(".sms-kod") && !iosCihaz) for (const ms of [0, 250, 600, 1000]) setTimeout(smsKutuGoster, ms); });
   window.visualViewport?.addEventListener("resize", smsKutuGoster);
   // ---------- Klavye: her ekranda yazı kutusu klavyenin üstünde kalır (2026-12-16) ----------
   // TG Sohbeti kendi ölçüsünü, SMS kodu kendi kaydırmasını kullanır. iPhone kutuyu kendisi gösterir; orada yalnız görünmüyorsa kaydırılır.
