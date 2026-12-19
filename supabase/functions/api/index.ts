@@ -174,6 +174,17 @@ const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const GUNSONU_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const GUNSONU_YAZAN: Rol[] = ["mudur", "sef", "muhasebe"];
 const GUNSONU_GUN = 90, GUNSONU_RESIM = 6;
+// Saat 18.00'e kadar o günün raporu yazılmadıysa müdür, şef ve muhasebeye hatırlatma (2026-12-19, YK Başkanı isteği).
+// Saat başı zamanlayıcı (rutin_saat) 18.00'de bir kez denetler; o gün kimse yazmadıysa üçüne birden gider.
+const GUNSONU_SAAT = "18";
+async function gunSonuHatirlat() {
+  if (trSaat().slice(0, 2) !== GUNSONU_SAAT) return { gunsonu: "saati değil" };
+  const { count, error } = await db.from("gun_sonu").select("id", { count: "exact", head: true }).gte("created_at", `${sonGun(new Date(), 0)}T00:00:00+03:00`);
+  if (error) throw error;
+  if (count) return { gunsonu: "yazılmış" };
+  await bildir(GUNSONU_YAZAN, "🌇 Gün Sonu Raporu yazılmadı", "Bugünün gün sonu raporu henüz yazılmadı. Lütfen Gün Sonu Raporu bölümünden bugün yapılan işleri yazın.", { sayfa: "gunsonu" });
+  return { gunsonu: "hatırlatıldı" };
+}
 async function eskiGunSonuSil() {
   const { data } = await db.from("gun_sonu").select("id, resimler").lt("created_at", new Date(Date.now() - GUNSONU_GUN * 864e5).toISOString());
   if (!data?.length) return 0;
@@ -4799,7 +4810,8 @@ Deno.serve(async (req) => {
       const gecikme = await misGecikmeBildir().catch((e) => ({ hata: String(e) }));
       const hatirlatma = await misOdemeHatirlat().catch((e) => ({ hata: String(e) }));
       const silinen = await bakilanlariSil().catch((e) => ({ hata: String(e) }));
-      return yanit({ gecikme, hatirlatma, silinen });
+      const gunsonu = await gunSonuHatirlat().catch((e) => ({ hata: String(e) }));
+      return yanit({ gecikme, hatirlatma, silinen, gunsonu });
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
