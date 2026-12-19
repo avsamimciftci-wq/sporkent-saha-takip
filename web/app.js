@@ -157,6 +157,7 @@
     gorevler: { e: ["gorevler:gunluk"], k: [YK, "#gorevler-ac"] },
     "gorevler-kontrol": { e: ["gorevler:kontrol"], k: [YK, "#kontrol-ac"] },
     "gorevler-haftalik": { e: ["gorevler:haftalik"], k: [YK, "#haftalik-ac"] },
+    gunsonu: { e: ["gunsonu"], k: ["#ana-kutular [data-ac=gunsonu]"] },
     araclar: { e: ["araclar"], k: [YK, "#araclar-ac", "#ana-kutular [data-ac=maraclar]"] },
     "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
     "muhasebe-rutin": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
@@ -183,7 +184,7 @@
     "tg-sohbet": "TG Sohbeti", "tg-toplanti": "TG Toplantıları", "genel-kurul": "Genel Kurul Kararları", butce: "Bütçe", "ana-sozlesme": "Ana Sözleşme",
     "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Muhasebe", program: "İş Programı", smskod: "SMS Giriş Kodları",
     faaliyet: "Saha Takip Raporu", uyeler: "Üyeler ve Davet", kayit: "Saha Takip", gorevler: "Devriye", "gorevler-kontrol": "Günlük Kontrol",
-    "gorevler-haftalik": "Haftalık Kontrol", araclar: "Araçlar", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
+    "gorevler-haftalik": "Haftalık Kontrol", araclar: "Araçlar", gunsonu: "Gün Sonu Raporu", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
     parsel: "Parsel Temsilcileri", yakinlar: "Ortak Yakınları" };
   function kutuYanipSon() {
     const yanan = new Set(rozetYanar), neden = new Map();
@@ -354,7 +355,7 @@
   const ayarRolu = () => ["mudur", "muhasebe", "sef"].includes(oturum?.rol);
   const sadeGorunum = (v) => v && ayarRolu() && !veriGirisi ? { ...v, duzenler: false, mesai_duzenler: false, ekleyebilir: false } : gorunum(v);
   // Geri tuşu: üstte kendi geri tuşu olmayan bölümlerde; bir önceki ekrana döner
-  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip", "araclar"];
+  const GERI_EKRANLARI = ["yasam", "tg", "toplanti", "yktoplanti", "tgsohbet", "duyuru", "restoran", "rapor", "yonetim", "parsel", "aidat", "personel", "belgeler", "ykiletisim", "iletisim", "masraf", "muavin", "mistakip", "araclar", "gunsonu"];
   function genelGeriKoy(ad) {
     const ekran = document.getElementById("ekran-" + ad);
     if (!GERI_EKRANLARI.includes(ad) || !ekran) return;
@@ -1880,6 +1881,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "aidat") { if (!$("#ekran-aidat").hidden) aidatAc(); }
         else if (e.data.sayfa === "masraf") { if (!$("#ekran-masraf").hidden) masrafListeAc(); }
         else if (["muhasebe-takip", "muhasebe-odeme", "muhasebe-rutin"].includes(e.data.sayfa)) { if (!$("#ekran-mistakip").hidden) misTakipAc(); }
+        else if (e.data.sayfa === "gunsonu") { if (!$("#ekran-gunsonu").hidden && !gsYaziyor()) gunSonuAc(); }
         else if (e.data.sayfa === "araclar") { if (!$("#ekran-araclar").hidden && !aracDuzen) araclarAc(); }
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
@@ -1953,7 +1955,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muhasebe-takip") return misTakipAc(null, null);
     if (location.hash === "#muhasebe-odeme") return misTakipAc(null, "odeme");
-    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin"); if (location.hash === "#araclar") return araclarAc();
+    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin"); if (location.hash === "#araclar") return araclarAc(); if (location.hash === "#gun-sonu") return gunSonuAc();
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#yk-toplanti") return ykToplantiAc();
@@ -4281,7 +4283,7 @@ ${TG_ADRESI}`;
   const BOLUM_ADI = { yasam: "🏡 Tadilat/Çöp Kuralları", duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
     yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
-    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler", araclar: "🚜 Araçlar" };
+    program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler", araclar: "🚜 Araçlar", gunsonu: "🌇 Gün Sonu Raporu" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün" };
   let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
   const sonGorulmeKisa = (t) => {
@@ -4719,7 +4721,7 @@ ${TG_ADRESI}`;
     try { await navigator.clipboard.writeText(b.dataset.iban); mesaj("IBAN kopyalandı. Banka uygulamanıza yapıştırabilirsiniz."); }
     catch { mesaj("IBAN kopyalanamadı. Lütfen numarayı elle yazın."); }
   });
-  const MODUL_AC = { ayarlarim: () => ayarlarimAc(), kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
+  const MODUL_AC = { ayarlarim: () => ayarlarimAc(), kayitonay: () => { filtre = "onay"; sahaAc(); }, duyuru: duyuruAc, rapor: () => { raporGun = 1; raporAc(); }, restoran: restoranAc, gunsonu: () => gunSonuAc(), muhasebe: muhasebeAc, plaka: plakaAc, yakinlar: yakinlarAc, parsel: parselAc, saha: sahaAc, yonetim: yonetimIsleriAc, aidat: aidatAc, personel: personelAc, ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), belgeler: () => belgelerAc(null), genelkurul: () => belgelerAc("genelkurul"), butce: () => belgelerAc("butce"), anasozlesme: () => belgelerAc("anasozlesme"), yonetmelik: () => belgelerAc("yonetmelik"), smskod: smsKodlariAc, iletisim: iletisimAc, yasam: yasamAc, sokaklar: sokaklarAc, servis: servisAc, uyeler: () => yonetimAc("uyeler"), ayarlar: () => yonetimAc("ayarlar"), veri: () => yonetimAc("veri"), masraf: () => masrafListeAc(), muavin: () => muavinAc(), tg: () => tgAc(), tgsohbet: () => tgSohbetAc(), toplanti: () => toplantiAc() };
   $("#alt-menu").addEventListener("click", (e) => {
     const b = e.target.closest("[data-modul]"); if (!b) return;
     veriGirisi = false;
@@ -4782,6 +4784,7 @@ ${TG_ADRESI}`;
     // Tuşta yaklaşan toplantının günü yazsın
     if (toplantiGorur()) api("toplanti_liste").then((v) => { if (!toplantiDuzen) toplantiVeri = gorunum(v); toplantiRozeti(); }).catch(() => {});
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
+    $("#ana-kutular [data-ac=gunsonu]").hidden = !GUNSONU_GOREN.includes(oturum?.rol);
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator", "muhasebe"].includes(oturum?.rol);
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
     const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
@@ -4871,7 +4874,7 @@ ${TG_ADRESI}`;
     kutulariSigdir();
   }
   // Ana sayfadan açılan bölüm geçmişe eklenir: telefonun geri tuşu ana sayfaya döner
-  const MODUL_ADRES = { ayarlarim: "ayarlarim", yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
+  const MODUL_ADRES = { ayarlarim: "ayarlarim", yasam: "site-yasam", kayitonay: "saha", duyuru: "duyuru", rapor: "rapor", restoran: "restoran", plaka: "plaka", yakinlar: "yakinlar", parsel: "parsel", saha: "saha", yonetim: "yonetim-isleri", aidat: "aidat", personel: "personel", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", belgeler: "belgeler", genelkurul: "genel-kurul", butce: "butce", anasozlesme: "ana-sozlesme", yonetmelik: "calisma-yonetmeligi", iletisim: "iletisim", sokaklar: "sokak-numaralari", servis: "servis", gunsonu: "gun-sonu", uyeler: "uyeler", ayarlar: "ayarlar", veri: "veri-girisi", masraf: "masraf", muavin: "muavin", tg: "temsilciler-grubu", tgsohbet: "tg-sohbet", toplanti: "tg-toplanti" };
   $("#ana-kutular").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ac]"); if (!b) return;
     veriGirisi = false;
@@ -6775,6 +6778,89 @@ ${f.ham.value.trim()}`;
     catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
   });
 
+  // ---------- Gün Sonu Raporu (2026-12-19, YK Başkanı isteği): müdür, şef ve muhasebe günün işlerini resimli yazar ----------
+  const GUNSONU_GOREN = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
+  let gsVeri = null, gsResimler = []; // gsResimler: gönderilmeyi bekleyen küçültülmüş fotoğraflar
+  const gsYaziyor = () => !!($("#gs-metin")?.value.trim() || gsResimler.length);
+  const GS_ROL = { mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" };
+  async function gunSonuAc() {
+    if (!GUNSONU_GOREN.includes(oturum?.rol)) return anaAc();
+    if (location.hash !== "#gun-sonu") history.replaceState(history.state, "", "#gun-sonu");
+    goster("gunsonu");
+    if (!gsVeri) $("#gunsonu").innerHTML = `<p class="bos">Yükleniyor…</p>`;
+    try { gsVeri = await api("gunsonu_liste"); gunSonuCiz(); }
+    catch (e) { $("#gunsonu").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
+  }
+  function gsFotolarCiz() {
+    const k = $("#gs-fotolar"); if (!k) return;
+    k.innerHTML = gsResimler.map((r, i) => `<span class="gs-onizle"><img src="${r.url}" alt=""><button type="button" data-gs-cikar="${i}" aria-label="Fotoğrafı çıkar">×</button></span>`).join("");
+    const dolu = gsResimler.length >= gsVeri.en_cok_resim;
+    for (const b of document.querySelectorAll("#gunsonu .gs-foto-tus")) b.hidden = dolu;
+    $("#gs-foto-sayi").textContent = gsResimler.length ? `${gsResimler.length} / ${gsVeri.en_cok_resim} fotoğraf` : `En çok ${gsVeri.en_cok_resim} fotoğraf`;
+  }
+  function gunSonuCiz() {
+    const v = gsVeri, metin = $("#gs-metin")?.value ?? "";
+    const gunAdi = (t) => new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+    let son = "";
+    const liste = v.raporlar.map((r) => {
+      const g = gunAdi(r.created_at), baslik = g !== son ? `<h3 class="gs-gun">📅 ${g}</h3>` : ""; son = g;
+      return `${baslik}<div class="kart gs-kart">
+        <div class="gs-ust"><div><b>${kac(yalinAd(r.ekleyen))}</b> <span class="gs-rol">${GS_ROL[r.rol] || ""}</span><small>🕓 ${new Date(r.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</small></div>
+          ${r.silebilir ? `<button type="button" class="mis-sil" data-gs-sil="${r.id}" aria-label="Sil">×</button>` : ""}</div>
+        <p class="gs-metin">${kac(r.metin)}</p>
+        ${r.resimler.length ? `<div class="gs-resimler">${r.resimler.map((u) => `<button type="button" data-resim="${kac(u)}"><img src="${kac(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`;
+    }).join("");
+    $("#gunsonu").innerHTML = `<h2 class="mis-sayfa-baslik">🌇 Gün Sonu Raporu</h2>
+      <p class="mis-ozet">Müdür, şef ve muhasebe gün içinde yapılan işleri yazar. Rapor girilince YK Başkanı, YK üyeleri, müdür, şef ve muhasebeye bildirim gider. Raporlar ${v.gun} gün saklanır.</p>
+      ${v.yazar ? `<form class="kart mis-ekle gs-form" id="gs-form">
+        <h3 style="margin:0">✏️ Bugünün raporu</h3>
+        <label>Bugün yapılan işler<textarea id="gs-metin" rows="5" maxlength="3000" required placeholder="Örn. Havuz temizlendi, 3. sokağın lambası değişti."></textarea></label>
+        <div class="gs-foto-satir">
+          <label class="ikincil gs-foto-tus">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" hidden data-gs-foto></label>
+          <label class="ikincil gs-foto-tus">🖼️ Galeriden seç<input type="file" accept="image/*" multiple hidden data-gs-foto></label>
+        </div>
+        <small id="gs-foto-sayi" class="gs-foto-sayi"></small>
+        <div id="gs-fotolar" class="gs-fotolar"></div>
+        <button type="submit" class="ana-dugme">📤 Raporu gönder</button>
+      </form>` : ""}
+      ${liste || `<p class="bos">Henüz rapor yazılmadı.</p>`}`;
+    if (v.yazar) { $("#gs-metin").value = metin; gsFotolarCiz(); }
+  }
+  $("#gunsonu").addEventListener("change", async (e) => {
+    const g = e.target.closest("[data-gs-foto]"); if (!g) return;
+    const dosyalar = [...(g.files || [])]; g.value = "";
+    for (const f of dosyalar) {
+      if (gsResimler.length >= gsVeri.en_cok_resim) { mesaj(`En çok ${gsVeri.en_cok_resim} fotoğraf eklenir.`); break; }
+      try { const blob = await kucult(f); gsResimler.push({ blob, url: URL.createObjectURL(blob) }); } catch (err) { mesaj(err.message); }
+    }
+    gsFotolarCiz();
+  });
+  $("#gunsonu").addEventListener("click", async (e) => {
+    const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    const c = e.target.closest("[data-gs-cikar]");
+    if (c) { const [x] = gsResimler.splice(Number(c.dataset.gsCikar), 1); if (x) URL.revokeObjectURL(x.url); return gsFotolarCiz(); }
+    const s = e.target.closest("[data-gs-sil]"); if (!s) return;
+    if (!confirm("Bu rapor fotoğraflarıyla birlikte silinsin mi?")) return;
+    s.disabled = true;
+    try { await api("gunsonu_sil", { id: Number(s.dataset.gsSil) }); mesaj("Rapor silindi."); await gunSonuAc(); }
+    catch (err) { mesaj(err.message); s.disabled = false; }
+  });
+  $("#gunsonu").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = e.target.querySelector("button[type=submit]"), metin = $("#gs-metin").value.trim();
+    if (!metin) return mesaj("Gün içinde yapılan işleri yazın.");
+    d.disabled = true;
+    try {
+      const resimler = [];
+      for (const [i, r] of gsResimler.entries()) { d.textContent = `Fotoğraf yükleniyor (${i + 1}/${gsResimler.length})…`; resimler.push(await fotoYukle(r.blob, "gunsonu")); }
+      d.textContent = "Gönderiliyor…";
+      await api("gunsonu_ekle", { metin, resimler });
+      for (const r of gsResimler) URL.revokeObjectURL(r.url);
+      gsResimler = []; $("#gs-metin").value = "";
+      mesaj("Gün sonu raporu gönderildi."); await gunSonuAc();
+    } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "📤 Raporu gönder"; }
+  });
+
   // ---------- Araçlar (2026-12-16, YK Başkanı isteği): muayene ve sigorta tarihleri; muhasebe ve YK Başkanı yazar ----------
   let aracVeri = null, aracDuzen = null; // aracDuzen: null | "yeni" | araç no
   const aracKalan = (t) => t ? Math.round((Date.parse(t) - Date.parse(aracVeri.bugun)) / 864e5) : null;
@@ -8243,7 +8329,7 @@ ${f.ham.value.trim()}`;
     if (location.hash === "#masraf") return masrafListeAc();
     if (location.hash === "#muhasebe-takip") return misTakipAc(null, null);
     if (location.hash === "#muhasebe-odeme") return misTakipAc(null, "odeme");
-    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin"); if (location.hash === "#araclar") return araclarAc();
+    if (location.hash === "#muhasebe-rutin") return misTakipAc(null, "rutin"); if (location.hash === "#araclar") return araclarAc(); if (location.hash === "#gun-sonu") return gunSonuAc();
     if (location.hash === "#tg-sohbet") return tgSohbetAc();
     if (location.hash === "#tg-toplanti") return toplantiAc();
     if (location.hash === "#yk-toplanti") return ykToplantiAc();

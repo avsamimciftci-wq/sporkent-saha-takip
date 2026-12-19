@@ -2832,3 +2832,25 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .arac-tarih > span:first-child { width: 104px; }
 .arac-tarih .mis-durum { margin: 0 0 0 auto; font-size: 14px; }
 .arac-yeni { margin-bottom: 12px; }
+
+/* Gün Sonu Raporu (2026-12-19) */
+.ana-kutu.ak-gunsonu { background: #fbd9c4; color: #7a3410; border: 1.5px solid #7a341033; }
+.ana-kutu.ak-gunsonu small { background: #7a341014; color: #7a3410; }
+.gs-gun { margin: 18px 2px 8px; font-size: 17px; color: var(--soluk); }
+.gs-kart { padding: 12px 14px; margin-bottom: 10px; }
+.gs-ust { display: flex; align-items: flex-start; gap: 6px; }
+.gs-ust > div { flex: 1; min-width: 0; font-size: 17px; }
+.gs-ust small { display: block; font-size: 14px; color: var(--soluk); margin-top: 2px; }
+.gs-rol { display: inline-block; font-size: 13px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #fdebe0; color: #7a3410; }
+.gs-metin { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 17px; line-height: 1.45; margin: 8px 0 0; }
+.gs-resimler { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.gs-resimler button { padding: 0; border: 0; background: none; aspect-ratio: 1; border-radius: 8px; overflow: hidden; cursor: pointer; width: auto; margin: 0; }
+.gs-resimler img, .gs-onizle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gs-form textarea { font-size: 17px; }
+.gs-foto-satir { display: flex; gap: 8px; }
+.gs-foto-tus { flex: 1; text-align: center; padding: 12px 6px; border-radius: 12px; font-weight: 700; cursor: pointer; }
+.gs-foto-sayi { color: var(--soluk); font-size: 14px; }
+.gs-fotolar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.gs-fotolar:empty { display: none; }
+.gs-onizle { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
+.gs-onizle button { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }

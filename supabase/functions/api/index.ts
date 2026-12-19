@@ -170,6 +170,18 @@ const KAYIT_ONAYLAYAN: Rol[] = ["baskan", "yonetim"];
 const AIDAT_EKLEYEN: Rol[] = ["baskan", "muhasebe"];
 // Personel: YK Başkanı, YK, müdür, şef ve muhasebe görür; YK Başkanı, muhasebe, müdür ve şef düzenler
 const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
+// Gün Sonu Raporu (2026-12-19, YK Başkanı isteği): müdür, şef ve muhasebe yazar; bildirim ve görme yalnız bu beş rolde
+const GUNSONU_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
+const GUNSONU_YAZAN: Rol[] = ["mudur", "sef", "muhasebe"];
+const GUNSONU_GUN = 90, GUNSONU_RESIM = 6;
+async function eskiGunSonuSil() {
+  const { data } = await db.from("gun_sonu").select("id, resimler").lt("created_at", new Date(Date.now() - GUNSONU_GUN * 864e5).toISOString());
+  if (!data?.length) return 0;
+  const dosyalar = data.flatMap((x: any) => x.resimler ?? []);
+  for (let i = 0; i < dosyalar.length; i += 100) await db.storage.from(BUCKET).remove(dosyalar.slice(i, i + 100)).catch(() => {});
+  await db.from("gun_sonu").delete().in("id", data.map((x: any) => x.id));
+  return data.length;
+}
 // Güvenlik personeli listede her zaman en altta durur (2026-12-16, YK Başkanı isteği)
 const guvenlikMi = (p: any) => /g[üuÜU]venl[iıİI]/i.test(p?.gorev ?? "");
 const PERSONEL_DUZENLEYEN: Rol[] = ["baskan", "muhasebe", "mudur", "sef"];
@@ -196,7 +208,7 @@ const ANIMATOR_ISLEMLERI = ["durum", "yasam_liste", "sms_kod_dogrula", "sms_kod_
   "servis", "yk_iletisim_liste", "paylasim_goruldu", "paylasim_onizleme"];
 // Kullanım raporunda sayılan bölümler (uygulamadaki ekran adları)
 const KULLANIM_BOLUMLERI = ["acilis", "ana", "duyuru", "parsel", "saha", "restoran", "yonetim", "aidat", "plaka", "iletisim", "sokaklar", "servis",
-  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet", "mistakip", "yasam", "araclar"];
+  "yakinlar", "uyeler", "rapor", "yksaha", "program", "devriye", "gorevler", "faaliyet", "muhasebe", "masraf", "muavin", "muavinler", "personel", "ykiletisim", "belgeler", "toplanti", "tgsohbet", "mistakip", "yasam", "araclar", "gunsonu"];
 
 const temiz = (v: unknown, max = 2000) => String(v ?? "").trim().slice(0, max);
 
@@ -1583,7 +1595,7 @@ async function kimlik(g: any) {
 async function tumFotograflariSil() {
   const { data: klasorler } = await db.storage.from(BUCKET).list("", { limit: 1000 });
   for (const k of klasorler ?? []) {
-    if (k.name === "aidat" || k.name === "devriye" || k.name === "temsilci" || k.name === "restoran" || k.name === "muavin" || k.name === "personel" || k.name === "ykiletisim" || k.name === "belge" || k.name === "plaka" || k.name === "yasam") continue; // aidat ve devriye fotoğrafları iş kayıtlarından ayrı, silinmez
+    if (k.name === "aidat" || k.name === "devriye" || k.name === "temsilci" || k.name === "restoran" || k.name === "muavin" || k.name === "personel" || k.name === "ykiletisim" || k.name === "belge" || k.name === "plaka" || k.name === "yasam" || k.name === "gunsonu") continue; // aidat ve devriye fotoğrafları iş kayıtlarından ayrı, silinmez
     for (;;) {
       const { data: dosyalar } = await db.storage.from(BUCKET).list(k.name, { limit: 1000 });
       if (!dosyalar?.length) break;
@@ -1747,6 +1759,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "tgkarar") { if (!toplantiYonetir(u)) throw new Hata("Önceki TG kararlarını YK Başkanı ve TG Başkanı yükler.", 403); }
       else if (g.tur === "tgsohbet") { if (!toplantiGorur(u)) throw new Hata("TG Sohbetine yalnızca TG üyeleri, YK Başkanı ve YK üyeleri yazar.", 403); }
+      else if (g.tur === "gunsonu") { if (!GUNSONU_YAZAN.includes(rol)) throw new Hata("Gün Sonu Raporu'na yalnızca müdür, şef ve muhasebe fotoğraf ekler.", 403); }
       else if (g.tur === "yasam") { if (rol !== "baskan") throw new Hata("Tadilat/Çöp Kurallarına yalnızca YK Başkanı görsel ekler.", 403); }
       else if (g.tur === "sokak") { if (rol !== "baskan") throw new Hata("Sokak haritasını yalnızca YK Başkanı değiştirir.", 403); }
       else if (g.tur === "kontrol") { if (!GOREV_ISARETLEYEN.includes(rol)) throw new Hata("Günlük Kontrol fotoğrafını yalnızca müdür ve şef ekler.", 403); }
@@ -1758,7 +1771,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // TG Sohbeti sesli mesaj (2026-12-01)
       const sesOlur = g.tur === "tgsohbet" && ["webm", "m4a", "ogg"].includes(g.uzanti);
       const uzanti = g.tur === "tgkarar" ? (["pdf", "docx", "doc"].includes(g.uzanti) ? g.uzanti : "pdf") : g.tur === "belge" ? (g.uzanti === "jpg" ? "jpg" : "pdf") : videoOlur || sesOlur ? g.uzanti : coklu && ["jpg", "pdf", "xlsx", "xls", "csv"].includes(g.uzanti) ? g.uzanti : "jpg";
-      const yol = `${g.tur === "yasam" ? "yasam" : g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
+      const yol = `${g.tur === "yasam" ? "yasam" : g.tur === "aidat" ? "aidat" : g.tur === "temsilci" ? "temsilci" : g.tur === "personel" ? "personel" : g.tur === "ykiletisim" ? "ykiletisim" : g.tur === "belge" ? "belge" : g.tur === "tgkarar" ? "tgkarar" : g.tur === "sokak" ? "sokak" : g.tur === "gunsonu" ? "gunsonu" : coklu ? g.tur : g.tur === "devriye" || g.tur === "kontrol" ? g.tur + "/" + sonGun(new Date(), 0) : new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${uzanti}`;
       const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(yol);
       if (error) throw error;
       return { yol: data.path, adres: data.signedUrl };
@@ -3371,6 +3384,50 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
+    // ---------- Gün Sonu Raporu: müdür, şef ve muhasebe yazar; YK Başkanı, YK üyeleri, müdür, şef ve muhasebe görür ----------
+    case "gunsonu_liste": {
+      if (!GUNSONU_GOREN.includes(rol)) throw new Hata("Gün Sonu Raporu'nu YK Başkanı, YK üyeleri, müdür, şef ve muhasebe görür.", 403);
+      const { data, error } = await db.from("gun_sonu").select("id, metin, resimler, ekleyen, rol, cihaz, created_at").order("created_at", { ascending: false }).limit(200);
+      if (error) throw error;
+      const yollar = (data ?? []).flatMap((x: any) => x.resimler ?? []);
+      const imzali = new Map<string, string>();
+      for (let i = 0; i < yollar.length; i += 200) {
+        const { data: s } = await db.storage.from(BUCKET).createSignedUrls(yollar.slice(i, i + 200), 60 * 60 * 6);
+        for (const d of s ?? []) if (d.signedUrl) imzali.set(d.path, d.signedUrl);
+      }
+      return {
+        yazar: GUNSONU_YAZAN.includes(rol), gun: GUNSONU_GUN, en_cok_resim: GUNSONU_RESIM,
+        raporlar: (data ?? []).map((x: any) => ({ id: x.id, metin: x.metin, ekleyen: x.ekleyen, rol: x.rol, created_at: x.created_at,
+          resimler: (x.resimler ?? []).map((y: string) => imzali.get(y)).filter(Boolean), silebilir: x.cihaz === u.cihaz || rol === "baskan" })),
+      };
+    }
+
+    case "gunsonu_ekle": {
+      if (!GUNSONU_YAZAN.includes(rol)) throw new Hata("Gün Sonu Raporu'nu yalnızca müdür, şef ve muhasebe yazar.", 403);
+      const metin = temiz(g.metin, 3000);
+      if (!metin) throw new Hata("Gün içinde yapılan işleri yazın.");
+      const resimler = (Array.isArray(g.resimler) ? g.resimler : []).map((y: unknown) => temiz(y, 200));
+      if (resimler.length > GUNSONU_RESIM) throw new Hata(`En çok ${GUNSONU_RESIM} fotoğraf eklenir.`);
+      if (resimler.some((y: string) => !/^gunsonu\/[0-9a-f-]+\.jpg$/.test(y))) throw new Hata("Fotoğraf yüklenemedi, tekrar deneyin.");
+      const { data: p, error } = await db.from("gun_sonu").insert({ metin, resimler, ekleyen: u.ad, rol, cihaz: u.cihaz }).select("id").single();
+      if (error) throw error;
+      let resim: string | null = null;
+      if (resimler.length) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(resimler[0], 60 * 60 * 24); resim = s?.signedUrl ?? null; }
+      const kim = ({ mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" } as Record<string, string>)[rol] ?? "";
+      const giden = await duyur(GUNSONU_GOREN, `🌇 Gün Sonu Raporu · ${kim}`, `${u.ad}: ${metin}`.slice(0, 180), { sayfa: "gunsonu", haric: u.cihaz, resim }).catch(() => ({ hedef: 0, basarili: 0 }));
+      return { id: p.id, ...giden };
+    }
+
+    case "gunsonu_sil": {
+      if (!GUNSONU_GOREN.includes(rol)) throw new Hata("Bu işlem size açık değil.", 403);
+      const { data: x } = await db.from("gun_sonu").select("id, cihaz, resimler").eq("id", Number(g.id)).maybeSingle();
+      if (!x) throw new Hata("Rapor bulunamadı.", 404);
+      if (x.cihaz !== u.cihaz && rol !== "baskan") throw new Hata("Raporu yalnızca yazan kişi ya da YK Başkanı siler.", 403);
+      if (x.resimler?.length) await db.storage.from(BUCKET).remove(x.resimler).catch(() => {});
+      await db.from("gun_sonu").delete().eq("id", x.id);
+      return { tamam: true };
+    }
+
     case "masraf_liste": {
       // Yalnızca muhasebenin paylaştığı Aylık Masraflar Listeleri: TG ve Denetim Kurulu üyeleri ile yönetim görür
       if (!MUHASEBE_GOREN.includes(rol) && !tgGibi(u)) throw new Hata("Aylık Masraflar Listesini TG ve Denetim Kurulu üyeleri ile yönetim görür.", 403);
@@ -4511,6 +4568,7 @@ async function gunlukGecikme() {
   await eskiUyeleriSil().catch(() => {});
   await eskiDevriyeSil().catch(() => {});
   await eskiPaylasimlariSil().catch(() => {});
+  await eskiGunSonuSil().catch(() => {});
   const bugun = sonGun(new Date(), 0);
   const { data, error } = await db.from("kayitlar").select("id, no, yer, son_tarih")
     .neq("durum", "tamam").eq("onay_durumu", "onayli").lt("son_tarih", bugun).order("son_tarih");
