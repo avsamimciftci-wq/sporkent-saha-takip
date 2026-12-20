@@ -6893,7 +6893,7 @@ ${f.ham.value.trim()}`;
     // YK Başkanı girişi Veri Girişi'nden yapar (2026-12-20); öbür yerden açınca yalnız liste görünür
     const v = baskanGorunum() ? { ...aracVeri, yazar: false } : aracVeri;
     const satir = (simge, ad, t) => {
-      const n = aracKalan(t), [sinif, yazi] = n === null ? ["bekliyor", "Tarih yazılmadı"] : n < 0 ? ["gecikti", "⚠ Süresi geçti"] : n === 0 ? ["gecikti", "⏰ Bugün son gün"] : n <= 7 ? ["gecikti", `⏰ ${n} gün kaldı`] : n <= 30 ? ["bugun", `${n} gün kaldı`] : ["tamam", "✅ Geçerli"];
+      const n = aracKalan(t), [sinif, yazi] = n === null ? ["bekliyor", "Tarih yazılmadı"] : n < 0 ? ["gecikti", "⚠ Süresi geçti"] : n === 0 ? ["gecikti", "⏰ Bugün son gün"] : n <= 7 ? ["gecikti", `⏰ ${n} gün kaldı`] : n <= 30 ? ["bugun", `${n} gün kaldı`] : ["tamam", `${n} gün kaldı`];
       return `<div class="arac-tarih"><span>${simge} ${ad}</span><b>${t ? new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "—"}</b><span class="mis-durum ${sinif}">${yazi}</span></div>`;
     };
     const liste = [...v.araclar].sort((a, b) => aracEnYakin(a) - aracEnYakin(b) || a.ad.localeCompare(b.ad, "tr"));

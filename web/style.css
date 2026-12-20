@@ -2828,9 +2828,11 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .arac-ust { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
 .arac-ust > div { flex: 1; min-width: 0; font-size: 18px; }
 .arac-plaka { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1.5px solid #333; border-radius: 6px; background: #fff; color: #111; font-size: 15px; font-weight: 700; white-space: nowrap; }
-.arac-tarih { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--cizgi); font-size: 16px; }
-.arac-tarih > span:first-child { width: 104px; }
-.arac-tarih .mis-durum { margin: 0 0 0 auto; font-size: 14px; }
+.arac-tarih { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; padding: 7px 0; border-top: 1px solid var(--cizgi); font-size: 15px; }
+.arac-tarih > span:first-child { width: 84px; white-space: nowrap; }
+.arac-tarih .mis-durum { margin: 0 0 0 auto; padding: 1px 7px; font-size: 13.5px; white-space: nowrap; }
+/* Dar telefonda kalan süre her satırda tarihin altında, aynı hizada durur */
+@media (max-width: 379px) { .arac-tarih .mis-durum { margin: 0 calc(100% - 89px - 120px) 0 89px; } }
 .arac-yeni { margin-bottom: 12px; }
 
 /* Gün Sonu Raporu (2026-12-19) */
