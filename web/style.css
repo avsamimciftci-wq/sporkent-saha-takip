@@ -2841,8 +2841,8 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 /* Filigranlar (2026-12-20, YK Başkanının verdiği resimler): gün batımı ve site haritası; açık perde yazıyı okunur tutar */
 #ekran-ana .ana-kutu.ak-gunsonu, #ekran-ana .ana-kutu.ak-sokak { background-size: cover; background-position: center; background-repeat: no-repeat; background-origin: border-box;
   text-shadow: 0 0 6px rgba(255,255,255,.95), 0 0 3px rgba(255,255,255,.95), 0 0 2px #fff; }
-#ekran-ana .ana-kutu.ak-gunsonu { justify-content: flex-end; color: #5c2206; background-image: linear-gradient(rgba(255, 236, 220, .12) 35%, rgba(255, 236, 220, .72) 75%), url("gun-sonu-zemin.webp"); }
-#ekran-ana .ana-kutu.ak-sokak { color: #0b3a35; background-image: linear-gradient(rgba(205, 236, 231, .38) 40%, rgba(205, 236, 231, .88) 75%), url("harita-zemin.webp"); }
+#ekran-ana .ana-kutu.ak-gunsonu { justify-content: flex-end; color: #4a1604; background-image: linear-gradient(rgba(255, 205, 150, 0) 45%, rgba(255, 205, 150, .62) 80%), url("gun-sonu-zemin.webp"); }
+#ekran-ana .ana-kutu.ak-sokak { justify-content: flex-end; color: #0b3a35; background-image: linear-gradient(rgba(205, 236, 231, .22) 40%, rgba(205, 236, 231, .88) 78%), url("harita-zemin.webp"); }
 .gs-gun { margin: 18px 2px 8px; font-size: 17px; color: var(--soluk); }
 .gs-kart { padding: 12px 14px; margin-bottom: 10px; }
 .gs-ust { display: flex; align-items: flex-start; gap: 6px; }
