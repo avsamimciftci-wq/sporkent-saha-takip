@@ -2836,6 +2836,9 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 /* Gün Sonu Raporu (2026-12-19) */
 .ana-kutu.ak-gunsonu { background: #fbd9c4; color: #7a3410; border: 1.5px solid #7a341033; }
 .ana-kutu.ak-gunsonu small { background: #7a341014; color: #7a3410; }
+/* Filigran: Sporkent'te gün batımı (2026-12-20, YK Başkanının fotoğrafı); üstündeki açık perde yazıyı okunur tutar */
+#ekran-ana .ana-kutu.ak-gunsonu { background-image: linear-gradient(rgba(255, 236, 220, .5), rgba(255, 236, 220, .68)), url("gun-sonu-zemin.webp"); background-size: cover; background-position: center; background-repeat: no-repeat; background-origin: border-box;
+  color: #5c2206; text-shadow: 0 0 6px rgba(255,255,255,.9), 0 0 2px rgba(255,255,255,.95); }
 /* Tuş simgesi: iskeledeki Sporkent tabelası (2026-12-20, YK Başkanının fotoğrafı); boyu öbür tuşların simgesiyle birlikte değişir */
 .gs-simge { height: 1.45em; width: auto; aspect-ratio: 330 / 160; border-radius: 8px; display: block; margin: 0 auto; object-fit: cover; }
 .gs-gun { margin: 18px 2px 8px; font-size: 17px; color: var(--soluk); }
