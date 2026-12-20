@@ -342,7 +342,7 @@
   }
   // YK Başkanı: ana sayfadaki tuşlar ortağın gördüğü gibi açılır; veri girişi ve ayarlar yalnızca "Ayarlar ve Veri Girişi"nden
   let veriGirisi = false;
-  const VERI_EKRANLARI = ["yasam", "duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti", "mistakip"];
+  const VERI_EKRANLARI = ["yasam", "duyuru", "restoran", "aidat", "personel", "ykiletisim", "belgeler", "parsel", "toplanti", "mistakip", "araclar"];
   const baskanGorunum = () => oturum?.rol === "baskan" && !veriGirisi;
   function gorunum(v) {
     if (!v || !baskanGorunum()) return v;
@@ -381,7 +381,7 @@
     const bant = $("#veri-bandi");
     if (bant) {
       bant.hidden = !((oturum?.rol === "baskan" || ayarRolu()) && veriGirisi && VERI_EKRANLARI.includes(ad));
-      bant.innerHTML = ayarRolu() ? "⚙️ <b>Ayarlar</b> · Burada değişiklik yapabilirsiniz." : "✏️ <b>Veri girişi</b> · Ortaklar bu ekranı düzenleme tuşları olmadan görür.";
+      bant.innerHTML = ayarRolu() ? "⚙️ <b>Ayarlar</b> · Burada değişiklik yapabilirsiniz." : ad === "araclar" ? "✏️ <b>Veri girişi</b> · Araç ekleyin ya da tarihleri değiştirin. Ortaklar bu bölümü görmez." : "✏️ <b>Veri girişi</b> · Ortaklar bu ekranı düzenleme tuşları olmadan görür.";
     }
     if (ad !== "gorevler" && typeof haritaKapat === "function") haritaKapat();
     if (ad !== "servis" && typeof servisHaritaKapat === "function") servisHaritaKapat();
@@ -1996,7 +1996,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği)
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["araclar", "🚜", "Araçlar (muayene ve sigorta)"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği)
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
   const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
     ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
@@ -2020,8 +2020,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   });
   const VERI_AC = { duyuru: () => paylasimAc("duyuru"), restoran: () => paylasimAc("restoran"), aidat: () => aidatAc(), personel: () => personelAc(),
     belgeler: () => belgelerAc(null), toplanti: () => toplantiAc(), ykiletisim: () => ykIletisimAc("yk"), tguyeleri: () => ykIletisimAc("tg"), parsel: () => parselAc(), kontrol: () => gorevlerAc("kontrol"),
-    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc(), yasam: () => yasamAc() };
-  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari", yasam: "site-yasam" };
+    misrutin: () => { misVeri = null; misTakipAc(null, "rutin"); }, siteharitasi: () => sokaklarAc(), yasam: () => yasamAc(), araclar: () => { aracDuzen = null; araclarAc(); } };
+  const VERI_ADRES = { duyuru: "duyuru", restoran: "restoran", aidat: "aidat", personel: "personel", belgeler: "belgeler", toplanti: "tg-toplanti", ykiletisim: "yk-iletisim", tguyeleri: "tg-uyeleri", parsel: "parsel", kontrol: "gorevler", misrutin: "muhasebe-rutin", siteharitasi: "sokak-numaralari", yasam: "site-yasam", araclar: "araclar" };
   // Ayarlar ve Veri Girişi'ndeki bir tuşa (ya da Duyurular'daki onay notuna) dokununca bölüm düzenleme tuşlarıyla açılır
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-veri-ac]"); if (!t || oturum?.rol !== "baskan") return;
@@ -6890,7 +6890,8 @@ ${f.ham.value.trim()}`;
       </form>`;
   }
   function araclarCiz() {
-    const v = aracVeri;
+    // YK Başkanı girişi Veri Girişi'nden yapar (2026-12-20); öbür yerden açınca yalnız liste görünür
+    const v = baskanGorunum() ? { ...aracVeri, yazar: false } : aracVeri;
     const satir = (simge, ad, t) => {
       const n = aracKalan(t), [sinif, yazi] = n === null ? ["bekliyor", "Tarih yazılmadı"] : n < 0 ? ["gecikti", "⚠ Süresi geçti"] : n === 0 ? ["gecikti", "⏰ Bugün son gün"] : n <= 7 ? ["gecikti", `⏰ ${n} gün kaldı`] : n <= 30 ? ["bugun", `${n} gün kaldı`] : ["tamam", "✅ Geçerli"];
       return `<div class="arac-tarih"><span>${simge} ${ad}</span><b>${t ? new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "—"}</b><span class="mis-durum ${sinif}">${yazi}</span></div>`;
