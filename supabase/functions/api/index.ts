@@ -48,7 +48,10 @@ const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
 // Müdür de görür (2026-12-09, kullanıcı isteği): muhasebe tuşlarıyla ilgili bildirimler YK Başkanı, YK üyeleri, muhasebe ve müdüre gider
 const MUHASEBE_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur"];
 const MUHASEBE_PAYLASAN: Rol[] = ["muhasebe"]; // yalnızca muhasebeci paylaşır
-const MUHASEBE_SILEN: Rol[] = ["baskan", "muhasebe"]; // YK Başkanı uygun görmediğini silebilir
+// 2026-12-21 (YK Başkanı kararı): Sporkent 87 ödeme tablosu, Aylık Masraflar Listesi, hesap özetleri ve Restoran ödeme tablosuna
+// veri yalnızca Muhasebe-İletişim programından (kalıcı bilgisayar anahtarıyla) girilir; muhasebe telefondan paylaşamaz ve silemez
+const MUHASEBE_SILEN: Rol[] = ["baskan"]; // YK Başkanı uygun görmediğini silebilir
+const MUHASEBE_PROGRAM_HATA = "Bu bölüme veri yalnızca muhasebe bilgisayarındaki Muhasebe-İletişim programından girilir.";
 // "Aylık Masraflar Listesi": her ayın ilk günü muhasebe paylaşır (bir önceki ayın masrafları); başlığıyla tanınır
 const MASRAF_BASLIK = "Aylık Masraflar Listesi";
 const AY_AD = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -1158,7 +1161,11 @@ async function muavinYukleme(g: any, ip: string) {
     }
     if (!b.yukleme_id) throw new Hata("Gönderim başlatılmadı; tuşa yeniden basın.");
     k = { ad: b.baglayan || b.ad, yukleme_id: b.yukleme_id, bilgisayar: b };
-  } else k = await muavinKodu(g, ip);
+  } else {
+    // Hesap özetleri yalnızca bağlı Muhasebe-İletişim programından gönderilir; tarayıcıdaki yükleme sayfası kapalı (2026-12-21)
+    if (g.eylem !== "muavin_kod_kontrol") throw new Hata("Hesap özetleri yalnızca muhasebe bilgisayarındaki Muhasebe-İletişim programından gönderilir.", 403);
+    k = await muavinKodu(g, ip);
+  }
   if (g.eylem === "muavin_kod_kontrol") {
     const { data: m } = await db.from("muavinler").select("bilgi, yuklendi_at, yukleyen").limit(1).maybeSingle();
     const { count } = await db.from("muavinler").select("ortak_no", { count: "exact", head: true });
@@ -1626,7 +1633,7 @@ async function yoneticiyeDokunma(cihaz: string) {
   }
 }
 
-async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; durum: string }, g: any) {
+async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; durum: string; program?: boolean }, g: any) {
   const rol = u.rol;
   // Deneme telefonları (cihaz TEST_ONEK ile başlar) kimseye bildirim göndermez
   const duyur: typeof bildir = (...a) => (testCihaz(u.cihaz) ? Promise.resolve({ hedef: 0, basarili: 0 }) : bildir(...a));
@@ -1767,7 +1774,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       else if (g.tur === "temsilci" || g.tur === "ykiletisim" || g.tur === "belge") yonetici();
       else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca YK Başkanı yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
-      else if (g.tur === "muhasebe") { if (!MUHASEBE_PAYLASAN.includes(rol) && !(rol === "baskan" && g.uzanti === "jpg")) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); } // başkan: yalnızca PDF ilk sayfa görseli
+      else if (g.tur === "muhasebe") { if (!(MUHASEBE_PAYLASAN.includes(rol) && u.program) && !(rol === "baskan" && g.uzanti === "jpg")) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); } // başkan: yalnızca PDF ilk sayfa görseli
       else if (g.tur === "devriye") { if (!["baskan", "mudur", "sef"].includes(rol)) throw new Hata("Bu işlem size açık değil.", 403); }
       else if (g.tur === "personel") { if (!PERSONEL_DUZENLEYEN.includes(rol)) throw new Hata("Personel fotoğrafını yalnızca YK Başkanı, muhasebe, müdür ve şef ekler.", 403); }
       else if (g.tur === "tgkarar") { if (!toplantiYonetir(u)) throw new Hata("Önceki TG kararlarını YK Başkanı ve TG Başkanı yükler.", 403); }
@@ -3042,7 +3049,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return {
         paylasimlar: (data ?? []).map((x: any) => ({ id: x.id, tur: x.tur, metin: x.metin, dosya_adi: x.dosya_adi ?? null, onizleme: x.onizleme_yol ? harita.get(x.onizleme_yol) ?? null : null, created_at: x.created_at,
           ekleyen: x.rol === "baskan" ? "Kooperatif Yönetimi" : "Muhasebe", url: x.yol ? harita.get(x.yol) ?? null : null })),
-        yonetir: MUHASEBE_PAYLASAN.includes(rol),
+        yonetir: MUHASEBE_PAYLASAN.includes(rol) && !!u.program,
         silebilir: MUHASEBE_SILEN.includes(rol),
         masraf: await masrafDurumu(MASRAF_ALT.bolum),
         alt: alt.ad,
@@ -3456,6 +3463,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     case "muhasebe_paylas": {
       if (!MUHASEBE_PAYLASAN.includes(rol)) throw new Hata("Muhasebe bölümünde yalnızca muhasebe paylaşım yapar.", 403);
+      if (!u.program) throw new Hata(MUHASEBE_PROGRAM_HATA, 403);
       const alt = muhasebeAlt(g.alt);
       const tur = ["gorsel", "metin", "pdf", "excel"].includes(g.tur) ? g.tur : "";
       if (!tur) throw new Hata("Paylaşım türünü seçin.");
@@ -3487,7 +3495,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "muhasebe_sil": {
-      if (!MUHASEBE_SILEN.includes(rol)) throw new Hata("Yalnızca muhasebe ve YK Başkanı silebilir.", 403);
+      if (!MUHASEBE_SILEN.includes(rol)) throw new Hata(rol === "muhasebe" ? MUHASEBE_PROGRAM_HATA : "Yalnızca YK Başkanı silebilir.", 403);
       const { data: x } = await db.from("restoran_paylasim").select("id, yol, onizleme_yol").eq("id", g.id).in("bolum", ["muhasebe", "muhasebe_restoran", "muhasebe_masraf"]).maybeSingle();
       if (!x) throw new Hata("Paylaşım bulunamadı.");
       if (x.yol) await db.storage.from(BUCKET).remove(dosyaYollari(x));
@@ -4837,7 +4845,7 @@ Deno.serve(async (req) => {
       await db.from("muavin_bilgisayarlar").update({ son_kullanim: new Date().toISOString() }).eq("id", b.id);
       if (g.eylem === "bilgisayar_durum") return yanit({ ad: b.ad, baglayan: b.baglayan, created_at: b.created_at });
       // Muhasebe kullanıcısı gibi işlenir (yükleme yalnızca muhasebe klasörüne)
-      const pc = { cihaz: `pc-${b.id}`, ad: "Muhasebe", rol: "muhasebe" as Rol, durum: "onayli" };
+      const pc = { cihaz: `pc-${b.id}`, ad: "Muhasebe", rol: "muhasebe" as Rol, durum: "onayli", program: true };
       return yanit(await islem(g.eylem, pc, g.eylem === "yukleme_adresi" ? { ...g, tur: "muhasebe" } : g));
     }
     const u = await kimlik(g);

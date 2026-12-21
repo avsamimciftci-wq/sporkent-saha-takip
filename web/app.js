@@ -3824,7 +3824,7 @@ ${TG_ADRESI}`;
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button>
         </details>` : ""}
-      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b> yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
+      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b>, yalnızca bilgisayardaki <b>Muhasebe-İletişim</b> programından yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
     const gorunen = b === "restoran" ? v.paylasimlar.filter((p) => (p.kategori || "duyuru") === restoranSekme) : v.paylasimlar;
     if (WA_BOLUM.includes(b)) return waPaylasimCiz(b, v, gorunen, siparis);
     const liste = gorunen.length ? gorunen.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : b === "restoran" ? (restoranSekme === "menu" ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : ayar.bos}</p>`;
