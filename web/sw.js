@@ -1,5 +1,5 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v396";
+const SURUM = "sk-v397";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "gun-sonu-zemin.webp", "harita-zemin.webp", "icons/sk-mavi-192.png"];
 
@@ -123,7 +123,7 @@ self.addEventListener("push", (e) => {
       requireInteraction: true,
       silent: false,
       vibrate: [500, 150, 500, 150, 500, 150, 800],
-      data: { kayitId: v.kayitId, sayfa: v.sayfa, link: v.link },
+      data: { kayitId: v.kayitId, sayfa: v.sayfa, link: v.link, vurgu: v.vurgu },
     });
     // Bildirim gelen bölümün tuşu, bölüm açılana kadar kırmızı yanıp söner (uygulama "yeniler" kaydını okur)
     await yeniIsaretle(v.sayfa || (v.kayitId ? "kayit" : ""));
@@ -191,7 +191,9 @@ self.addEventListener("notificationclose", (e) => e.waitUntil(sayiyiYaz()));
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const v = e.notification.data || {};
-  const hedef = "./" + (v.sayfa ? "#" + v.sayfa : v.kayitId ? "#kayit-" + v.kayitId : "");
+  // İş Programı (2026-12-21): bildirimdeki işler açılan sayfada kırmızı yanıp söner
+  const vurgu = Array.isArray(v.vurgu) && v.vurgu.length ? "?vurgu=" + v.vurgu.filter(Number.isInteger).join(",") : "";
+  const hedef = "./" + vurgu + (v.sayfa ? "#" + v.sayfa : v.kayitId ? "#kayit-" + v.kayitId : "");
   // Toplantı hatırlatması: dokununca doğrudan Google Meet açılır
   if (/^https:\/\/meet\.google\.com\//.test(v.link || "")) return e.waitUntil((async () => { await temizle(); return clients.openWindow(v.link); })());
   e.waitUntil((async () => {

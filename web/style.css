@@ -2346,6 +2346,10 @@ section.personel-mesai h2 { margin-bottom: 12px; font-size: 21px; }
 .ip-is.bit { border-left-color: #2e7d32; opacity: .7; }
 .ip-is.bit .ip-ad { text-decoration: line-through; }
 .ip-is.tarihsiz { border-left-color: #8a96a3; }
+/* Bildirim gelen iş (2026-12-21): dokunulana kadar kırmızı yanıp söner */
+.ip-is.ip-vurgu { border-color: #d32f2f; border-left-color: #d32f2f; animation: ip-vurgu 1s ease-in-out infinite; }
+@keyframes ip-vurgu { 0%, 100% { background: #ffe1e1; box-shadow: 0 0 0 3px #d32f2f66; } 50% { background: var(--kart); box-shadow: 0 0 0 0 transparent; } }
+.ip-vurgu-not { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #ffe1e1; color: #8e1b1b; font-weight: 700; }
 .ip-satir { display: flex; align-items: center; gap: 10px; }
 .ip-satir input[type=checkbox] { width: 26px; height: 26px; flex: none; accent-color: #1f4e8c; margin: 0; }
 .ip-ic { flex: 1; min-width: 0; }

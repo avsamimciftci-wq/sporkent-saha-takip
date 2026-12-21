@@ -173,7 +173,9 @@ const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 // Gün Sonu Raporu (2026-12-19, YK Başkanı isteği): müdür, şef ve muhasebe yazar; bildirim ve görme yalnız bu beş rolde
 const GUNSONU_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const GUNSONU_YAZAN: Rol[] = ["mudur", "sef", "muhasebe"];
-const GUNSONU_GUN = 90, GUNSONU_RESIM = 6;
+// Gün Sonu Raporu 48 saat saklanır, sonra resimleriyle sunucudan silinir (2026-12-21, YK Başkanı isteği)
+const GUNSONU_SAKLA_SAAT = 48, GUNSONU_RESIM = 6;
+const gunSonuSiniri = () => new Date(Date.now() - GUNSONU_SAKLA_SAAT * 3600e3).toISOString();
 // Saat 18.00'e kadar o günün raporu yazılmadıysa müdür, şef ve muhasebeye hatırlatma (2026-12-19, YK Başkanı isteği).
 // Saat başı zamanlayıcı (rutin_saat) 18.00'de bir kez denetler; o gün kimse yazmadıysa üçüne birden gider.
 const GUNSONU_SAAT = "18";
@@ -186,7 +188,7 @@ async function gunSonuHatirlat() {
   return { gunsonu: "hatırlatıldı" };
 }
 async function eskiGunSonuSil() {
-  const { data } = await db.from("gun_sonu").select("id, resimler").lt("created_at", new Date(Date.now() - GUNSONU_GUN * 864e5).toISOString());
+  const { data } = await db.from("gun_sonu").select("id, resimler").lt("created_at", gunSonuSiniri());
   if (!data?.length) return 0;
   const dosyalar = data.flatMap((x: any) => x.resimler ?? []);
   for (let i = 0; i < dosyalar.length; i += 100) await db.storage.from(BUCKET).remove(dosyalar.slice(i, i + 100)).catch(() => {});
@@ -605,7 +607,7 @@ Verilen duyuru taslağından YALNIZCA şu JSON'u üret:
 
 type Hedef = Rol[] | "hepsi" | { cihaz: string } | { cihazlar: string[] };
 
-async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId?: number; resim?: string | null; sayfa?: string; haric?: string; link?: string } = {}) {
+async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId?: number; resim?: string | null; sayfa?: string; haric?: string; link?: string; vurgu?: number[] } = {}) {
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return { hedef: 0, basarili: 0 };
   let q = db.from("abonelikler").select("endpoint, abonelik, rol");
   if (Array.isArray(hedef)) q = q.in("rol", hedef);
@@ -615,7 +617,7 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
   else if (hedef !== "hepsi") q = q.eq("cihaz", hedef.cihaz);
   if (ek.haric) q = q.neq("cihaz", ek.haric);
   const { data } = await q;
-  const mesaj = JSON.stringify({ baslik, govde, kayitId: ek.kayitId, resim: ek.resim ?? undefined, sayfa: ek.sayfa, link: ek.link });
+  const mesaj = JSON.stringify({ baslik, govde, kayitId: ek.kayitId, resim: ek.resim ?? undefined, sayfa: ek.sayfa, link: ek.link, vurgu: ek.vurgu?.slice(0, 30) });
   const hatalar: unknown[] = [];
   let basarili = 0;
   await Promise.all((data ?? []).map(async (a: any) => {
@@ -3398,7 +3400,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- Gün Sonu Raporu: müdür, şef ve muhasebe yazar; YK Başkanı, YK üyeleri, müdür, şef ve muhasebe görür ----------
     case "gunsonu_liste": {
       if (!GUNSONU_GOREN.includes(rol)) throw new Hata("Gün Sonu Raporu'nu YK Başkanı, YK üyeleri, müdür, şef ve muhasebe görür.", 403);
-      const { data, error } = await db.from("gun_sonu").select("id, metin, resimler, ekleyen, rol, cihaz, created_at").order("created_at", { ascending: false }).limit(200);
+      const { data, error } = await db.from("gun_sonu").select("id, metin, resimler, ekleyen, rol, cihaz, created_at").gte("created_at", gunSonuSiniri()).order("created_at", { ascending: false }).limit(200);
       if (error) throw error;
       const yollar = (data ?? []).flatMap((x: any) => x.resimler ?? []);
       const imzali = new Map<string, string>();
@@ -3407,7 +3409,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         for (const d of s ?? []) if (d.signedUrl) imzali.set(d.path, d.signedUrl);
       }
       return {
-        yazar: GUNSONU_YAZAN.includes(rol), gun: GUNSONU_GUN, en_cok_resim: GUNSONU_RESIM,
+        yazar: GUNSONU_YAZAN.includes(rol), saat: GUNSONU_SAKLA_SAAT, en_cok_resim: GUNSONU_RESIM,
         raporlar: (data ?? []).map((x: any) => ({ id: x.id, metin: x.metin, ekleyen: x.ekleyen, rol: x.rol, created_at: x.created_at,
           resimler: (x.resimler ?? []).map((y: string) => imzali.get(y)).filter(Boolean), silebilir: x.cihaz === u.cihaz || rol === "baskan" })),
       };
@@ -3630,14 +3632,14 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const saat = /^\d{2}:\d{2}$/.test(String(g.saat ?? "")) ? String(g.saat) : null;
       const baslik = temiz(g.baslik, 1000);
       if (!baslik) throw new Hata("Yapılacak işi yazın.");
-      const { error } = await db.from("is_programi").insert({
+      const { data: yeni, error } = await db.from("is_programi").insert({
         tarih, bitis, saat, tekrar, baslik, aciklama: temiz(g.aciklama) || null, ekleyen: u.ad, cihaz: u.cihaz, rol,
-      });
+      }).select("id").single();
       if (error) throw error;
       const ne: Record<string, string> = { yok: "", gunluk: " (her gün)", haftalik: " (her hafta)", aylik: " (her ay)", hafta: " (bu hafta, pazar hariç her gün)" };
       const tr = (x: string) => x.split("-").reverse().join(".");
       const zaman = !tarih ? "Tarih seçilmedi" : bitis && bitis !== tarih ? `${tr(tarih)} – ${tr(bitis)}` : tr(tarih);
-      await duyur(PROGRAM_GIREN, "📅 İş programına eklendi", `${zaman}${saat ? " " + saat : ""}${ne[tekrar]}: ${baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program" });
+      await duyur(PROGRAM_GIREN, "📅 İş programına eklendi", `${zaman}${saat ? " " + saat : ""}${ne[tekrar]}: ${baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", vurgu: [yeni.id] });
       return { tamam: true };
     }
 
@@ -3656,7 +3658,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       }
       if (x.yapildi_at) throw new Hata("Bu iş zaten yapıldı olarak işaretlenmiş.");
       await db.from("is_programi").update({ yapildi_at: new Date().toISOString(), yapildi_gun: sonGun(new Date(), 0), yapan: u.ad, yapan_cihaz: u.cihaz }).eq("id", x.id);
-      await duyur(PROGRAM_GIREN, "✅ İş programında yapıldı", `${x.baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program" });
+      await duyur(PROGRAM_GIREN, "✅ İş programında yapıldı", `${x.baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", vurgu: [x.id] });
       return { tamam: true };
     }
 
@@ -4564,9 +4566,9 @@ async function programHatirlat() {
   const gun = (t: string) => Math.round((Date.parse(bugun) - Date.parse(t)) / 864e5);
   const sonuc: Record<string, unknown> = { bugun: bugunku.length, geciken: geciken.length };
   if (bugunku.length) sonuc.b = await bildir(PROGRAM_GIREN, bugunku.length === 1 ? "📅 İş Programı: bugün yapılacak iş" : `📅 İş Programı: bugün yapılacak ${bugunku.length} iş`,
-    ozet(bugunku, (x) => x.bitis && x.bitis !== bugun ? ` (bitiş ${x.bitis.split("-").reverse().join(".")})` : ""), { sayfa: "program" });
+    ozet(bugunku, (x) => x.bitis && x.bitis !== bugun ? ` (bitiş ${x.bitis.split("-").reverse().join(".")})` : ""), { sayfa: "program", vurgu: bugunku.map((x: any) => x.id) });
   if (geciken.length) sonuc.g = await bildir(PROGRAM_GIREN, geciken.length === 1 ? "⚠ İş Programı: zamanında yapılmayan iş" : `⚠ İş Programı: zamanında yapılmayan ${geciken.length} iş`,
-    ozet(geciken, (x) => ` (${gun(x.bitis || x.tarih)} gün gecikti)`) + "\nYapılınca İş Programı'nda “Yapıldı” işaretleyin.", { sayfa: "program" });
+    ozet(geciken, (x) => ` (${gun(x.bitis || x.tarih)} gün gecikti)`) + "\nYapılınca İş Programı'nda “Yapıldı” işaretleyin.", { sayfa: "program", vurgu: geciken.map((x: any) => x.id) });
   return sonuc;
 }
 async function gunlukGecikme() {
@@ -4811,7 +4813,8 @@ Deno.serve(async (req) => {
       const hatirlatma = await misOdemeHatirlat().catch((e) => ({ hata: String(e) }));
       const silinen = await bakilanlariSil().catch((e) => ({ hata: String(e) }));
       const gunsonu = await gunSonuHatirlat().catch((e) => ({ hata: String(e) }));
-      return yanit({ gecikme, hatirlatma, silinen, gunsonu });
+      const gunsonu_silinen = await eskiGunSonuSil().catch((e) => ({ hata: String(e) }));
+      return yanit({ gecikme, hatirlatma, silinen, gunsonu, gunsonu_silinen });
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
