@@ -2865,3 +2865,12 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .gs-fotolar:empty { display: none; }
 .gs-onizle { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
 .gs-onizle button { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+
+/* Gün Sonu teşekkürleri (2026-12-21) */
+.gs-tesekkur-alan { margin-top: 12px; border-top: 1px dashed #d9d9d9; padding-top: 10px; }
+.gs-tesekkur-kim { font-size: 15px; line-height: 1.5; margin-bottom: 8px; }
+.gs-tesekkur-not { display: block; color: #666; margin-bottom: 6px; }
+.gs-tesekkur-tuslar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gs-tesekkur { display: flex; align-items: center; gap: 6px; justify-content: center; margin: 0; width: auto; padding: 9px 6px; font-size: 15px; border-radius: 22px; border: 1.5px solid #cfd8dc; background: #fff; color: #333; cursor: pointer; }
+.gs-tesekkur span { font-size: 21px; }
+.gs-tesekkur.secili { background: #fff6d6; border-color: #e0b400; font-weight: 600; }

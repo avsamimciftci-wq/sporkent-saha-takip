@@ -6794,6 +6794,15 @@ ${f.ham.value.trim()}`;
   let gsVeri = null, gsResimler = []; // gsResimler: gönderilmeyi bekleyen küçültülmüş fotoğraflar
   const gsYaziyor = () => !!($("#gs-metin")?.value.trim() || gsResimler.length);
   const GS_ROL = { mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" };
+  // Teşekkür emojileri (2026-12-21, YK Başkanı isteği): okuyanlar yapılan işe teşekkür eder; yazana bildirim gider
+  const GS_TESEKKUR = [["alkis", "👏", "Elinize sağlık"], ["tesekkur", "🙏", "Teşekkürler"], ["harika", "👍", "Harika olmuş"], ["cicek", "💐", "Emeğinize sağlık"]];
+  function gsTesekkurCiz(r) {
+    const t = r.tesekkurler || [];
+    const kimler = GS_TESEKKUR.map(([k, em, yazi]) => { const a = t.filter((x) => x.e === k); return a.length ? `<div>${em} <b>${yazi}</b> · ${a.map((x) => kac(yalinAd(x.ad))).join(", ")}</div>` : ""; }).join("");
+    const tuslar = r.benim ? "" : `<div class="gs-tesekkur-tuslar">${GS_TESEKKUR.map(([k, em, yazi]) => { const ben = t.some((x) => x.ben && x.e === k);
+      return `<button type="button" class="gs-tesekkur${ben ? " secili" : ""}" data-gs-tesekkur="${r.id}" data-e="${k}" aria-pressed="${ben}"><span>${em}</span>${yazi}</button>`; }).join("")}</div>`;
+    return `<div class="gs-tesekkur-alan">${kimler ? `<div class="gs-tesekkur-kim">${kimler}</div>` : r.benim ? "" : `<small class="gs-tesekkur-not">Yapılan iş için teşekkür edin:</small>`}${tuslar}</div>`;
+  }
   async function gunSonuAc() {
     if (!GUNSONU_GOREN.includes(oturum?.rol)) return anaAc();
     if (location.hash !== "#gun-sonu") history.replaceState(history.state, "", "#gun-sonu");
@@ -6819,7 +6828,8 @@ ${f.ham.value.trim()}`;
         <div class="gs-ust"><div><b>${kac(yalinAd(r.ekleyen))}</b> <span class="gs-rol">${GS_ROL[r.rol] || ""}</span><small>🕓 ${new Date(r.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</small></div>
           ${r.silebilir ? `<button type="button" class="mis-sil" data-gs-sil="${r.id}" aria-label="Sil">×</button>` : ""}</div>
         <p class="gs-metin">${kac(r.metin)}</p>
-        ${r.resimler.length ? `<div class="gs-resimler">${r.resimler.map((u) => `<button type="button" data-resim="${kac(u)}"><img src="${kac(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`;
+        ${r.resimler.length ? `<div class="gs-resimler">${r.resimler.map((u) => `<button type="button" data-resim="${kac(u)}"><img src="${kac(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
+        ${gsTesekkurCiz(r)}</div>`;
     }).join("");
     $("#gunsonu").innerHTML = `<h2 class="mis-sayfa-baslik">🌇 Gün Sonu Raporu</h2>
       <p class="mis-ozet">Müdür, şef ve muhasebe gün içinde yapılan işleri yazar. Rapor girilince YK Başkanı, YK üyeleri, müdür, şef ve muhasebeye bildirim gider. Raporlar ${v.saat || 48} saat sonra resimleriyle birlikte silinir.</p>
@@ -6848,6 +6858,20 @@ ${f.ham.value.trim()}`;
   });
   $("#gunsonu").addEventListener("click", async (e) => {
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim);
+    const t = e.target.closest("[data-gs-tesekkur]");
+    if (t) {
+      const rap = gsVeri.raporlar.find((x) => x.id === Number(t.dataset.gsTesekkur)); if (!rap) return;
+      const geri = t.classList.contains("secili");
+      for (const b of t.parentElement.children) b.disabled = true;
+      try {
+        await api("gunsonu_tesekkur", { id: rap.id, e: t.dataset.e });
+        rap.tesekkurler = (rap.tesekkurler || []).filter((x) => !x.ben);
+        if (!geri) rap.tesekkurler.push({ ad: oturum.ad, e: t.dataset.e, ben: true });
+        mesaj(geri ? "Teşekkürünüz geri alındı." : "Teşekkürünüz iletildi. 🙏");
+        gunSonuCiz();
+      } catch (err) { mesaj(err.message); for (const b of t.parentElement.children) b.disabled = false; }
+      return;
+    }
     const c = e.target.closest("[data-gs-cikar]");
     if (c) { const [x] = gsResimler.splice(Number(c.dataset.gsCikar), 1); if (x) URL.revokeObjectURL(x.url); return gsFotolarCiz(); }
     const s = e.target.closest("[data-gs-sil]"); if (!s) return;

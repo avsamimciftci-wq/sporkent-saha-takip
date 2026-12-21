@@ -178,6 +178,8 @@ const GUNSONU_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const GUNSONU_YAZAN: Rol[] = ["mudur", "sef", "muhasebe"];
 // Gün Sonu Raporu 48 saat saklanır, sonra resimleriyle sunucudan silinir (2026-12-21, YK Başkanı isteği)
 const GUNSONU_SAKLA_SAAT = 48, GUNSONU_RESIM = 6;
+// Gün Sonu teşekkürleri (2026-12-21, YK Başkanı isteği): yapılan işe emojili teşekkür
+const GUNSONU_TESEKKUR: Record<string, string> = { alkis: "👏 Elinize sağlık", tesekkur: "🙏 Teşekkürler", harika: "👍 Harika olmuş", cicek: "💐 Emeğinize sağlık" };
 const gunSonuSiniri = () => new Date(Date.now() - GUNSONU_SAKLA_SAAT * 3600e3).toISOString();
 // Saat 18.00'e kadar o günün raporu yazılmadıysa müdür, şef ve muhasebeye hatırlatma (2026-12-19, YK Başkanı isteği).
 // Saat başı zamanlayıcı (rutin_saat) 18.00'de bir kez denetler; o gün kimse yazmadıysa üçüne birden gider.
@@ -3407,7 +3409,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     // ---------- Gün Sonu Raporu: müdür, şef ve muhasebe yazar; YK Başkanı, YK üyeleri, müdür, şef ve muhasebe görür ----------
     case "gunsonu_liste": {
       if (!GUNSONU_GOREN.includes(rol)) throw new Hata("Gün Sonu Raporu'nu YK Başkanı, YK üyeleri, müdür, şef ve muhasebe görür.", 403);
-      const { data, error } = await db.from("gun_sonu").select("id, metin, resimler, ekleyen, rol, cihaz, created_at").gte("created_at", gunSonuSiniri()).order("created_at", { ascending: false }).limit(200);
+      const { data, error } = await db.from("gun_sonu").select("id, metin, resimler, ekleyen, rol, cihaz, created_at, tesekkurler").gte("created_at", gunSonuSiniri()).order("created_at", { ascending: false }).limit(200);
       if (error) throw error;
       const yollar = (data ?? []).flatMap((x: any) => x.resimler ?? []);
       const imzali = new Map<string, string>();
@@ -3418,7 +3420,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return {
         yazar: GUNSONU_YAZAN.includes(rol), saat: GUNSONU_SAKLA_SAAT, en_cok_resim: GUNSONU_RESIM,
         raporlar: (data ?? []).map((x: any) => ({ id: x.id, metin: x.metin, ekleyen: x.ekleyen, rol: x.rol, created_at: x.created_at,
-          resimler: (x.resimler ?? []).map((y: string) => imzali.get(y)).filter(Boolean), silebilir: x.cihaz === u.cihaz || rol === "baskan" })),
+          resimler: (x.resimler ?? []).map((y: string) => imzali.get(y)).filter(Boolean), silebilir: x.cihaz === u.cihaz || rol === "baskan", benim: x.cihaz === u.cihaz,
+          tesekkurler: (x.tesekkurler ?? []).map((t: any) => ({ ad: t.ad, e: t.e, ben: t.cihaz === u.cihaz })) })),
       };
     }
 
@@ -3436,6 +3439,26 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const kim = ({ mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" } as Record<string, string>)[rol] ?? "";
       const giden = await duyur(GUNSONU_GOREN, `🌇 Gün Sonu Raporu · ${kim}`, `${u.ad}: ${metin}`.slice(0, 180), { sayfa: "gunsonu", haric: u.cihaz, resim }).catch(() => ({ hedef: 0, basarili: 0 }));
       return { id: p.id, ...giden };
+    }
+
+    case "gunsonu_tesekkur": {
+      if (!GUNSONU_GOREN.includes(rol)) throw new Hata("Bu işlem size açık değil.", 403);
+      const e = String(g.e ?? "");
+      if (e && !GUNSONU_TESEKKUR[e]) throw new Hata("Geçersiz seçim.");
+      const { data: x } = await db.from("gun_sonu").select("id, cihaz, ekleyen, tesekkurler").eq("id", Number(g.id)).gte("created_at", gunSonuSiniri()).maybeSingle();
+      if (!x) throw new Hata("Rapor bulunamadı.", 404);
+      if (x.cihaz === u.cihaz) throw new Hata("Kendi raporunuza teşekkür edemezsiniz.");
+      const eski = (x.tesekkurler ?? []) as any[];
+      const onceki = eski.find((t) => t.cihaz === u.cihaz);
+      // Aynı emojiye yeniden basmak teşekkürü geri alır; başka emojiye basmak değiştirir
+      const yeni = eski.filter((t) => t.cihaz !== u.cihaz);
+      const ekle = e && onceki?.e !== e;
+      if (ekle) yeni.push({ cihaz: u.cihaz, ad: u.ad, e });
+      const { error } = await db.from("gun_sonu").update({ tesekkurler: yeni }).eq("id", x.id);
+      if (error) throw error;
+      // Raporu yazana yalnız ilk teşekkürde bildirim gider (değiştirince tekrar gitmez)
+      if (ekle && !onceki && x.cihaz) await bildir({ cihaz: x.cihaz }, `${GUNSONU_TESEKKUR[e]}`, `${u.ad} Gün Sonu Raporunuz için teşekkür etti. ${GUNSONU_TESEKKUR[e]}!`, { sayfa: "gunsonu" }).catch(() => {});
+      return { tamam: true };
     }
 
     case "gunsonu_sil": {
