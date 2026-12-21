@@ -2237,7 +2237,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <p class="ipucu">Servis ekranında herkesin gördüğü sefer saatleri.</p>
         <div data-ayar-servis></div>
       </details>
-      <details class="ayar-kutu" data-ayar-ortak><summary>👥 Ortak bilgileri (Excel)</summary>
+      <details class="ayar-kutu" data-veri-ayar data-ayar-ortak><summary>👥 Ortak bilgileri (Excel)</summary>
         <p class="ipucu">Kooperatifin ortak Excel'i (Muhasebe-İletişim'in kullandığı dosya). Program, katılmak isteyen ortağın bilgilerini bu listeyle doğrular. Dosyadan yalnızca <b>ortak numarası, ad, soyad ve telefonlar</b> alınır; TC kimlik no, doğum tarihi, adres, e-posta gibi öbür sütunlar okunmaz ve hiçbir yere gönderilmez. Ad ve telefonlar sunucuda okunamayan özetler olarak durur; <b>okunur telefon listesi yalnız bu cihazda</b> saklanır. Excel'de değişiklik olunca yeni dosyayı buradan ekleyin.</p>
         <p class="ortak-durum">${ayarlar.ortak_listesi ? `✅ Son yükleme: <b>${tarihSaat(ayarlar.ortak_listesi.zaman)}</b> · ${kac(ayarlar.ortak_listesi.adet)} ortak${ayarlar.ortak_listesi.dosya ? ` · ${kac(ayarlar.ortak_listesi.dosya)}` : ""}${ayarlar.ortak_listesi.kim ? ` · ${kac(ayarlar.ortak_listesi.kim)}` : ""}` : `Şu an listede <b>${kac(ayarlar.ortak_sayisi || 0)}</b> ortak var.`}</p>
         <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-ortak-excel hidden>
@@ -2323,6 +2323,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>`;
     // 2026-12-21 (YK Başkanı isteği): devriye mesai saatleri, servis sefer saatleri, restoran sipariş telefonu ve
     // yeni işlerin yapılma süresi Ayarlar'dan Veri Girişi'ne alındı; tuşa dokununca kutusu tuşların altında açılır
+    // 2026-12-21 (YK Başkanı isteği): Ortak bilgileri (Excel) de Ayarlar'dan Veri Girişi'ne alındı
     const veriAyar = [...$("#yonetim").querySelectorAll("details[data-veri-ayar]")];
     if (yonetimModu === "veri") {
       const tus = veriAyar.map((d, i) => { const [simge, ...ad] = d.querySelector("summary").textContent.trim().split(/\s+/);
@@ -6838,7 +6839,7 @@ ${f.ham.value.trim()}`;
         <label>Bugün yapılan işler<textarea id="gs-metin" rows="5" maxlength="3000" required placeholder="Örn. Havuz temizlendi, 3. sokağın lambası değişti."></textarea></label>
         <div class="gs-foto-satir">
           <label class="ikincil gs-foto-tus">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" hidden data-gs-foto></label>
-          <label class="ikincil gs-foto-tus">🖼️ Galeriden seç<input type="file" accept="image/*" multiple hidden data-gs-foto></label>
+          <label class="ikincil gs-foto-tus">🖼️ Galeriden seç<input type="file" accept="image/*" hidden data-gs-foto></label>
         </div>
         <small id="gs-foto-sayi" class="gs-foto-sayi"></small>
         <div id="gs-fotolar" class="gs-fotolar"></div>
