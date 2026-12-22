@@ -6,12 +6,10 @@
   <title>SPORKENT ASİSTAN</title>
   <meta name="theme-color" content="#0a91e6">
   <link rel="manifest" href="manifest.json">
-  <!-- TG / YK linkiyle gelen telefon ana ekrana eklerse uygulama hep "şahsi kodla giriş" ile açılsın (iPhone ana ekran uygulaması Safari'nin hafızasını görmez) -->
-  <script>if (/[?&](tg|giris=tg)/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-tg.json";</script>
-  <!-- 2026-12-14: ortak linki ana ekrandan da yalnız "Ortağım / Ortak yakınıyım" ile açılsın; kişisel link (?k=KOD) yalnız kod kutusuyla -->
-  <script>if (/[?&]giris=ortaklar\b/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-ortak.json";
-    if (/[?&](k=[A-Za-z0-9-]{4,40}|kisisel=1)(?![A-Za-z0-9-])/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-kisisel.json";</script>
-  <script>if (/[?&](davet=|bd=)/.test(location.search)) document.querySelector('link[rel=manifest]').href = "manifest-kisisel.json";</script>
+  <!-- Güvenlik (2026-12-22): uygulama yalnız kendi sunucusu ve bilinen birkaç adresle konuşur; araya sızan yabancı kod çalışamaz -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://inhqkwuvlxhabkiulyrd.supabase.co; connect-src 'self' data: blob: https://inhqkwuvlxhabkiulyrd.supabase.co https://cdnjs.cloudflare.com https://image.pollinations.ai; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src 'self' blob: data: https://inhqkwuvlxhabkiulyrd.supabase.co; font-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <!-- TG / YK / ortak / kişisel linkle gelen telefon ana ekrana eklerse doğru giriş ekranıyla açılsın (eskiden burada satır içi kod vardı) -->
+  <script src="acilis.js"></script>
   <link rel="icon" href="icons/sk-mavi-192.png">
   <link rel="apple-touch-icon" href="icons/sk-mavi-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">

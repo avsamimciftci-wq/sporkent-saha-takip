@@ -4883,7 +4883,9 @@ async function devirAl(g: any, ip: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const g = await req.json();
+    // Bozuk ya da JSON olmayan istek "sunucu hatası" değil "geçersiz istek" (400) alır
+    const g = await req.json().catch(() => null);
+    if (!g || typeof g !== "object" || Array.isArray(g)) throw new Hata("Geçersiz istek.", 400);
     if (g.eylem === "gunluk_gecikme") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
       const ihtar = await ihtarHatirlat().catch((e) => ({ hata: String(e) }));
