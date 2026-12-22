@@ -2063,9 +2063,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   let yonetimModu = "uyeler"; // "uyeler": Üyeler ve Davet · "ayarlar": Ayarlar · "veri": Veri Girişi
   async function yonetimAc(mod) {
     if (!yonetici()) return;
-    if (mod) yonetimModu = mod;
+    if (mod) yonetimModu = mod === "veri" ? "ayarlar" : mod; // 2026-12-22: Veri Girişi ile Ayarlar tek ekran
     veriGirisi = false;
-    const adres = { ayarlar: "#ayarlar", veri: "#veri-girisi" }[yonetimModu] || "#uyeler";
+    const adres = { ayarlar: "#ayarlar" }[yonetimModu] || "#uyeler";
     if (location.hash !== adres) history.replaceState(null, "", adres);
     goster("yonetim");
     $("#yonetim").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -2331,34 +2331,32 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     // yeni işlerin yapılma süresi Ayarlar'dan Veri Girişi'ne alındı; tuşa dokununca kutusu tuşların altında açılır
     // 2026-12-21 (YK Başkanı isteği): Ortak bilgileri (Excel) de Ayarlar'dan Veri Girişi'ne alındı
     const veriAyar = [...$("#yonetim").querySelectorAll("details[data-veri-ayar]")];
-    if (yonetimModu === "veri") {
-      const tus = veriAyar.map((d, i) => { const [simge, ...ad] = d.querySelector("summary").textContent.trim().split(/\s+/);
-        return `<button type="button" class="veri-tus ayar-tus" data-ayar-tus="${i}"><span>${kac(simge)}</span>${kac(ad.join(" "))}</button>`; }).join("");
-      $("#yonetim").innerHTML = `<div class="ayar-ekran"><h2 class="ayar-ekran-baslik">✏️ Veri girişi</h2>
-        <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
-        <div class="veri-tuslari" data-ayar-tuslari>${veriTuslariHtml()}${tus}</div></div>`;
-      for (const d of veriAyar) { d.open = false; d.hidden = true; $("#yonetim .ayar-ekran").append(d); }
-      ayarServisCiz();
-      return;
-    }
-    for (const d of veriAyar) d.remove();
+    // 2026-12-22 (YK Başkanı isteği): Veri Girişi ile Ayarlar tek ekranda; üstte veri girişi, altta ayarlar
     if (yonetimModu === "ayarlar") {
+      const ayarlar = [...$("#yonetim").querySelectorAll("[data-bolum=ayar]")];
       const kap = document.createElement("div"); kap.className = "ayar-ekran";
-      kap.innerHTML = `<h2 class="ayar-ekran-baslik">⚙️ Ayarlar</h2>
+      kap.innerHTML = `<h2 class="ayar-ekran-baslik">⚙️ Ayarlar ve Veri Girişi</h2>
+        <h3 class="ayar-grup-baslik">✏️ Veri girişi</h3>
+        <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
+        <div class="veri-tuslari" data-veri-tuslari>${veriTuslariHtml()}</div>
+        <h3 class="ayar-grup-baslik">⚙️ Ayarlar</h3>
         <p class="ipucu ayar-ust">Bir tuşa dokunun, ayar tuşların altında açılır; yeniden dokununca kapanır.</p>
         <div class="veri-tuslari ayar-tuslari" data-ayar-tuslari></div>`;
-      for (const x of [...$("#yonetim").querySelectorAll("[data-bolum=ayar]")]) { x.hidden = false; kap.append(x); }
-      // Ayarlar da Veri girişi gibi tuşlar (2026-11-30, kullanıcı isteği): her ayarın kutusu gizli, tuşa dokununca altında açılır
-      const ayarKutulari = [...kap.querySelectorAll("details.ayar-kutu")];
-      kap.querySelector("[data-ayar-tuslari]").innerHTML = ayarKutulari.map((d, i) => {
-        const [simge, ...ad] = d.querySelector("summary").textContent.trim().split(/\s+/);
-        return `<button type="button" class="veri-tus ayar-tus${d.classList.contains("tehlikeli") ? " tehlikeli" : ""}" data-ayar-tus="${i}"><span>${kac(simge)}</span>${kac(ad.join(" "))}</button>`;
-      }).join("");
-      for (const d of ayarKutulari) { d.open = false; d.hidden = true; }
+      // Kutular tuş gruplarının altında açılır: veri girişi kutuları veri tuşlarının, ayar kutuları ayar tuşlarının altında
+      const veriYer = kap.querySelector("[data-veri-tuslari]"), ayarYer = kap.querySelector("[data-ayar-tuslari]");
+      for (const d of veriAyar.reverse()) veriYer.after(d);
+      for (const x of ayarlar.reverse()) { x.hidden = false; ayarYer.after(x); }
+      const kutular = [...kap.querySelectorAll("details.ayar-kutu")];
+      const tus = (d) => { const i = kutular.indexOf(d), [simge, ...ad] = d.querySelector("summary").textContent.trim().split(/\s+/);
+        return `<button type="button" class="veri-tus ayar-tus${d.classList.contains("tehlikeli") ? " tehlikeli" : ""}" data-ayar-tus="${i}"><span>${kac(simge)}</span>${kac(ad.join(" "))}</button>`; };
+      veriYer.insertAdjacentHTML("beforeend", kutular.filter((d) => d.matches("[data-veri-ayar]")).map(tus).join(""));
+      ayarYer.innerHTML = kutular.filter((d) => !d.matches("[data-veri-ayar]")).map(tus).join("");
+      for (const d of kutular) { d.open = false; d.hidden = true; }
       $("#yonetim").innerHTML = ""; $("#yonetim").append(kap);
       ayarServisCiz();
       return;
     }
+    for (const d of veriAyar) d.remove();
     ayarServisCiz();
     if (uyeBolum === "ayar") uyeBolum = null;
     uyeBolumGoster(uyeBolum === undefined ? (bekleyen.length ? "onay" : null) : uyeBolum);
@@ -4788,7 +4786,6 @@ ${TG_ADRESI}`;
     // Üyeler ve Ayarlar yalnızca YK Başkanında; onay bekleyen üye varsa sayısı yazar
     $("#ana-kutular [data-ac=uyeler]").hidden = !yonetici();
     $("#ana-kutular [data-ac=ayarlar]").hidden = !yonetici();
-    $("#ana-kutular [data-ac=veri]").hidden = !yonetici();
     $("#ana-kutular [data-ac=ayarlarim]").hidden = !ayarRolu();
     // TG Başkanı ve TG üyeleri (2026-12-01, kullanıcı isteği): YK gibi tek bir Temsilciler Grubu tuşu; TG tuşları onun içinde.
     // Denetim Kurulu üyelerinde tuşlar eskisi gibi ana ekranda.
@@ -4869,7 +4866,7 @@ ${TG_ADRESI}`;
       const kalan = [...kutular.children].filter((k) => k.classList.contains("ana-kutu") && !sabit.has(k) && !k.matches(".ak-yakinlar, .ak-kayitonay"));
       kutular.append(...kalan.sort((x, y) => kutuAdi(x).localeCompare(kutuAdi(y), "tr")));
       // YK Başkanının yönetim tuşları her zaman en altta (2026-12-15, YK Başkanı isteği)
-      kutular.append(...["rapor", "uyeler", "ayarlar", "veri", "ayarlarim"].map((k) => kutular.querySelector(`[data-ac=${k}]`)));
+      kutular.append(...["rapor", "uyeler", "ayarlar", "ayarlarim"].map((k) => kutular.querySelector(`[data-ac=${k}]`)));
     }
     // Görünen kutu sayısı tekse son kutu tam genişlik olsun (en üstteki büyük kutu ve Ortak Yakını Onayları hep tam genişlik)
     const gorunen = [...document.querySelectorAll("#ana-kutular .ana-kutu:not(.sabit-tam):not(.ak-yakinlar):not(.ak-kayitonay):not(.tg-cift)")].filter((k) => !k.hidden);
@@ -7888,7 +7885,7 @@ ${TG_ADRESI}`;
       <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
       <div class="ip-ust"><h2>İş Programı</h2><button type="button" class="ikincil" data-prog-liste>Listeyi göster</button></div>
       ${progVurgu.size && progVeri.some((x) => progVurgu.has(x.id)) ? `<p class="ip-vurgu-not">🔴 Yeni iş en üstte kırmızı yanıp sönüyor. Üstüne dokununca söner; sonra tarih sırasındaki yerine geçer.</p>` : ""}
-      ${progSade() ? `<p class="ipucu">İş eklemek, tarih değiştirmek ve silmek için: Ana sayfa → ✏️ Veri Girişi → 📅 İş Programı.</p>` : `<form id="prog-form" class="ip-ekle">
+      ${progSade() ? `<p class="ipucu">İş eklemek, tarih değiştirmek ve silmek için: Ana sayfa → ⚙️ Ayarlar ve Veri Girişi → 📅 İş Programı.</p>` : `<form id="prog-form" class="ip-ekle">
         <textarea name="baslik" rows="2" maxlength="1000" placeholder="Yapılacak iş" required></textarea>
         <div class="ip-r">
           <label>Başlangıç<input type="date" name="tarih"></label>
