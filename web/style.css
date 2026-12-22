@@ -2936,4 +2936,4 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 
 /* Ayarlar ve Veri Girişi tek ekran (2026-12-22, YK Başkanı isteği): iki grup başlığı */
 .ayar-grup-baslik { margin: 18px 0 2px; font-size: 19px; color: #2c3e50; }
-.ayar-ekran-baslik + .ayar-grup-baslik { margin-top: 6px; }
+.ayar-ekran > .ayar-grup-baslik:first-child { margin-top: 2px; }

@@ -2335,8 +2335,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     if (yonetimModu === "ayarlar") {
       const ayarlar = [...$("#yonetim").querySelectorAll("[data-bolum=ayar]")];
       const kap = document.createElement("div"); kap.className = "ayar-ekran";
-      kap.innerHTML = `<h2 class="ayar-ekran-baslik">⚙️ Ayarlar ve Veri Girişi</h2>
-        <h3 class="ayar-grup-baslik">✏️ Veri girişi</h3>
+      // Üstteki "Ayarlar ve Veri Girişi" başlığı 2026-12-22 kaldırıldı (YK Başkanı isteği): grup başlıkları yeter
+      kap.innerHTML = `<h3 class="ayar-grup-baslik">✏️ Veri girişi</h3>
         <p class="ipucu ayar-ust">Ortakların gördüğü bölümlere bilgi buradan girilir. Ana sayfadaki tuşlara dokununca o bölümü ortağın gördüğü gibi görürsünüz.</p>
         <div class="veri-tuslari" data-veri-tuslari>${veriTuslariHtml()}</div>
         <h3 class="ayar-grup-baslik">⚙️ Ayarlar</h3>
