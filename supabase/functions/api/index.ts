@@ -2621,79 +2621,6 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       return { tamam: true };
     }
 
-    // ---------- YK Toplantıları (2026-12-03): YK Başkanı girer; YK Başkanı ve YK üyeleri görür ----------
-    case "yk_toplanti_liste": {
-      if (!["baskan", "yonetim"].includes(rol)) throw new Hata("YK toplantılarını YK Başkanı ve YK üyeleri görür.", 403);
-      const { data, error } = await db.from("yk_toplantilar").select("id, zaman, gundem, meet, karar_no, karar_tarihi, karar_gundem, kararlar, ham, bitti_at, created_at, updated_at").order("zaman", { ascending: false }).limit(200);
-      if (error) throw error;
-      return { yonetir: rol === "baskan", toplantilar: (data ?? []).map((t: any) => ({ ...t, ham: rol === "baskan" ? t.ham : undefined })) };
-    }
-
-    case "yk_toplanti_kaydet": {
-      yonetici();
-      const zaman = new Date(temiz(g.zaman, 40));
-      if (isNaN(zaman.getTime())) throw new Hata("Toplantının tarihini ve saatini seçin.");
-      const meet = temiz(g.meet, 300);
-      // Google Meet ya da WhatsApp grubu (2026-12-03): WhatsApp grubundan arama tuşuyla bütün YK üyeleri birlikte aranır
-      if (meet && !/^https:\/\/(meet\.google\.com|chat\.whatsapp\.com)\/[A-Za-z0-9-]+([/?#][^\s]*)?$/.test(meet)) throw new Hata("Bağlantı “https://meet.google.com/…” ya da WhatsApp grubunun “https://chat.whatsapp.com/…” bağlantısı olmalı.");
-      const kayit = { zaman: zaman.toISOString(), gundem: temiz(g.gundem, 4000) || null, meet: meet || null };
-      const gelecek = zaman.getTime() > Date.now();
-      const kisa = (kayit.gundem || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 3).join(" · ");
-      if (g.id) {
-        const { data: x } = await db.from("yk_toplantilar").select("id, zaman").eq("id", Number(g.id)).maybeSingle();
-        if (!x) throw new Hata("Toplantı bulunamadı.");
-        const degisti = new Date(x.zaman).getTime() !== zaman.getTime();
-        const { error } = await db.from("yk_toplantilar").update({ ...kayit, updated_at: new Date().toISOString(), ...(degisti ? { hatirlatma_at: null } : {}) }).eq("id", x.id);
-        if (error) throw error;
-        if (degisti && gelecek) await bildir(["baskan", "yonetim"], "🏛️ YK toplantısının saati değişti", `Yeni saat: ${toplantiZamani(kayit.zaman)}`.slice(0, 180), { sayfa: "yk-toplanti" });
-        return { tamam: true, bildirildi: degisti && gelecek };
-      }
-      const { error } = await db.from("yk_toplantilar").insert({ ...kayit, ekleyen: u.ad });
-      if (error) throw error;
-      if (gelecek) await bildir(["baskan", "yonetim"], "🏛️ Yeni YK toplantısı", `${toplantiZamani(kayit.zaman)}${kisa ? ". Gündem: " + kisa : ""}`.slice(0, 180), { sayfa: "yk-toplanti" });
-      return { tamam: true, bildirildi: gelecek };
-    }
-
-    case "yk_toplanti_bitir": {
-      // "Toplantıyı bitir": toplantı geçmişe geçer; geri alınabilir (bitti: false)
-      yonetici();
-      const { error } = await db.from("yk_toplantilar").update({ bitti_at: g.bitti === false ? null : new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", Number(g.id));
-      if (error) throw error;
-      return { tamam: true };
-    }
-
-    case "yk_toplanti_sil": {
-      yonetici();
-      await db.from("yk_toplantilar").delete().eq("id", Number(g.id));
-      return { tamam: true };
-    }
-
-    case "yk_karar_kaydet": {
-      yonetici();
-      const { data: x } = await db.from("yk_toplantilar").select("id").eq("id", Number(g.id)).maybeSingle();
-      if (!x) throw new Hata("Toplantı bulunamadı.");
-      const tarih = /^\d{4}-\d{2}-\d{2}$/.test(String(g.karar_tarihi ?? "")) ? String(g.karar_tarihi) : null;
-      const { error } = await db.from("yk_toplantilar").update({ karar_no: temiz(g.karar_no, 20) || null, karar_tarihi: tarih, karar_gundem: temiz(g.karar_gundem, 4000) || null,
-        kararlar: temiz(g.kararlar, 20000) || null, ham: temiz(g.ham, 20000) || null, updated_at: new Date().toISOString() }).eq("id", x.id);
-      if (error) throw error;
-      return { tamam: true };
-    }
-
-    case "yk_karar_duzenle": {
-      // Sesli anlatılan kararlar Gemini'nin ücretsiz kotasıyla karar diline çevrilir
-      yonetici();
-      const ham = temiz(g.ham, 20000);
-      if (!ham) throw new Hata("Önce kararları sesli anlatın ya da yazın.");
-      const gundem = temiz(g.gundem, 4000);
-      const cevap = await gemini(YZ_KARAR, `${gundem ? `Toplantının gündemi:\n${gundem}\n\n` : ""}YK Başkanının anlattıkları:\n${ham}`, true, 8000);
-      let v: any = null;
-      try { v = JSON.parse(cevap.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { throw new Hata("Yapay zekanın yanıtı okunamadı, tekrar deneyin."); }
-      const liste = (a: unknown) => Array.isArray(a) ? a.map((x) => String(x ?? "").trim()).filter(Boolean) : [];
-      const kararlar = liste(v?.kararlar).map((k) => k.replace(/\s*Karar verilmiştir\.?\s*$/i, ""));
-      if (!kararlar.length) throw new Hata("Anlattıklarınızdan karar çıkarılamadı. Biraz daha ayrıntılı anlatıp tekrar deneyin.");
-      return { gundem: liste(v?.gundem), kararlar, uyari: String(v?.uyari ?? "").trim() };
-    }
-
     case "tg_karar_kaydet": {
       if (!toplantiYonetir(u)) throw new Hata("TG kararlarını YK Başkanı ve TG Başkanı girer.", 403);
       const { data: x } = await db.from("tg_toplantilar").select("id, katilimcilar").eq("id", Number(g.id)).maybeSingle();
@@ -4799,23 +4726,6 @@ async function toplantiHatirlat() {
   }
   return { hatirlatilan: (yakin?.length ?? 0) + (uzak?.length ?? 0) };
 }
-// YK toplantısı: 30 dakika kala YK Başkanına ve YK üyelerine bir kez hatırlatma (2026-12-03, kullanıcı isteği)
-async function ykToplantiHatirlat() {
-  const simdi = new Date();
-  const { data } = await db.from("yk_toplantilar").select("id, zaman, gundem, meet").is("hatirlatma_at", null)
-    .gt("zaman", simdi.toISOString()).lte("zaman", new Date(simdi.getTime() + 30 * 60000).toISOString());
-  for (const t of data ?? []) {
-    const { data: isaret } = await db.from("yk_toplantilar").update({ hatirlatma_at: simdi.toISOString() }).eq("id", t.id).is("hatirlatma_at", null).select("id");
-    if (!isaret?.length) continue;
-    const dk = Math.max(1, Math.round((new Date(t.zaman).getTime() - simdi.getTime()) / 60000));
-    const saat = new Date(t.zaman).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
-    const kisa = (t.gundem || "").split("\n").map((x: string) => x.trim()).filter(Boolean).slice(0, 3).join(" · ");
-    await bildir(["baskan", "yonetim"], `🏛️ YK toplantısı ${dk} dakika sonra (${saat})`, (t.meet ? (t.meet.includes("whatsapp") ? "Dokunun, YK WhatsApp grubu açılır; üstteki arama tuşuyla herkes birlikte aranır." : "Katılmak için dokunun, Google Meet açılır.") : kisa ? "Gündem: " + kisa : "Toplantı bilgileri için dokunun.").slice(0, 180),
-      { sayfa: "yk-toplanti", ...(t.meet ? { link: t.meet } : {}) });
-  }
-  return { yk: data?.length ?? 0 };
-}
-
 // Ücretsiz plan sınırı (Supabase Free: veritabanı 500 MB, dosya alanı 1 GB). Her sabah ölçülür;
 // biri %90'ı geçerse YK Başkanına bildirim gider, aynı uyarı en çok ayda bir tekrarlanır (2026-12-14)
 const KULLANIM_SINIR = { db: { ad: "Veritabanı", bayt: 500 * 1024 * 1024 }, dosya: { ad: "Dosya alanı (fotoğraf, belge, video)", bayt: 1024 * 1024 * 1024 } };
@@ -4899,8 +4809,8 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "toplanti_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
-      const [t, b, so, yk, duy] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), ykToplantiHatirlat().catch((e) => ({ hata: String(e) })), eskiPaylasimlariSil().then((silinen) => ({ silinen })).catch((e) => ({ hata: String(e) }))]);
-      return yanit({ ...t, basvuru: b, sohbet: so, yk_toplanti: yk, duyuru: duy });
+      const [t, b, so, duy] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), eskiPaylasimlariSil().then((silinen) => ({ silinen })).catch((e) => ({ hata: String(e) }))]);
+      return yanit({ ...t, basvuru: b, sohbet: so, duyuru: duy }); // YK Toplantıları hatırlatması 2026-12-22 kaldırıldı
     }
     if (g.eylem === "rutin_saat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
