@@ -2925,3 +2925,9 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .gs-tesekkur { padding: 3px 9px; font-size: 13px; gap: 4px; border-radius: 14px; border-width: 1px; }
 .gs-tesekkur span { font-size: 14px; }
 .gs-tesekkur-not { font-size: 13px; margin-bottom: 4px; }
+
+/* Gün Sonu: fotoğraflar daha büyük ve dikey, teşekkür tuşları 2'şerli simetrik (2026-12-22, YK Başkanı isteği) */
+.gs-kart .gs-resimler { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.gs-kart .gs-resimler button { aspect-ratio: 3 / 4; }
+.gs-tesekkur-tuslar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gs-tesekkur { justify-content: center; width: 100%; }
