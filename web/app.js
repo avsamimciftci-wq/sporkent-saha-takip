@@ -5507,7 +5507,8 @@ ${TG_ADRESI}`;
   const sohbetRenk = (ad) => { let h = 0; for (const c of String(ad)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SOHBET_RENK[h % SOHBET_RENK.length]; };
   // TG toplantılarının sabit Google Meet bağlantısı (2026-12-03, kullanıcı isteği)
   const TG_MEET = "https://meet.google.com/azp-xsvb-vbz";
-  const sohbetOzet = (m) => m.tur === "anket" ? "📊 Anket: Toplantıya katılacak mısınız?" : m.metin ? m.metin.slice(0, 140) : { gorsel: "📷 Fotoğraf", pdf: "📄 " + (m.dosya_adi || "PDF"), excel: "📊 " + (m.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj", video: "🎬 Video" }[m.tur] || "";
+  const sohbetOzet = (m) => m.tur === "anket" ? "📊 Anket: Toplantıya katılacak mısınız?" : m.tur === "konum" ? "📍 Konum" : m.tur === "kisi" ? "👤 Kişi: " + (m.veri?.ad || "")
+    : m.tur === "oylama" ? "📊 Anket: " + (m.veri?.soru || "") : m.tur === "etkinlik" ? "📅 Etkinlik: " + (m.veri?.ad || "") : m.metin ? m.metin.slice(0, 140) : { gorsel: "📷 Fotoğraf", pdf: "📄 " + (m.dosya_adi || "PDF"), excel: "📊 " + (m.dosya_adi || "Excel"), ses: "🎤 Sesli mesaj", video: "🎬 Video" }[m.tur] || "";
   // Çizgi simgeler (WhatsApp'a benzer sade görünüm)
   const SVG = (d, ek = "") => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" ${ek}>${d}</svg>`;
   const SIMGE = {
@@ -5518,6 +5519,10 @@ ${TG_ADRESI}`;
     galeri: SVG(`<rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="9.5" r="1.8" fill="currentColor"/><path d="M4 18l5-5 3.5 3.5L16 13l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`),
     belge: SVG(`<path d="M6 2.5h8l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4a1.5 1.5 0 0 1 1-1.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2.5V8h5M8.5 13h7M8.5 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
     cop: SVG(`<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`),
+    konum: SVG(`<path d="M12 2.5a7 7 0 0 0-7 7c0 5.2 7 12 7 12s7-6.8 7-12a7 7 0 0 0-7-7z" fill="currentColor"/><circle cx="12" cy="9.5" r="2.6" fill="#fff"/>`),
+    kisi: SVG(`<circle cx="12" cy="7.5" r="4.2" fill="currentColor"/><path d="M3.5 21a8.5 7 0 0 1 17 0z" fill="currentColor"/>`),
+    anket: SVG(`<rect x="3" y="4.5" width="18" height="3.4" rx="1.7" fill="currentColor"/><rect x="3" y="10.3" width="11" height="3.4" rx="1.7" fill="currentColor"/><rect x="3" y="16.1" width="15" height="3.4" rx="1.7" fill="currentColor"/>`),
+    etkinlik: SVG(`<rect x="3" y="4.5" width="18" height="16.5" rx="2.5" fill="currentColor"/><rect x="5" y="9.5" width="14" height="9.5" rx="1" fill="#fff"/><path d="M8 2.5v4M16 2.5v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="7" y="11.5" width="3" height="2.6" rx=".5" fill="currentColor"/>`),
   };
   const sureYaz = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   // Klavye açılınca ekran klavyenin üstüne sığsın (Android ve iPhone)
@@ -5552,19 +5557,23 @@ ${TG_ADRESI}`;
           <span class="wa-kayit-nokta"></span><b id="sohbet-kayit-sure">0:00</b><span class="wa-kayit-yazi">Kaydediliyor…</span>
           <button type="button" class="sohbet-gonder" data-ses-gonder aria-label="Sesli mesajı gönder">${SIMGE.gonder}</button>
         </div>
-        <!-- 📎'ya basınca açılan ekleme paneli (WhatsApp gibi): Galeri, Kamera, Belge -->
-        <div id="sohbet-ek-panel" class="wa-ek-panel" hidden>
-          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input type="file" accept="image/*,video/*" hidden></label>
-          <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input type="file" accept="image/*" capture="environment" hidden></label>
-          <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
-        </div>
         <div class="sohbet-satir">
           <div class="wa-kutu">
             <textarea name="metin" rows="1" maxlength="2000" placeholder="Mesaj"></textarea>
-            <button type="button" class="wa-ikon" data-ek-panel aria-label="Ekle: galeri, kamera, belge">${SIMGE.atac}</button>
+            <button type="button" class="wa-ikon" data-ek-panel aria-label="Ekle: galeri, kamera, konum, kişi, belge, anket, etkinlik">${SIMGE.atac}</button>
             <label class="wa-ikon" aria-label="Fotoğraf çek">${SIMGE.kamera}<input type="file" accept="image/*" capture="environment" hidden></label>
           </div>
           <button type="submit" class="sohbet-gonder mikrofon" aria-label="Sesli mesaj kaydet">${SIMGE.mikrofon}</button>
+        </div>
+        <!-- 📎'ya basınca yazı kutusunun altında açılan panel (2026-12-22, WhatsApp'taki gibi 7 tuş) -->
+        <div id="sohbet-ek-panel" class="wa-ek-panel" hidden>
+          <label class="wa-ek-tus galeri"><span>${SIMGE.galeri}</span>Galeri<input type="file" accept="image/*,video/*" hidden></label>
+          <label class="wa-ek-tus kamera"><span>${SIMGE.kamera}</span>Kamera<input type="file" accept="image/*" capture="environment" hidden></label>
+          <button type="button" class="wa-ek-tus konum" data-ek-tur="konum"><span>${SIMGE.konum}</span>Konum</button>
+          <button type="button" class="wa-ek-tus kisi" data-ek-tur="kisi"><span>${SIMGE.kisi}</span>Kişi</button>
+          <label class="wa-ek-tus belge"><span>${SIMGE.belge}</span>Belge<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
+          <button type="button" class="wa-ek-tus anket" data-ek-tur="oylama"><span>${SIMGE.anket}</span>Anket</button>
+          <button type="button" class="wa-ek-tus etkinlik" data-ek-tur="etkinlik"><span>${SIMGE.etkinlik}</span>Etkinlik</button>
         </div>
       </form>`;
     $("#sohbet-bilgi").hidden = true;
@@ -5628,6 +5637,10 @@ ${TG_ADRESI}`;
         <button type="button" class="wa-ses-oynat" data-ses-oynat aria-label="Sesli mesajı dinle">▶</button>
         <span class="wa-ses-cubuk"><i></i></span><span class="wa-ses-sure">${sureYaz(m.sure)}</span></div>` : `<div class="foto-bos">Sesli mesaj açılamadı</div>`;
     else if (m.tur === "anket") ic = sohbetAnket(m);
+    else if (m.tur === "konum") ic = sohbetKonumKart(m);
+    else if (m.tur === "kisi") ic = sohbetKisiKart(m);
+    else if (m.tur === "oylama") ic = sohbetOylamaKart(m);
+    else if (m.tur === "etkinlik") ic = sohbetEtkinlikKart(m);
     const saat = new Date(m.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     const alt = `<span class="wa-alt">${m.saklandi ? `<span class="wa-saklandi" title="Saklandı: 24 saat sonra silinmez">💾</span> ` : ""}${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
     const y = m.yanit ? `<button type="button" class="wa-alinti" data-sohbet-git="${m.yanit.id}" style="--r:${m.yanit.ben ? "#06cf9c" : sohbetRenk(m.yanit.ad || "")}">
@@ -5639,6 +5652,143 @@ ${TG_ADRESI}`;
       ${!m.ben && ilk ? `<b class="sohbet-ad" style="color:${sohbetRenk(m.ad || "")}">${kac(m.ad || "")}${m.unvan && !String(m.ad).includes(`(${m.unvan})`) ? ` <small>${kac(m.unvan)}</small>` : ""}</b>` : ""}
       ${y}${ic}${m.metin ? `<p>${linkliMetin(m.metin)}${alt}</p>` : alt}
     </div>`;
+  }
+  // ---- Ataç menüsünden gelen kartlar (2026-12-22, YK Başkanı isteği: WhatsApp gibi) ----
+  // Küçük harita: OpenStreetMap karolarından, nokta ortada
+  function haritaKucuk(enlem, boylam, z = 16, G = 260, Y = 150) {
+    const n = 2 ** z, r = (enlem * Math.PI) / 180;
+    const px = ((boylam + 180) / 360) * n * 256, py = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n * 256;
+    let k = "";
+    for (let x = Math.floor((px - G / 2) / 256); x <= Math.floor((px + G / 2) / 256); x++)
+      for (let y = Math.floor((py - Y / 2) / 256); y <= Math.floor((py + Y / 2) / 256); y++)
+        k += `<img src="https://tile.openstreetmap.org/${z}/${((x % n) + n) % n}/${y}.png" alt="" loading="lazy" draggable="false" style="left:${Math.round(x * 256 - px + G / 2)}px;top:${Math.round(y * 256 - py + Y / 2)}px">`;
+    return `<span class="wa-harita" style="width:${G}px;height:${Y}px">${k}<i class="wa-harita-igne">${SIMGE.konum}</i><small>© OpenStreetMap</small></span>`;
+  }
+  function sohbetKonumKart(m) {
+    const v = m.veri || {}, adres = `https://www.google.com/maps/search/?api=1&query=${v.enlem},${v.boylam}`;
+    return `<a class="wa-konum" href="${kac(adres)}" target="_blank" rel="noopener" draggable="false">${haritaKucuk(v.enlem, v.boylam)}
+      <span class="wa-konum-yazi"><b>📍 ${kac(v.ad || "Konum")}</b><small>${v.dogruluk ? `±${v.dogruluk} m · ` : ""}Haritada açmak için dokunun</small></span></a>`;
+  }
+  function sohbetKisiKart(m) {
+    const v = m.veri || {};
+    return `<div class="wa-kisi-kart"><div class="wa-kisi-ust"><span class="wa-kisi-av" style="background:${sohbetRenk(v.ad || "")}">${kac(basHarf(v.ad))}</span>
+        <span><b>${kac(v.ad || "")}</b><small>${kac(v.tel || "")}</small></span></div>
+      <div class="wa-kart-tuslar"><a href="tel:${kac(String(v.tel || "").replace(/[^\d+]/g, ""))}">📞 Ara</a><button type="button" data-kisi-kaydet>💾 Kişilere ekle</button></div></div>`;
+  }
+  function sohbetOylamaKart(m) {
+    const v = m.veri || {}, o = m.oylama || { sayilar: {}, kisi: 0, benim: [] }, en = Math.max(1, o.kisi || 0);
+    return `<div class="wa-anket wa-oylama" data-oylama="${m.id}">
+      <b class="wa-anket-soru">${kac(v.soru || "")}</b>
+      <small class="wa-anket-not">${v.coklu ? "☑️ Birden çok seçenek işaretleyebilirsiniz" : "Bir seçenek işaretleyin"}</small>
+      ${(v.secenekler || []).map((ad, i) => { const n = o.sayilar?.[i] || 0, benim = (o.benim || []).includes(i);
+        return `<button type="button" class="wa-anket-sec${benim ? " secili" : ""}${v.coklu ? " coklu" : ""}" data-oy-sec="${i}">
+          <span class="wa-anket-daire" aria-hidden="true">${benim ? "✓" : ""}</span><span class="wa-anket-ad">${kac(ad)}</span><span class="wa-anket-sayi">${n}</span>
+          <span class="wa-anket-cubuk"><i style="width:${n ? Math.round((n / en) * 100) : 0}%"></i></span></button>`; }).join("")}
+      <button type="button" class="wa-anket-gor" data-oylar>Oyları gör${o.kisi ? ` (${o.kisi})` : ""}</button></div>`;
+  }
+  function sohbetEtkinlikKart(m) {
+    const v = m.veri || {}, o = m.oylama || { evet: 0, hayir: 0, benim: null }, z = new Date(v.zaman), gecti = z < Date.now();
+    const gun = z.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }), saat = z.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    const d = (k, ad) => `<button type="button" class="wa-etk-sec${o.benim === k ? " secili" : ""}" data-oy-sec="${k}"${gecti ? " disabled" : ""}>${ad} <b>${o[k] || 0}</b></button>`;
+    return `<div class="wa-etkinlik" data-oylama="${m.id}">
+      <div class="wa-etk-ust"><span class="wa-etk-ikon">${SIMGE.etkinlik}</span><span><b>${kac(v.ad || "")}</b><small>${gecti ? "Etkinlik sona erdi" : "Etkinlik"}</small></span></div>
+      <p class="wa-etk-satir">🗓️ ${kac(gun)}<br>🕓 Saat ${kac(saat)}</p>
+      ${v.yer ? `<p class="wa-etk-satir">📍 ${kac(v.yer)}</p>` : ""}
+      ${v.aciklama ? `<p class="wa-etk-aciklama">${kac(v.aciklama).replace(/\n/g, "<br>")}</p>` : ""}
+      <div class="wa-etk-secenek">${d("evet", "✅ Katılacağım")}${d("hayir", "❌ Katılmayacağım")}</div>
+      <div class="wa-kart-tuslar"><button type="button" data-oylar>👥 Katılımcılar</button>${gecti ? "" : `<button type="button" data-takvim-ekle>📆 Takvime ekle</button>`}</div></div>`;
+  }
+  async function sohbetOylamaOylar(id) {
+    const m = sohbetVeri?.mesajlar?.find((x) => x.id === id);
+    const p = sohbetPerde(`<div class="wa-menu-ozet">Yükleniyor…</div>`);
+    try {
+      const v = await api("tgsohbet_anket_oylar", { id });
+      const liste = (a, bos) => a.length ? `<ul>${a.map((x) => `<li>${kac(x)}</li>`).join("")}</ul>` : `<p class="bos">${bos}</p>`;
+      p.querySelector(".wa-menu").innerHTML = `<div class="wa-okuyan">${m?.tur === "oylama"
+        ? `<div class="wa-menu-ozet">📊 ${kac(m.veri?.soru || "")}</div>` + v.secenekler.map((s) => `<h3>${kac(s.ad)} <span>${s.kisiler.length}</span></h3>${liste(s.kisiler, "Kimse seçmedi.")}`).join("")
+        : `<h3>✅ Katılacak <span>${v.evet.length}</span></h3>${liste(v.evet, "Henüz kimse işaretlemedi.")}<h3 class="kirmizi">❌ Katılmayacak <span>${v.hayir.length}</span></h3>${liste(v.hayir, "Henüz kimse işaretlemedi.")}`}
+        <h3 class="soluk">⏳ Henüz işaretlemeyen <span>${v.bekleyen.length}</span></h3>${liste(v.bekleyen, "Herkes işaretledi. 👍")}
+      </div><button type="button" class="wa-menu-satir vazgec" data-menu-kapat>Kapat</button>`;
+    } catch (e) { p.remove(); mesaj(e.message); }
+  }
+  // Telefona dosya indir (kişi kartı .vcf, etkinlik .ics): Android ve iPhone bunları rehbere / takvime ekler
+  function dosyaIndir(ad, tip, metin) {
+    const u = URL.createObjectURL(new Blob([metin], { type: tip })), a = document.createElement("a");
+    a.href = u; a.download = ad; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  }
+  const icsKac = (t) => String(t || "").replace(/[\\;,]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+  // ---- Ataç menüsü formları ----
+  async function sohbetEkGonder(tur, veri, p) {
+    const d = p?.querySelector("[data-ek-gonder]"); if (d) { d.disabled = true; d.textContent = "Gönderiliyor…"; }
+    try {
+      await api("tgsohbet_yaz", { tur, veri, yanit_id: sohbetYanit });
+      p?.remove(); sohbetBantKapat(); await sohbetYenile(true);
+      return true;
+    } catch (e) { mesaj(e.message); if (d) { d.disabled = false; d.textContent = "Gönder"; } return false; }
+  }
+  function sohbetKonumAc() {
+    const p = sohbetPerde(`<div class="wa-ek-form"><h3>📍 Konum gönder</h3><div data-konum-alan><p class="ipucu">Konumunuz alınıyor… Telefon izin sorarsa <b>İzin ver</b>'e dokunun.</p></div></div>`);
+    if (!navigator.geolocation) { p.querySelector("[data-konum-alan]").innerHTML = `<p class="hata">Bu telefon konum vermiyor.</p>`; return; }
+    navigator.geolocation.getCurrentPosition((k) => {
+      const veri = { enlem: k.coords.latitude, boylam: k.coords.longitude, dogruluk: Math.round(k.coords.accuracy) };
+      const a = p.querySelector("[data-konum-alan]"); if (!a) return;
+      a.innerHTML = `${haritaKucuk(veri.enlem, veri.boylam, 16, 320, 170)}
+        <p class="ipucu">Konumunuz yaklaşık <b>${veri.dogruluk} m</b> doğrulukla bulundu.</p>
+        <label>Yer adı <small>(isteğe bağlı)</small><input data-konum-ad maxlength="80" placeholder="Örn. Havuz başı"></label>
+        <button type="button" class="ana-dugme" data-ek-gonder>📍 Mevcut konumunuzu gönderin</button>`;
+      a.querySelector("[data-ek-gonder]").onclick = () => sohbetEkGonder("konum", { ...veri, ad: a.querySelector("[data-konum-ad]").value.trim() }, p);
+    }, (e) => {
+      const a = p.querySelector("[data-konum-alan]"); if (!a) return;
+      a.innerHTML = `<p class="hata">${e.code === 1 ? "Konum izni verilmedi. Telefonun ayarlarından Sporkent Asistan'a (ya da tarayıcıya) konum izni verin ve telefonun Konum'unu açın." : "Konum bulunamadı. Telefonun Konum'unu açıp tekrar deneyin."}</p>`;
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  }
+  function sohbetKisiAc() {
+    const rehber = !!navigator.contacts?.select;
+    const p = sohbetPerde(`<form class="wa-ek-form" data-ek-form><h3>👤 Kişi gönder</h3>
+      ${rehber ? `<button type="button" class="ikincil" data-rehber-sec>📒 Telefon rehberinden seç</button><p class="ipucu ortala">ya da elle yazın:</p>` : ""}
+      <label>Ad soyad<input name="ad" required maxlength="80" autocomplete="off"></label>
+      <label>Telefon<input name="tel" type="tel" inputmode="tel" required maxlength="20" placeholder="0532 123 45 67" autocomplete="off"></label>
+      <button type="submit" class="ana-dugme" data-ek-gonder>Gönder</button></form>`);
+    const f = p.querySelector("form");
+    p.querySelector("[data-rehber-sec]")?.addEventListener("click", async () => {
+      try { const [k] = await navigator.contacts.select(["name", "tel"], { multiple: false }); if (!k) return;
+        f.ad.value = (k.name || [])[0] || ""; f.tel.value = (k.tel || [])[0] || ""; } catch {}
+    });
+    f.addEventListener("submit", (e) => { e.preventDefault(); sohbetEkGonder("kisi", { ad: f.ad.value.trim(), tel: f.tel.value.trim() }, p); });
+    if (!rehber) f.ad.focus();
+  }
+  function sohbetAnketAc() {
+    const p = sohbetPerde(`<form class="wa-ek-form" data-ek-form><h3>📊 Anket oluştur</h3>
+      <label>Soru<input name="soru" required maxlength="200" placeholder="Soru sorun" autocomplete="off"></label>
+      <div class="wa-ek-secenekler"><b>Seçenekler</b>
+        <input data-secenek maxlength="100" placeholder="+ Ekle" autocomplete="off"><input data-secenek maxlength="100" placeholder="+ Ekle" autocomplete="off"></div>
+      <label class="wa-ek-coklu"><input type="checkbox" name="coklu" checked> Birden çok yanıta izin ver</label>
+      <button type="submit" class="ana-dugme" data-ek-gonder>Gönder</button></form>`);
+    const f = p.querySelector("form"), k = p.querySelector(".wa-ek-secenekler");
+    // Son kutu dolunca yenisi açılır (en çok 10 seçenek), WhatsApp'taki gibi
+    k.addEventListener("input", () => { const l = [...k.querySelectorAll("[data-secenek]")];
+      if (l.at(-1).value.trim() && l.length < 10) k.insertAdjacentHTML("beforeend", `<input data-secenek maxlength="100" placeholder="+ Ekle" autocomplete="off">`); });
+    f.addEventListener("submit", (e) => { e.preventDefault();
+      const secenekler = [...k.querySelectorAll("[data-secenek]")].map((x) => x.value.trim()).filter(Boolean);
+      if (secenekler.length < 2) return mesaj("En az iki seçenek yazın.");
+      sohbetEkGonder("oylama", { soru: f.soru.value.trim(), secenekler, coklu: f.coklu.checked }, p); });
+    f.soru.focus();
+  }
+  function sohbetEtkinlikAc() {
+    const y = new Date(Date.now() + 864e5), gun = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
+    const p = sohbetPerde(`<form class="wa-ek-form" data-ek-form><h3>📅 Etkinlik oluştur</h3>
+      <label>Etkinlik adı<input name="ad" required maxlength="120" placeholder="Örn. Bahar şenliği" autocomplete="off"></label>
+      <div class="wa-ek-iki"><label>Tarih<input name="gun" type="date" required value="${gun}"></label><label>Saat<input name="saat" type="time" required value="18:00"></label></div>
+      <label>Yer <small>(isteğe bağlı)</small><input name="yer" maxlength="120" placeholder="Örn. Havuz başı" autocomplete="off"></label>
+      <label>Açıklama <small>(isteğe bağlı)</small><textarea name="aciklama" rows="2" maxlength="500"></textarea></label>
+      <button type="submit" class="ana-dugme" data-ek-gonder>Gönder</button></form>`);
+    const f = p.querySelector("form");
+    f.addEventListener("submit", (e) => { e.preventDefault();
+      const z = new Date(`${f.gun.value}T${f.saat.value}`);
+      if (isNaN(z)) return mesaj("Tarih ve saati seçin.");
+      if (z < Date.now()) return mesaj("Etkinliğin tarihi geçmiş olamaz.");
+      sohbetEkGonder("etkinlik", { ad: f.ad.value.trim(), zaman: z.toISOString(), yer: f.yer.value.trim(), aciklama: f.aciklama.value.trim() }, p); });
+    f.ad.focus();
   }
   // TG toplantı anketi (2026-12-03): WhatsApp anketi gibi iki seçenek, oy sayısı ve çubuk
   function sohbetAnket(m) {
@@ -5693,7 +5843,7 @@ ${TG_ADRESI}`;
     const eskiSon = sohbetVeri?.mesajlar?.at(-1)?.id, yeniSon = v.mesajlar.at(-1)?.id;
     const dipte = l.scrollTop + l.clientHeight >= l.scrollHeight - 160;
     // Düzenleme ve sabitleme de yeniden çizdirir
-    const imza = v.mesajlar.map((m) => `${m.id}.${m.duzenlendi_at || ""}.${m.sabit ? 1 : 0}.${m.saklandi ? 1 : 0}${m.anket ? `.${m.anket.evet}.${m.anket.hayir}.${m.anket.benim || ""}.${m.anket.acik ? 1 : 0}` : ""}`).join(",") + "|" + (v.sabit?.id || "") + "|" + (v.acik_anketler || []).map((a) => `${a.id}.${a.evet}.${a.hayir}.${a.benim || ""}.${a.zaman || ""}`).join(",");
+    const imza = v.mesajlar.map((m) => `${m.id}.${m.duzenlendi_at || ""}.${m.sabit ? 1 : 0}.${m.saklandi ? 1 : 0}${m.anket ? `.${m.anket.evet}.${m.anket.hayir}.${m.anket.benim || ""}.${m.anket.acik ? 1 : 0}` : ""}${m.oylama ? "." + JSON.stringify(m.oylama) : ""}`).join(",") + "|" + (v.sabit?.id || "") + "|" + (v.acik_anketler || []).map((a) => `${a.id}.${a.evet}.${a.hayir}.${a.benim || ""}.${a.zaman || ""}`).join(",");
     sohbetVeri = v;
     if (asagi) sohbetDibeYapis();
     if (imza === sohbetImza) return;
@@ -5822,7 +5972,7 @@ ${TG_ADRESI}`;
     const p = sohbetPerde(`<div class="wa-menu-ozet">${kac(sohbetOzet(m))}</div>`
       + s("yanitla", "↩️", "Yanıtla")
       + (m.metin && m.tur !== "anket" ? s("kopyala", "📋", "Kopyala") : "")
-      + (m.ben && m.tur !== "ses" ? s("duzenle", "✏️", "Düzenle") : "")
+      + (m.ben && !["ses", "konum", "kisi", "oylama", "etkinlik"].includes(m.tur) ? s("duzenle", "✏️", "Düzenle") : "")
       + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (24 saatte silinir)") : s("sakla", "💾", "Sakla (24 saat sonra silinmesin)")) : "")
       + (sohbetVeri.sabitleyebilir ? (m.sabit ? s("sabit-kaldir", "📌", "Sabitlemeyi kaldır") : s("sabitle", "📌", "Sohbetin üstüne sabitle")) : "")
       + (m.ben || oturum?.rol === "baskan" ? s("okuyanlar", "👁️", "Kimler okudu") : "")
@@ -5942,6 +6092,36 @@ ${TG_ADRESI}`;
       return;
     }
     if (e.target.closest("[data-anket-oylar]")) return sohbetAnketOylar(Number(e.target.closest("[data-anket]").dataset.anket));
+    // Oylama ve etkinlik (2026-12-22)
+    const os = e.target.closest("[data-oy-sec]");
+    if (os) {
+      const id = Number(os.closest("[data-oylama]").dataset.oylama), m = sohbetVeri?.mesajlar?.find((x) => x.id === id); if (!m) return;
+      let secim;
+      if (m.tur === "oylama") { const i = Number(os.dataset.oySec), b = m.oylama?.benim || [];
+        secim = m.veri?.coklu ? (b.includes(i) ? b.filter((x) => x !== i) : [...b, i]) : (b.includes(i) ? [] : [i]); }
+      else secim = m.oylama?.benim === os.dataset.oySec ? null : os.dataset.oySec;
+      for (const b of os.closest("[data-oylama]").querySelectorAll("[data-oy-sec]")) b.disabled = true;
+      try {
+        const v = await api("tgsohbet_oy", { id, secim });
+        m.oylama = v.oylama;
+        const k = document.querySelector(`.sohbet-mesaj[data-mesaj-id="${id}"] [data-oylama]`); if (k) k.outerHTML = m.tur === "oylama" ? sohbetOylamaKart(m) : sohbetEtkinlikKart(m);
+        navigator.vibrate?.(15);
+        if (m.tur === "etkinlik") mesaj(secim === "evet" ? "Katılacağınızı işaretlediniz." : secim === "hayir" ? "Katılmayacağınızı işaretlediniz." : "Seçiminiz geri alındı.");
+      } catch (err) { mesaj(err.message); sohbetImza = ""; sohbetYenile(false); }
+      return;
+    }
+    if (e.target.closest("[data-oylar]")) return sohbetOylamaOylar(Number(e.target.closest("[data-oylama]").dataset.oylama));
+    const kk = e.target.closest("[data-kisi-kaydet]");
+    if (kk) { const m = sohbetVeri?.mesajlar?.find((x) => x.id === Number(kk.closest(".sohbet-mesaj").dataset.mesajId)); if (!m) return;
+      return dosyaIndir(`${(m.veri.ad || "kisi").replace(/[^\p{L}\d ]/gu, "").trim() || "kisi"}.vcf`, "text/vcard", `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${m.veri.ad}\r\nN:${m.veri.ad};;;;\r\nTEL;TYPE=CELL:${m.veri.tel}\r\nEND:VCARD\r\n`); }
+    const te = e.target.closest("[data-takvim-ekle]");
+    if (te) { const m = sohbetVeri?.mesajlar?.find((x) => x.id === Number(te.closest(".sohbet-mesaj").dataset.mesajId)); if (!m) return;
+      const v = m.veri, t = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""), b = new Date(v.zaman);
+      return dosyaIndir("etkinlik.ics", "text/calendar", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sporkent Asistan//TR", "BEGIN:VEVENT", `UID:sporkent-tg-${m.id}@sporkent`, `DTSTAMP:${t(new Date())}`,
+        `DTSTART:${t(b)}`, `DTEND:${t(new Date(b.getTime() + 2 * 3600e3))}`, `SUMMARY:${icsKac(v.ad)}`, v.yer ? `LOCATION:${icsKac(v.yer)}` : "", v.aciklama ? `DESCRIPTION:${icsKac(v.aciklama)}` : "",
+        "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", `DESCRIPTION:${icsKac(v.ad)}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n")); }
+    const et = e.target.closest("[data-ek-tur]");
+    if (et) { $("#sohbet-ek-panel").hidden = true; ({ konum: sohbetKonumAc, kisi: sohbetKisiAc, oylama: sohbetAnketAc, etkinlik: sohbetEtkinlikAc })[et.dataset.ekTur]?.(); return; }
     const so = e.target.closest("[data-ses-oynat]"); if (so) return sesOynat(so.closest(".wa-ses"));
     if (e.target.closest("[data-ses-iptal]")) { if (sesKayit) sesKayit.kayit.stop(); return; }
     if (e.target.closest("[data-ses-gonder]")) { if (sesKayit) { sesKayit.gonder = true; sesKayit.kayit.stop(); } return; }
@@ -6799,10 +6979,10 @@ ${f.ham.value.trim()}`;
   const GS_TESEKKUR = [["alkis", "👏", "Elinize sağlık"], ["tesekkur", "🙏", "Teşekkürler"], ["harika", "👍", "Harika olmuş"], ["cicek", "💐", "Emeğinize sağlık"]];
   function gsTesekkurCiz(r) {
     const t = r.tesekkurler || [];
-    const kimler = GS_TESEKKUR.map(([k, em, yazi]) => { const a = t.filter((x) => x.e === k); return a.length ? `<div>${em} <b>${yazi}</b> · ${a.map((x) => kac(yalinAd(x.ad))).join(", ")}</div>` : ""; }).join("");
     const tuslar = r.benim ? "" : `<div class="gs-tesekkur-tuslar">${GS_TESEKKUR.map(([k, em, yazi]) => { const ben = t.some((x) => x.ben && x.e === k);
       return `<button type="button" class="gs-tesekkur${ben ? " secili" : ""}" data-gs-tesekkur="${r.id}" data-e="${k}" aria-pressed="${ben}"><span>${em}</span>${yazi}</button>`; }).join("")}</div>`;
-    return `<div class="gs-tesekkur-alan">${kimler ? `<div class="gs-tesekkur-kim">${kimler}</div>` : r.benim ? "" : `<small class="gs-tesekkur-not">Yapılan iş için teşekkür edin:</small>`}${tuslar}</div>`;
+    // 2026-12-22 (YK Başkanı isteği): kimin teşekkür ettiği yazısı kaldırıldı; yazan kişiye bildirim yine gider
+    return r.benim ? "" : `<div class="gs-tesekkur-alan"><small class="gs-tesekkur-not">Yapılan iş için teşekkür edin:</small>${tuslar}</div>`;
   }
   async function gunSonuAc() {
     if (!GUNSONU_GOREN.includes(oturum?.rol)) return anaAc();
@@ -6832,9 +7012,8 @@ ${f.ham.value.trim()}`;
         ${r.resimler.length ? `<div class="gs-resimler">${r.resimler.map((u) => `<button type="button" data-resim="${kac(u)}"><img src="${kac(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
         ${gsTesekkurCiz(r)}</div>`;
     }).join("");
-    $("#gunsonu").innerHTML = `<h2 class="mis-sayfa-baslik">🌇 Gün Sonu Raporu</h2>
-      <p class="mis-ozet">Müdür, şef ve muhasebe gün içinde yapılan işleri yazar. Rapor girilince YK Başkanı, YK üyeleri, müdür, şef ve muhasebeye bildirim gider. Raporlar ${v.saat || 48} saat sonra resimleriyle birlikte silinir.</p>
-      ${v.yazar ? `<form class="kart mis-ekle gs-form" id="gs-form">
+    // 2026-12-22 (YK Başkanı isteği): başlık ve açıklama metni kaldırıldı
+    $("#gunsonu").innerHTML = `${v.yazar ? `<form class="kart mis-ekle gs-form" id="gs-form">
         <h3 style="margin:0">✏️ Bugünün raporu</h3>
         <label>Bugün yapılan işler<textarea id="gs-metin" rows="5" maxlength="3000" required placeholder="Örn. Havuz temizlendi, 3. sokağın lambası değişti."></textarea></label>
         <div class="gs-foto-satir">
