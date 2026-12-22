@@ -2931,3 +2931,5 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .gs-kart .gs-resimler button { aspect-ratio: 3 / 4; }
 .gs-tesekkur-tuslar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .gs-tesekkur { justify-content: center; width: 100%; }
+/* Gün Sonu: teşekkür tuşları %40 daha kalın, parmakla basmak kolay olsun (2026-12-22, YK Başkanı isteği) */
+.gs-tesekkur { padding-top: 8px; padding-bottom: 8px; min-height: 38px; }
