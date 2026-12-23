@@ -164,7 +164,7 @@
     gorevler: { e: ["gorevler:gunluk"], k: [YK, "#gorevler-ac"] },
     "gorevler-kontrol": { e: ["gorevler:kontrol"], k: [YK, "#kontrol-ac"] },
     "gorevler-haftalik": { e: ["gorevler:haftalik"], k: [YK, "#haftalik-ac"] },
-    gunsonu: { e: ["gunsonu"], k: ["#ana-kutular [data-ac=gunsonu]"] },
+    gunsonu: { e: ["gunsonu"], k: [YK, "#gunsonu-ac", "#ana-kutular [data-ac=gunsonu]"] },
     araclar: { e: ["araclar"], k: [YK, "#araclar-ac", "#ana-kutular [data-ac=maraclar]"] },
     "muhasebe-odeme": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
     "muhasebe-rutin": { e: ["mistakip"], k: [YK, "#mistakip-ac", "#ana-kutular [data-ac=mrutin]"] },
@@ -4624,6 +4624,8 @@ ${TG_ADRESI}`;
     $("#araclar-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
     $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
+    // Gün Sonu Raporu Yönetim Kurulu tuşunun içinde (2026-12-23, YK Başkanı isteği); muhasebede ana sayfada kalır
+    $("#gunsonu-ac").hidden = !GUNSONU_GOREN.includes(oturum?.rol) || muhasebeci;
     $("#smskod-sayi").textContent = smsBekleyen ? `${smsBekleyen} kişi bekliyor` : "";
     if (location.hash !== "#yonetim-isleri") history.replaceState(null, "", "#yonetim-isleri");
     goster("yonetimisleri"); kutuYanipSon();
@@ -4798,7 +4800,7 @@ ${TG_ADRESI}`;
     // Tuşta yaklaşan toplantının günü yazsın
     if (toplantiGorur()) api("toplanti_liste").then((v) => { if (!toplantiDuzen) toplantiVeri = gorunum(v); toplantiRozeti(); }).catch(() => {});
     $("#ana-kutular [data-ac=personel]").hidden = !PERSONEL_GOREN.includes(oturum?.rol);
-    $("#ana-kutular [data-ac=gunsonu]").hidden = !GUNSONU_GOREN.includes(oturum?.rol);
+    $("#ana-kutular [data-ac=gunsonu]").hidden = oturum?.rol !== "muhasebe"; // diğerlerinde Yönetim Kurulu içinde (2026-12-23)
     $("#ana-kutular [data-ac=ykiletisim]").hidden = !["uye", "restoran", "animator", "muhasebe"].includes(oturum?.rol);
     // YK Başkanı ve YK üyeleri: TG'nin gördüğü tuşlar (Aylık Masraflar, Genel Kurul / Bütçe) Temsilciler Grubu tuşunun içinde
     const ykGorunum = ["baskan", "yonetim"].includes(oturum?.rol);
@@ -8227,6 +8229,7 @@ ${TG_ADRESI}`;
     $(id).addEventListener("click", () => { muhasebeAlt = alt; if (alt === "masraf") yeniSil("masraf"); history.pushState({ yk: 1 }, "", "#muhasebe"); muhasebeAc(); });
   $("#muavinler-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muavinler"); muavinlerAc(); });
   $("#mistakip-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#muhasebe-rutin"); misTakipAc(null, null); });
+  $("#gunsonu-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#gun-sonu"); gunSonuAc(); });
   $("#araclar-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#araclar"); aracDuzen = null; araclarAc(); });
   $("#smskod-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#smskod"); smsKodlariAc(); });
   $("#taziye-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#taziye"); taziyeAc(); });
