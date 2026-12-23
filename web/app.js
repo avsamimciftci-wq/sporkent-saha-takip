@@ -5978,6 +5978,7 @@ ${TG_ADRESI}`;
     const s = (k, i, ad, ek = "") => `<button type="button" class="wa-menu-satir ${ek}" data-menu="${k}"><span>${i}</span>${ad}</button>`;
     const p = sohbetPerde(`<div class="wa-menu-ozet">${kac(sohbetOzet(m))}</div>`
       + s("yanitla", "↩️", "Yanıtla")
+      + (m.url && ["gorsel", "pdf", "excel", "video"].includes(m.tur) ? s("paylas", "📤", m.tur === "gorsel" ? "Resmi paylaş (WhatsApp…)" : m.tur === "video" ? "Videoyu paylaş (WhatsApp…)" : "Belgeyi paylaş (WhatsApp…)") : "")
       + (m.metin && m.tur !== "anket" ? s("kopyala", "📋", "Kopyala") : "")
       + (m.ben && !["ses", "konum", "kisi", "oylama", "etkinlik"].includes(m.tur) ? s("duzenle", "✏️", "Düzenle") : "")
       + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (24 saatte silinir)") : s("sakla", "💾", "Sakla (24 saat sonra silinmesin)")) : "")
@@ -5989,6 +5990,7 @@ ${TG_ADRESI}`;
       p.remove(); b?.classList.remove("secili");
       try {
         if (k === "yanitla") return sohbetYanitla(id);
+        if (k === "paylas") return dosyaPaylas(m.url, m.tur === "gorsel" ? undefined : m.dosya_adi);
         if (k === "duzenle") return sohbetDuzenleBasla(id);
         if (k === "kopyala") { await navigator.clipboard.writeText(m.metin); return mesaj("Mesaj kopyalandı."); }
         if (k === "sabitle" || k === "sabit-kaldir") { await api("tgsohbet_sabitle", { id, sabit: k === "sabitle" }); mesaj(k === "sabitle" ? "Mesaj sohbetin üstüne sabitlendi." : "Sabitleme kaldırıldı."); return sohbetYenile(false); }
@@ -7665,6 +7667,7 @@ ${TG_ADRESI}`;
   async function resimGoster(url, { kaydet = false } = {}) {
     const kutu = $("#resim-gorucu"); kutu.hidden = false; document.body.classList.add("gorucu-acik");
     const kd = $("#resim-kaydet"); kd.hidden = !kaydet; kd.dataset.url = url; kd.disabled = false;
+    $("#resim-paylas").dataset.url = url; paylasimDosyasi(url).catch(() => {});
     history.pushState({ ...(history.state || {}), resim: 1 }, "", location.hash || "#");
     let L; try { L = await leaflet(); } catch (e) { mesaj(e.message); return resimKapat(); }
     const img = new Image(); img.src = url;
@@ -7699,22 +7702,112 @@ ${TG_ADRESI}`;
   $("#resim-kaydet").addEventListener("click", async (e) => {
     const d = e.currentTarget; if (d.disabled) return;
     d.disabled = true; const eski = d.textContent; d.textContent = "⏳ Kaydediliyor…";
-    try {
-      const r = await fetch(d.dataset.url); if (!r.ok) throw new Error();
-      const blob = await r.blob();
-      const z = new Date(), iki = (n) => String(n).padStart(2, "0");
-      const ad = `Sporkent-${z.getFullYear()}${iki(z.getMonth() + 1)}${iki(z.getDate())}-${iki(z.getHours())}${iki(z.getMinutes())}${iki(z.getSeconds())}.jpg`;
-      const dosya = new File([blob], ad, { type: blob.type || "image/jpeg" });
-      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [dosya] })) {
-        try { await navigator.share({ files: [dosya] }); } catch (err) { if (err?.name !== "AbortError") throw err; }
-      } else {
-        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = ad;
-        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        mesaj("Fotoğraf telefonunuza kaydedildi (İndirilenler / Galeri).");
-      }
-    } catch { mesaj("Fotoğraf kaydedilemedi, tekrar deneyin."); }
+    await dosyaKaydet(d.dataset.url);
     d.disabled = false; d.textContent = eski;
   });
+  $("#resim-paylas").addEventListener("click", (e) => dosyaPaylas(e.currentTarget.dataset.url));
+
+  // ---------- Resim ve belge paylaşma (2026-12-23, YK Başkanı isteği) ----------
+  // Telefonun kendi "Resmi paylaş" menüsü WhatsApp'a sayfanın adresini (github…) de yazıyordu. Artık resme ya da belgeye
+  // uzun basınca (büyütülmüş hâlde de) programın kendi menüsü açılır ve yalnız dosyanın kendisi paylaşılır, adres eklenmez.
+  const paylasimOnbellek = new Map(); // adres -> Promise<File>
+  const UZANTI = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "application/pdf": "pdf" };
+  const dosyaAdiYap = (tip) => { const z = new Date(), iki = (n) => String(n).padStart(2, "0");
+    return `Sporkent-${z.getFullYear()}${iki(z.getMonth() + 1)}${iki(z.getDate())}-${iki(z.getHours())}${iki(z.getMinutes())}${iki(z.getSeconds())}.${UZANTI[tip] || "jpg"}`; };
+  function paylasimDosyasi(url, ad) {
+    if (!url) return Promise.reject(new Error("Dosya yok."));
+    if (!paylasimOnbellek.has(url)) {
+      const p = fetch(url).then((r) => { if (!r.ok) throw new Error(); return r.blob(); })
+        .then((b) => { const tip = b.type || (/\.pdf(\?|$)/i.test(url) ? "application/pdf" : "image/jpeg");
+          const temiz = ad ? ad.replace(/[\\/:*?"<>|]+/g, " ").trim() : "";
+          return new File([b], temiz ? (/\.[a-z0-9]{2,4}$/i.test(temiz) ? temiz : `${temiz}.${UZANTI[tip] || "pdf"}`) : dosyaAdiYap(tip), { type: tip }); });
+      p.catch(() => paylasimOnbellek.delete(url));
+      paylasimOnbellek.set(url, p);
+      if (paylasimOnbellek.size > 12) paylasimOnbellek.delete(paylasimOnbellek.keys().next().value);
+    }
+    return paylasimOnbellek.get(url);
+  }
+  async function dosyaPaylas(url, ad) {
+    try {
+      const dosya = await paylasimDosyasi(url, ad);
+      if (navigator.canShare?.({ files: [dosya] })) { await navigator.share({ files: [dosya] }); return; }
+      dosyaParcaIndir(dosya); mesaj("Bu cihaz doğrudan paylaşamıyor; dosya indirildi. WhatsApp'ta 📎 ile ekleyin.");
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      // Dosya inerken dokunuşun süresi geçtiyse: dosya artık hazır, ikinci dokunuşta paylaşım menüsü açılır
+      if (err?.name === "NotAllowedError") return mesaj("Hazır. Paylaşmak için bir kez daha dokunun.");
+      mesaj("Paylaşılamadı, tekrar deneyin.");
+    }
+  }
+  function dosyaParcaIndir(dosya) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(dosya); a.download = dosya.name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  // Telefona kaydet: iPhone'da paylaş menüsü ("Resmi Kaydet"), öbürlerinde İndirilenler'e iner (galeride görünür)
+  async function dosyaKaydet(url, ad) {
+    try {
+      const dosya = await paylasimDosyasi(url, ad);
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [dosya] })) {
+        try { await navigator.share({ files: [dosya] }); } catch (err) { if (err?.name !== "AbortError") throw err; }
+      } else { dosyaParcaIndir(dosya); mesaj("Telefonunuza kaydedildi (İndirilenler / Galeri)."); }
+    } catch { mesaj("Kaydedilemedi, tekrar deneyin."); }
+  }
+  // Uzun basınca açılan menü: Paylaş · Telefona kaydet · Vazgeç
+  let paylasMenuSaat = 0;
+  function paylasMenu(url, ad, pdf) {
+    if (!url || document.querySelector(".paylas-menu-perde")) return;
+    paylasMenuSaat = Date.now(); navigator.vibrate?.(25);
+    paylasimDosyasi(url, ad).catch(() => {});
+    const p = document.createElement("div"); p.className = "wa-menu-perde paylas-menu-perde";
+    p.innerHTML = `<div class="wa-menu" role="dialog">
+      <button type="button" class="wa-menu-satir" data-pm="paylas"><span>📤</span>${pdf ? "Belgeyi paylaş (WhatsApp…)" : "Resmi paylaş (WhatsApp…)"}</button>
+      <button type="button" class="wa-menu-satir" data-pm="kaydet"><span>⬇️</span>Telefona kaydet</button>
+      <button type="button" class="wa-menu-satir vazgec" data-pm="kapat">Vazgeç</button></div>`;
+    p.addEventListener("click", (e) => {
+      if (Date.now() - paylasMenuSaat < 450) return; // parmağı kaldırınca menü hemen kapanmasın
+      const k = e.target.closest("[data-pm]")?.dataset.pm;
+      if (e.target !== p && !k) return;
+      p.remove();
+      if (k === "paylas") dosyaPaylas(url, ad); else if (k === "kaydet") dosyaKaydet(url, ad);
+    });
+    document.body.append(p);
+  }
+  // Uzun basılabilen resimler: programdaki büyütülebilen resimler, Gün Sonu resimleri ve büyütülmüş resim.
+  // TG Sohbeti balonlarının kendi menüsü var (orada da "Paylaş" satırı eklendi).
+  function paylasHedef(el) {
+    // PDF belgeleri (Duyurular, Belgeler, Muhasebe…): uzun basınca belgenin kendisi paylaşılır
+    const a = el?.closest?.("a[href]");
+    if (a && !a.closest(".sohbet-mesaj") && pdfMi(a)) return { url: a.href, pdf: true,
+      ad: a.querySelector(".pdf-ad, .dosya-ad, .wa-dosya-ad")?.childNodes[0]?.textContent?.replace(/^📄\s*/, "").trim() || "Belge" };
+    const img = el?.closest?.("img"); if (!img) return null;
+    if (img.closest("#resim-gorucu")) return { url: $("#resim-paylas").dataset.url };
+    if (img.closest(".sohbet-mesaj")) return null;
+    const b = img.closest("[data-resim]"); if (b) return { url: b.dataset.resim };
+    return null;
+  }
+  let paylasBasili = null, paylasXY = null;
+  document.addEventListener("contextmenu", (e) => {
+    const h = paylasHedef(e.target); if (!h) return;
+    e.preventDefault(); e.stopPropagation(); clearTimeout(paylasBasili);
+    paylasMenu(h.url, h.ad, h.pdf);
+  }, true);
+  document.addEventListener("touchstart", (e) => {
+    clearTimeout(paylasBasili); paylasBasili = null;
+    if (e.touches.length !== 1) return;
+    const h = paylasHedef(e.target); if (!h) return;
+    paylasXY = [e.touches[0].clientX, e.touches[0].clientY];
+    paylasBasili = setTimeout(() => paylasMenu(h.url, h.ad, h.pdf), 650);
+  }, { passive: true, capture: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!paylasBasili) return;
+    const t = e.touches[0];
+    if (e.touches.length > 1 || Math.hypot(t.clientX - paylasXY[0], t.clientY - paylasXY[1]) > 12) { clearTimeout(paylasBasili); paylasBasili = null; }
+  }, { passive: true, capture: true });
+  for (const o of ["touchend", "touchcancel"]) document.addEventListener(o, () => { clearTimeout(paylasBasili); paylasBasili = null; }, { passive: true, capture: true });
+  // Uzun basma bitince altındaki resim ayrıca büyütülmesin
+  document.addEventListener("click", (e) => {
+    if (Date.now() - paylasMenuSaat < 700 && !e.target.closest(".paylas-menu-perde")) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   window.addEventListener("popstate", () => resimKapat(true));
 
   // ---------- Uygulama içi PDF görüntüleyici (2026-12-01, kullanıcı isteği) ----------
@@ -7737,6 +7830,7 @@ ${TG_ADRESI}`;
     const kutu = $("#pdf-gorucu"), alan = $("#pdf-sayfalar"), no = ++pdfNo;
     kutu.hidden = false; document.body.classList.add("gorucu-acik");
     $("#pdf-baslik").textContent = baslik || "PDF";
+    const pp = $("#pdf-paylas"); pp.dataset.url = url; pp.dataset.ad = baslik || "Belge"; paylasimDosyasi(url, pp.dataset.ad).catch(() => {});
     alan.innerHTML = `<p class="pdf-yukleniyor">Yükleniyor…</p>`; pdfOlcek = 1; alan.style.width = "100%"; $("#pdf-alan").scrollTo(0, 0);
     history.pushState({ ...(history.state || {}), pdf: 1 }, "", location.hash || "#");
     try {
@@ -7757,6 +7851,7 @@ ${TG_ADRESI}`;
       alan.innerHTML = `<div class="pdf-hata"><p>PDF burada açılamadı.</p><a class="ana-dugme" href="${kac(url)}" target="_blank" rel="noopener" download>📄 Telefonda aç</a></div>`;
     }
   }
+  $("#pdf-paylas").addEventListener("click", (e) => dosyaPaylas(e.currentTarget.dataset.url, e.currentTarget.dataset.ad));
   async function pdfSayfaCiz(d, no) {
     if (!pdfBelge || d.dataset.cizili === String(pdfOlcek)) return;
     const olcek = pdfOlcek; d.dataset.cizili = String(olcek);
