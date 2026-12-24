@@ -143,7 +143,7 @@
     muavin: { e: ["muavin"], k: ["#ana-kutular [data-ac=muavin]"] },
     muavinler: { e: ["muavinler"], k: [YK, "#muhasebe-ac", "#muavinler-ac", "#ana-kutular [data-ac=mmuavin]"] },
     // Masraf listesi YK'da hem Yönetim Kurulu hem Temsilciler Grubu tuşunun içinde: ikisi de yanar
-    masraf: { e: ["masraf"], k: ["#ana-kutular [data-ac=masraf]", YK, TGK, "[data-tg-ac=masraf]", "#m-masraf-ac", "#ana-kutular [data-ac=mmasraf]"] },
+    masraf: { e: ["masraf", "muhasebe:masraf"], k: ["#ana-kutular [data-ac=masraf]", YK, TGK, "[data-tg-ac=masraf]", "#m-masraf-ac", "#ana-kutular [data-ac=mmasraf]"] },
     "tg-sohbet": { e: ["tgsohbet"], k: ["#ana-kutular [data-ac=tgsohbet]"] },
     "tg-toplanti": { e: ["toplanti"], k: ["#ana-kutular [data-ac=toplanti]", TGK, "[data-tg-ac=toplanti]"] },
     "genel-kurul": { e: [], k: ["#ana-kutular [data-ac=genelkurul]", TGK, "[data-tg-ac=genelkurul]"] },
@@ -152,12 +152,14 @@
     "calisma-yonetmeligi": { e: [], k: ["#ana-kutular [data-ac=yonetmelik]", TGK, "[data-tg-ac=yonetmelik]"] },
     belgeler: { e: [], k: ["#ana-kutular [data-ac=genelkurul]", "#ana-kutular [data-ac=butce]", TGK, "[data-tg-ac=genelkurul]", "[data-tg-ac=butce]"] },
     aidat: { e: ["aidat"], k: ["#ana-kutular [data-ac=aidat]"] },
-    muhasebe: { e: ["muhasebe"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#m-restoran-ac", "#ana-kutular [data-ac=msporkent]", "#ana-kutular [data-ac=mrestoran]"] },
+    // Sporkent 87 ve Restoran Ödeme Tablosu ayrı ayrı yanar, kendi tablosu açılınca söner (2026-12-24)
+    muhasebe: { e: ["muhasebe:sporkent"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#ana-kutular [data-ac=msporkent]", "[data-muhasebe-alt=sporkent]"] },
+    "muhasebe-restoran": { e: ["muhasebe:restoran"], k: [YK, "#muhasebe-ac", "#m-restoran-ac", "#ana-kutular [data-ac=mrestoran]", "[data-muhasebe-alt=restoran]"] },
     program: { e: ["program"], k: [YK, "#program-ac"] },
     smskod: { e: ["smskod"], k: [YK, "#smskod-ac", "#ana-kutular [data-ac=msms]"] },
     faaliyet: { e: ["faaliyet"], k: [YK, "#faaliyet-ac"] },
     uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
-    kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac"] },
+    kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac", "#ana-kutular [data-ac=myksaha]"] },
     // Eksik kalan bildirim türleri (2026-12-01): bunlarda da tuş yanıp söner
     // Devriye, Günlük Kontrol ve Haftalık Kontrol ayrı işler (2026-12-03): her bildirim yalnız kendi tuşunu yakar,
     // yalnız kendi sekmesi açılınca söner ("gorevler:<sekme>")
@@ -189,7 +191,7 @@
   // Tuşun kendi adıyla aynıysa yazılmaz (ör. Duyurular tuşunda "Duyurular" yazmaz).
   const YENI_AD = { duyuru: "Duyurular", restoran: "Restoran", muavin: "Hesap Özeti", muavinler: "Hesap Özetleri", masraf: "Aylık Masraflar Listesi",
     "tg-sohbet": "TG Sohbeti", "tg-toplanti": "TG Toplantıları", "genel-kurul": "Genel Kurul Kararları", butce: "Bütçe", "ana-sozlesme": "Ana Sözleşme",
-    "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Muhasebe", program: "İş Programı", smskod: "SMS Giriş Kodları",
+    "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Sporkent 87 Ödeme Tablosu", "muhasebe-restoran": "Restoran Ödeme Tablosu", program: "İş Programı", smskod: "SMS Giriş Kodları",
     faaliyet: "Saha Takip Raporu", uyeler: "Üyeler ve Davet", kayit: "Saha Takip", gorevler: "Devriye", "gorevler-kontrol": "Günlük Kontrol",
     "gorevler-haftalik": "Haftalık Kontrol", araclar: "Araçlar", gunsonu: "Gün Sonu Raporu", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
     parsel: "Parsel Temsilcileri", yakinlar: "Ortak Yakınları" };
@@ -216,8 +218,54 @@
     const dk = document.querySelector("#ana-kutular [data-ac=duyuru]");
     try { if (dk) { const t = !!okunmamis?.taziye && (okunmamis.duyuru || 0) > 0; dk.classList.toggle("taziye-bildirim", t); if (t) dk.classList.remove("yeni-bildirim"); } } catch {}
   }
+  // Bildirim gelen iş (2026-12-24, YK Başkanı isteği): yanıp sönen tuştan bölüme girilince, bildirimi gelen iş ya da paylaşım
+  // içeride de kırmızı yanıp söner. Telefon bildirimdeki iş numaralarını "vurgular" kaydına yazar (sw.js); bölüm açılınca
+  // buraya alınır. Üstüne dokununca ya da bölümden çıkınca söner. Ekrandaki öğe data-v ile işaretlenir.
+  let vurgular = {}, vurguEkran = null, vurguKaydirildi = false;
+  const ekranVurgu = new Set();
+  function vurguUygula() {
+    if (!vurguEkran) return;
+    const ekran = $("#ekran-" + vurguEkran); if (!ekran || ekran.hidden) return;
+    let ilk = null;
+    for (const el of ekran.querySelectorAll("[data-v]")) {
+      const var_ = ekranVurgu.has(el.dataset.v);
+      if (el.classList.contains("yeni-vurgu") !== var_) el.classList.toggle("yeni-vurgu", var_);
+      if (var_ && !ilk) ilk = el;
+    }
+    let not = ekran.querySelector(":scope > .yeni-vurgu-not");
+    if (ilk && !not) { not = document.createElement("p"); not.className = "ip-vurgu-not yeni-vurgu-not"; not.textContent = "🔴 Bildirim gelen kayıt kırmızı yanıp sönüyor. Üstüne dokununca söner."; ekran.prepend(not); }
+    if (!ilk && not) not.remove();
+    if (ilk && !vurguKaydirildi) { vurguKaydirildi = true; setTimeout(() => ilk.scrollIntoView({ behavior: "smooth", block: "center" }), 150); }
+  }
+  let vurguBekliyor = false;
+  new MutationObserver(() => {
+    if (!ekranVurgu.size || vurguBekliyor) return;
+    vurguBekliyor = true; requestAnimationFrame(() => { vurguBekliyor = false; vurguUygula(); });
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest?.(".yeni-vurgu"); if (!el) return;
+    ekranVurgu.delete(el.dataset.v); el.classList.remove("yeni-vurgu");
+    if (!document.querySelector(".yeni-vurgu")) document.querySelector(".yeni-vurgu-not")?.remove();
+  });
+  async function vurguAl(ekranAd, sayfalar) {
+    if (vurguEkran !== ekranAd) { ekranVurgu.clear(); vurguKaydirildi = false; }
+    vurguEkran = ekranAd;
+    for (const s of sayfalar) for (const x of vurgular[s] || []) {
+      ekranVurgu.add(String(x));
+      if (ekranAd === "program" && /^\d+$/.test(String(x))) progVurgu.add(Number(x));
+    }
+    try { if (ekranAd === "program" && !$("#ekran-program").hidden && progVeri.length) programCiz(); } catch {}
+    for (const s of sayfalar) delete vurgular[s];
+    vurguUygula();
+    try {
+      const c = await caches.open("sk-durum"), r = await c.match("vurgular"), o = r ? await r.json() : {};
+      for (const s of sayfalar) delete o[s];
+      await c.put("vurgular", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } }));
+    } catch {}
+  }
   async function yenilerOku() {
     try { const r = await (await caches.open("sk-durum")).match("yeniler"); yeniler = r ? await r.json() : {}; } catch { yeniler = {}; }
+    try { const r = await (await caches.open("sk-durum")).match("vurgular"); vurgular = r ? await r.json() : {}; } catch { vurgular = {}; }
     // Şu an açık olan bölümün bildirimi hemen söner
     const acik = [...document.querySelectorAll(".ekran")].find((x) => !x.hidden)?.id?.replace("ekran-", "");
     if (acik) yeniEkranAcildi(acik); else kutuYanipSon();
@@ -233,7 +281,11 @@
     } catch {}
   }
   function yeniEkranAcildi(ad) {
+    const ekranAd = ad;
     if (ad === "gorevler") { try { ad = "gorevler:" + gorevSekme; } catch {} }
+    if (ad === "muhasebe") ad = "muhasebe:" + muhasebeAlt;
+    const vs = Object.keys(YENI).filter((s) => vurgular[s]?.length && YENI[s].e.includes(ad));
+    if (vs.length) vurguAl(ekranAd, vs);
     const sil = Object.keys(YENI).filter((s) => yeniler[s] && YENI[s].e.includes(ad));
     if (sil.length) yeniSil(...sil); else kutuYanipSon();
   }
@@ -246,7 +298,7 @@
   const kapatabilir = () => KAPATABILIR.includes(oturum?.rol);
   const yonetici = () => oturum?.rol === "baskan";
   const yeniGirebilir = () => !["mudur", "sef", "muhasebe"].includes(oturum?.rol);
-  const yonetimIsiGirebilir = () => ["baskan", "yonetim", "muhasebe", "mudur", "sef"].includes(oturum?.rol);
+  const yonetimIsiGirebilir = () => ["baskan", "yonetim", "mudur", "sef"].includes(oturum?.rol); // muhasebe yalnız görür
   const yonetimIsiRozeti = (k) => k.gizli ? `<span class="rozet gizli-rozet">🔒 Yönetim İş Emri</span>` : "";
   const onayli = () => oturum?.anahtar && oturum.durum === "onayli";
 
@@ -400,6 +452,7 @@
     // en üstte kırmızı yanıp söner; ekrandan çıkınca vurgu biter, iş tarih sırasındaki yerine geçer
     if (ad === "program" && onayli() && yenilikHazir) for (const y of gorulmemis()) if (y.tip === "program" && /^p\d+$/.test(y.a)) progVurgu.add(Number(y.a.slice(1)));
     if (ad !== "program" && progEkranda) { progVurgu.clear(); vurguGitti = false; }
+    if (vurguEkran && ad !== vurguEkran) { ekranVurgu.clear(); vurguEkran = null; vurguKaydirildi = false; document.querySelector(".yeni-vurgu-not")?.remove(); }
     progEkranda = ad === "program";
     if (ad === "ana" && yenilikHazir) setTimeout(yenilikKontrol, 0); // ana sayfada görülmemiş yenilik varsa pencere hep önde
     if (bolumTip && onayli() && yenilikHazir) yenilikIsaretle((y) => bolumTip.includes(y.tip));
@@ -756,12 +809,13 @@
     const gecikmeGorur = kapatabilir() || kayitOnaylar();
     sahaGeciken = gecikmeGorur ? kayitlar.filter((k) => genelde(k) && gecikti(k)).length : 0;
     ykGeciken = gecikmeGorur ? kayitlar.filter((k) => k.gizli && gecikti(k)).length : 0;
-    const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK);
+    const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK), mYkSaha = $("#ana-kutular [data-ac=myksaha]");
     // YK Saha Takip: yalnız süresi geçen iş emri varsa, yapılana ya da tarihi değiştirilene kadar yanıp söner (2026-12-12, kullanıcı kararı)
     const ykYanar = ykYanarSay = ykGeciken;
-    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [ykAnaKutu, ykYanar + smsYanar() + misGeciken.length]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [mYkSaha, ykYanar], [ykAnaKutu, ykYanar + smsYanar() + misGeciken.length]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     kutuYanipSon();
     $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : "";
+    if (mYkSaha) mYkSaha.querySelector("small").textContent = $("#yksaha-sayi").textContent;
     // Alt menüdeki Yönetim Kurulu düğmesinde yapılmayan iş emri sayısı
     const rozet = $("#yk-rozet");
     rozet.textContent = ykAcik > 99 ? "99+" : String(ykAcik);
@@ -3345,7 +3399,7 @@ ${TG_ADRESI}`;
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-geri-yksaha]")) return ykSahaAc();
     if (!e.target.closest("[data-geri-yk]")) return;
-    if (history.state?.yk || history.state?.ayarlar) history.back(); else yonetimIsleriAc();
+    if (history.state?.yk || history.state?.ayarlar) history.back(); else if (oturum?.rol === "muhasebe") anaAc(); else yonetimIsleriAc(); // muhasebenin tuşları ana ekranda
   });
 
   $("#yonetim").addEventListener("click", (e) => {
@@ -3720,7 +3774,7 @@ ${TG_ADRESI}`;
     goster(b);
     const kutu = $("#" + b);
     if (!kutu.innerHTML) kutu.innerHTML = `<p class="bos">Yükleniyor…</p>`;
-    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimSon[b] = v; paylasimCiz(b, v); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); if (v0.yonetir || (b === "muhasebe" && oturum?.rol === "baskan")) eskiPdfOnizle(b, v0); }
+    try { const v0 = await api(b + "_liste", altParam(b)); const v = b === "muhasebe" ? v0 : gorunum(v0); paylasimSon[b] = v; paylasimCiz(b, v); kutuYanipSon(); if (b === "duyuru") duyuruGorulduIsaretle(v); paylasimGorulduGonder(b, v); if (v0.yonetir || (b === "muhasebe" && oturum?.rol === "baskan")) eskiPdfOnizle(b, v0); }
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   // Duyuru ve Restoran'da ekranda görülen paylaşımlar "gördü" sayılır (Kullanım Raporu'nda yalnızca YK Başkanı görür)
@@ -3759,7 +3813,7 @@ ${TG_ADRESI}`;
       const saat = new Date(p.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
       const sil = p.silebilir ?? yonetir;
       const ilkLink = p.metin ? String(p.metin).match(URL_RE)?.[0] : null;
-      return `<div class="sohbet-mesaj ilk wa-pay${b === "restoran" ? " adsiz" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " medya" : ""}" data-pid="${p.id}">
+      return `<div class="sohbet-mesaj ilk wa-pay${b === "restoran" ? " adsiz" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " medya" : ""}" data-pid="${p.id}" data-v="${p.id}">
         ${sil ? `<button type="button" class="wa-pay-menu" data-wa-pay-menu="${p.id}" aria-label="Mesaj seçenekleri">⌄</button>` : ""}
         ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
           <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
@@ -3772,7 +3826,7 @@ ${TG_ADRESI}`;
     }
     // Resimli duyuru çerçevesiz (2026-12-01, kullanıcı isteği); Aylık Masraflar Listesi'nde başlık kırmızı alanda yazdığı için alttaki yazı tekrarlanmaz
     const taziye = b === "duyuru" && p.stil === "taziye";
-    return `<article class="paylasim${wa ? " wa-taziye" : ""}${b === "duyuru" ? " duyuru" : ""}${taziye ? " taziye" : ""}${masrafKart ? " masraf" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " gorselli" : ""}">
+    return `<article class="paylasim${wa ? " wa-taziye" : ""}${b === "duyuru" ? " duyuru" : ""}${taziye ? " taziye" : ""}${masrafKart ? " masraf" : ""}${["gorsel", "video"].includes(p.tur) && p.url ? " gorselli" : ""}" data-v="${p.id}">
       ${p.onay_bekliyor ? `<div class="onay-bekleyen-duyuru">⏳ <b>Onay bekliyor</b> — Yönetim Kurulu Başkanı onaylayınca herkese yayınlanır.${p.onaylayabilir ? `
         <div class="dugmeler"><button type="button" class="kucuk-dugme tehlike" data-duyuru-onay="${p.id}" data-onay="0">✖ Reddet</button><button type="button" class="ana-dugme" data-duyuru-onay="${p.id}" data-onay="1">✔ Onayla ve yayınla</button></div>` : ""}</div>` : ""}
       <div class="paylasim-ust"><span>${kac(p.ekleyen)} · ${tarihSaat(p.created_at)}</span>
@@ -4753,7 +4807,7 @@ ${TG_ADRESI}`;
     // Saha Takip ve Parsel Temsilcileri yok
     const muhasebeci = oturum?.rol === "muhasebe";
     $("#ana-kutular [data-ac=yonetim]").hidden = !programGorur() || muhasebeci;
-    for (const k of ["msporkent", "mrestoran", "mmasraf", "mrutin", "maraclar", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
+    for (const k of ["myksaha", "msporkent", "mrestoran", "mmasraf", "mrutin", "maraclar", "msms", "mmuavin"]) $(`#ana-kutular [data-ac=${k}]`).hidden = !muhasebeci;
     if (muhasebeci) api("arac_liste").then(aracRozeti).catch(() => {});
     // Plaka girişi talebi: yalnızca ortaklar (ve ortak yakınları)
     // Ortaklar (ve yakınları), TG ve YK üyeleri, YK Başkanı. 2026-12-15: programda veri tutulmaz, e-posta uygulaması açılır
@@ -6644,7 +6698,7 @@ ${TG_ADRESI}`;
     const tarihYaz = (x) => x.tarihsiz ? `<span class="mis-tarihsiz">📅 Tarih seçilmedi</span>`
       : `Son gün: <b>${x.son_gun ? (x.son_gun.slice(0, 4) !== v.ay.slice(0, 4) ? new Date(x.son_gun + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "UTC" }) : misGun(x.son_gun)) : "—"}</b>${x.son_gun ? ` · saat ${kac(x.saat || "10:00")}'e kadar` : ""} · ${kac(x.periyot || "Her ay")}${x.onceden > 1 ? ` · ${x.onceden} gün önce hatırlatılır` : ""}`;
     const gecikmis = (x) => !x.yapildi_at && misGeciken.some((g) => g.kod === x.kod && g.anahtar === x.ay);
-    const satir = (x) => duzen && misDuzen === x.kod + "|" + x.ay ? misFormHtml(x.kod) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}${gecikmis(x) ? " gecikti" : ""}">
+    const satir = (x) => duzen && misDuzen === x.kod + "|" + x.ay ? misFormHtml(x.kod) : `<div class="mis-satir${x.yapildi_at ? " yapildi" : ""}${gecikmis(x) ? " gecikti" : ""}" data-v="${kac(x.kod)}">
         ${tus(x)}
         <div class="mis-yazi"><b>${kac(x.ad)}</b><small>${tarihYaz(x)}</small>${durum(x)}</div>
         ${duzen ? `<button type="button" class="mis-duzenle" data-mis-duzenle="${x.kod}|${x.ay}" aria-label="Değiştir" title="Değiştir">✏️</button>
@@ -6797,7 +6851,7 @@ ${TG_ADRESI}`;
     let son = "";
     const liste = v.raporlar.map((r) => {
       const g = gunAdi(r.created_at), baslik = g !== son ? `<h3 class="gs-gun">📅 ${g}</h3>` : ""; son = g;
-      return `${baslik}<div class="kart gs-kart">
+      return `${baslik}<div class="kart gs-kart" data-v="${r.id}">
         <div class="gs-ust"><div><b>${kac(yalinAd(r.ekleyen))}</b> <span class="gs-rol">${GS_ROL[r.rol] || ""}</span><small>🕓 ${new Date(r.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</small></div>
           ${r.silebilir ? `<button type="button" class="mis-sil" data-gs-sil="${r.id}" aria-label="Sil">×</button>` : ""}</div>
         <p class="gs-metin">${kac(r.metin)}</p>

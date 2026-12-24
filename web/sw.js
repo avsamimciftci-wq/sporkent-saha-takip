@@ -1,5 +1,5 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v409";
+const SURUM = "sk-v410";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "acilis.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "gun-sonu-zemin.webp", "harita-zemin.webp", "icons/sk-mavi-192.png"];
 
@@ -127,6 +127,8 @@ self.addEventListener("push", (e) => {
     });
     // Bildirim gelen bölümün tuşu, bölüm açılana kadar kırmızı yanıp söner (uygulama "yeniler" kaydını okur)
     await yeniIsaretle(v.sayfa || (v.kayitId ? "kayit" : ""));
+    // Bildirim hangi işle ilgiliyse o iş, bölüm açılınca içeride kırmızı yanıp söner (2026-12-24)
+    await vurguIsaretle(v.sayfa, v.vurgu);
     await bekleyenVar(true);
     // iPhone ve bilgisayar simgedeki sayÄ±yÄ± kendiliÄŸinden koymaz; bekleyen bildirim kadar yaz
     await sayiyiYaz();
@@ -143,6 +145,20 @@ function yeniIsaretle(k) {
   if (!k) return Promise.resolve();
   yeniSira = yeniSira.then(() => yeniYaz(k), () => yeniYaz(k));
   return yeniSira;
+}
+function vurguIsaretle(k, l) {
+  const temiz = (Array.isArray(l) ? l : []).map(String).filter((x) => /^[\w:.-]{1,60}$/.test(x));
+  if (!k || !temiz.length) return Promise.resolve();
+  yeniSira = yeniSira.then(() => vurguYaz(k, temiz), () => vurguYaz(k, temiz));
+  return yeniSira;
+}
+async function vurguYaz(k, l) {
+  try {
+    const c = await caches.open(DURUM), r = await c.match("vurgular");
+    const o = r ? await r.json().catch(() => ({})) : {};
+    o[k] = [...new Set([...(o[k] || []), ...l])].slice(-50);
+    await c.put("vurgular", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } }));
+  } catch {}
 }
 async function yeniYaz(k) {
   try {

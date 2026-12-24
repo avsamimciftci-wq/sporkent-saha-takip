@@ -7,6 +7,7 @@ import { GUNLUK, HAFTALIK, KONTROL, KALEM_IDLERI } from "./gorev_programi.ts";
 import { PDFDocument, rgb } from "npm:pdf-lib@1.17.1";
 import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 import { raporPdf } from "./faaliyet_raporu.js";
+import { gunSonuPdf } from "./gunsonu_pdf.js";
 import { muavinPdf } from "./muavin_pdf.js";
 import { ROBOTO_KALIN, ROBOTO_NORMAL } from "./fontlar.ts";
 
@@ -43,7 +44,8 @@ const KAPATABILIR: Rol[] = ["baskan", "mudur", "sef"];
 // YK iş emrini verenler: YK Başkanı, yönetim kurulu, muhasebe, müdür (şef veremez, yalnızca görür ve kapatır)
 // Muhasebe Saha Takip ve YK Saha Takip'i görmez (2026-12-09, kullanıcı isteği)
 const YONETIM_ISI_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
-const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef"];
+// 2026-12-24 (YK Başkanı isteği): muhasebe de YK Saha Takip'i görür (iş emri veremez, kapatamaz)
+const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 // Muhasebe bölümü: yalnızca yönetim görür; muhasebe ve YK Başkanı paylaşır
 // Müdür de görür (2026-12-09, kullanıcı isteği): muhasebe tuşlarıyla ilgili bildirimler YK Başkanı, YK üyeleri, muhasebe ve müdüre gider
 const MUHASEBE_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur"];
@@ -192,8 +194,71 @@ async function gunSonuHatirlat() {
   await bildir(GUNSONU_YAZAN, "🌇 Gün Sonu Raporu yazılmadı", "Bugünün gün sonu raporu henüz yazılmadı. Lütfen Gün Sonu Raporu bölümünden bugün yapılan işleri yazın.", { sayfa: "gunsonu" });
   return { gunsonu: "hatırlatıldı" };
 }
+// ---------- Google Drive'a kopya (2026-12-23, YK Başkanı isteği) ----------
+// YK Başkanının Google hesabındaki küçük bir Apps Script betiği PDF'leri "Sporkent Raporları" klasörüne yazar.
+// DRIVE_ADRES: betiğin web uygulaması adresi; DRIVE_SIFRE: betikle paylaşılan parola (ikisi de Supabase gizli ayarlarında)
+const DRIVE_ADRES = Deno.env.get("DRIVE_ADRES") ?? "", DRIVE_SIFRE = Deno.env.get("DRIVE_SIFRE") ?? "";
+const base64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+async function driveKaydet(klasor: string[], ad: string, pdf: Uint8Array) {
+  if (!DRIVE_ADRES || !DRIVE_SIFRE) throw new Error("Drive kurulmadı");
+  const r = await fetch(DRIVE_ADRES, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ sifre: DRIVE_SIFRE, klasor, ad, pdf: base64(pdf) }) });
+  const j = await r.json().catch(() => null);
+  if (!j?.tamam) throw new Error(`Drive: ${j?.hata ?? r.status}`);
+}
+const trGunu = (t: string | number) => new Date((typeof t === "number" ? t : Date.parse(t)) + 3 * 3600e3).toISOString().slice(0, 10);
+const trGunBasi = (gun: string) => new Date(Date.parse(gun + "T00:00:00Z") - 3 * 3600e3).toISOString();
+const sonrakiGun = (gun: string) => new Date(Date.parse(gun + "T00:00:00Z") + 86400e3).toISOString().slice(0, 10);
+// Biten günlerin raporları (bugünden önceki, henüz kaydedilmemiş günler) gün gün PDF olur ve Drive'a gider
+async function gunSonuDriveKaydet() {
+  if (!DRIVE_ADRES) return "kurulmadı";
+  const son = await ayarJson("gunsonu_drive_son");
+  let q = db.from("gun_sonu").select("metin, resimler, ekleyen, rol, created_at, tesekkurler").lt("created_at", trGunBasi(trGunu(Date.now()))).order("created_at");
+  if (son) q = q.gte("created_at", trGunBasi(sonrakiGun(son)));
+  const { data, error } = await q;
+  if (error) throw error;
+  const gunler = new Map<string, any[]>();
+  for (const r of data ?? []) { const g = trGunu(r.created_at); if (!gunler.has(g)) gunler.set(g, []); gunler.get(g)!.push(r); }
+  if (!gunler.size) return 0;
+  const logo = await fetch("https://sporkentisletmekooperatifi.github.io/logo-yatay.png").then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  const foto = (yol: string) => db.storage.from(BUCKET).download(yol).then(async ({ data }) => data ? new Uint8Array(await data.arrayBuffer()) : null);
+  let kaydedilen = 0;
+  for (const [gun, raporlar] of gunler) {
+    const [yil, ay, gn] = gun.split("-");
+    const gunAdi = `${gn}.${ay}.${yil}`;
+    const pdf = await gunSonuPdf({ PDFDocument, rgb, fontkit, fontNormal: ROBOTO_NORMAL(), fontKalin: ROBOTO_KALIN(), logo: logo ? new Uint8Array(logo) : null },
+      { gunAdi, hazirlanma: new Date().toISOString(), raporlar }, foto);
+    await driveKaydet(["Gün Sonu Raporları", `${AY_ADLARI[Number(ay) - 1]} ${yil}`], `${gunAdi} Gün Sonu Raporu.pdf`, pdf);
+    await db.from("ayarlar").upsert({ ad: "gunsonu_drive_son", deger: JSON.stringify(gun) });
+    kaydedilen++;
+  }
+  return kaydedilen;
+}
+// Drive kurulunca ilk kez: depoda duran Saha Takip raporları da Drive'a kopyalanır
+async function sahaRaporlariIlkKopya() {
+  if (!DRIVE_ADRES || await ayarJson("saha_drive_ilk")) return "yok";
+  const { data } = await db.from("faaliyet_raporlari").select("ay, silinecek");
+  let n = 0;
+  for (const r of (data ?? []) as any[]) for (const t of RAPOR_TURLERI) {
+    if (r.silinecek?.[t] === "silindi") continue;
+    let { data: b } = await db.storage.from(BUCKET).download(raporYolu(r.ay, t));
+    if (!b) ({ data: b } = await db.storage.from(BUCKET).download(eskiRaporYolu(r.ay, t)));
+    if (!b) continue;
+    await driveKaydet(["Saha Takip Raporları", r.ay.slice(0, 4)], `${raporAdi(r.ay, t)}.pdf`, new Uint8Array(await b.arrayBuffer()));
+    n++;
+  }
+  await db.from("ayarlar").upsert({ ad: "saha_drive_ilk", deger: JSON.stringify(new Date().toISOString()) });
+  return n;
+}
 async function eskiGunSonuSil() {
-  const { data } = await db.from("gun_sonu").select("id, resimler").lt("created_at", gunSonuSiniri());
+  // Drive kuruluysa henüz Drive'a gitmemiş günün raporu silinmez (Drive bozuksa en çok 7 gün bekler)
+  let sinir = gunSonuSiniri();
+  if (DRIVE_ADRES) {
+    const son = await ayarJson("gunsonu_drive_son");
+    const kayitli = son ? trGunBasi(sonrakiGun(son)) : "";
+    const yedi = new Date(Date.now() - 7 * 86400e3).toISOString();
+    if (kayitli < sinir) sinir = kayitli > yedi ? kayitli : yedi;
+  }
+  const { data } = await db.from("gun_sonu").select("id, resimler").lt("created_at", sinir);
   if (!data?.length) return 0;
   const dosyalar = data.flatMap((x: any) => x.resimler ?? []);
   for (let i = 0; i < dosyalar.length; i += 100) await db.storage.from(BUCKET).remove(dosyalar.slice(i, i + 100)).catch(() => {});
@@ -612,7 +677,7 @@ Verilen duyuru taslağından YALNIZCA şu JSON'u üret:
 
 type Hedef = Rol[] | "hepsi" | { cihaz: string } | { cihazlar: string[] };
 
-async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId?: number; resim?: string | null; sayfa?: string; haric?: string; link?: string; vurgu?: number[] } = {}) {
+async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId?: number; resim?: string | null; sayfa?: string; haric?: string; link?: string; vurgu?: (number | string)[] } = {}) {
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return { hedef: 0, basarili: 0 };
   let q = db.from("abonelikler").select("endpoint, abonelik, rol");
   if (Array.isArray(hedef)) q = q.in("rol", hedef);
@@ -1683,6 +1748,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (rol === "restoran" || rol === "animator") return { kayitlar: [], rol, unvan: (u as any).unvan ?? null, yenilikler: await yenilikBul(u, rol), okunmamis: await okunmamisSay(u).catch(() => null) };
       let q = db.from("kayitlar").select("*").order("created_at", { ascending: false }).limit(300);
       if (!YONETIM_ISI_GOREN.includes(rol)) q = q.eq("gizli", false);
+      if (rol === "muhasebe") q = q.eq("gizli", true); // muhasebe Saha Takip'i görmez, yalnız YK iş emirlerini
       // Onay bekleyen kaydı yazan kişi ve onaylayacak olan görür: ortağın kaydını parsel temsilcisi,
       // diğerlerini YK Başkanı ve yönetim kurulu
       const temsil = await temsilcilikleri(u);
@@ -1757,7 +1823,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         }
       }
       const varsayilan_sure = rol === "baskan" || rol === "yonetim" ? await varsayilanSure() : undefined;
-      return { kayitlar: rol === "muhasebe" ? [] : await fotoUrlleri(kayitlar), rol, unvan: (u as any).unvan ?? null, bekleyen, ykUyeler, varsayilan_sure, cevapKisiler, parsel, bekleyenYakinlar,
+      return { kayitlar: await fotoUrlleri(rol === "muhasebe" ? (kayitlar as any[]).filter((k) => k.gizli) : kayitlar), rol, unvan: (u as any).unvan ?? null, bekleyen, ykUyeler, varsayilan_sure, cevapKisiler, parsel, bekleyenYakinlar,
         yenilikler: await yenilikBul(u, rol).catch(() => []),
         okunmamis: await okunmamisSay(u).catch(() => null),
         sms_bekleyen: SMS_GONDEREN.includes(rol) ? await smsBekleyenSay(rol) : undefined,
@@ -2860,7 +2926,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       const ek = { gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)", video: " (video)" }[tur as "gorsel"];
       // Gönderen YK Başkanı de alır: duyurunun gittiğini kendi telefonunda görür
-      const giden = await duyur("hepsi", stil ? "🖤 Vefat ve Taziye" : `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim });
+      const giden = await duyur("hepsi", stil ? "🖤 Vefat ve Taziye" : `📢 Duyuru${ek}`, (metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim, vurgu: [p.id] });
       return { id: p.id, ...giden };
     }
 
@@ -2874,7 +2940,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         let resim: string | null = null;
         if (x.tur === "gorsel" && x.yol) { const { data: im } = await db.storage.from(BUCKET).createSignedUrl(x.yol, 60 * 60 * 24); resim = im?.signedUrl ?? null; }
         const ek = ({ gorsel: " (görsel)", metin: "", pdf: " (PDF)", excel: " (Excel)", video: " (video)" } as Record<string, string>)[x.tur] ?? "";
-        const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (x.metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim });
+        const giden = await duyur("hepsi", `📢 Duyuru${ek}`, (x.metin || "Duyurular bölümünde yeni bir duyuru var.").replace(/\*\*/g, "").slice(0, 180), { sayfa: "duyuru", resim, vurgu: [x.id] });
         if (x.cihaz) await duyur({ cihaz: x.cihaz }, "✅ Duyurunuz yayınlandı", "Yönetim Kurulu Başkanı duyurunuzu onayladı; herkese bildirildi.", { sayfa: "duyuru" });
         return { tamam: true, ...giden };
       }
@@ -3215,7 +3281,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { error } = await db.from("muhasebe_is_takip").upsert({ ay: String(g.ay), kalem: kod, yapildi_at: g.yapildi ? simdi : null, yapan: g.yapildi ? u.ad : null, updated_at: simdi });
       if (error) throw error;
       // Yapıldı işareti YK Başkanı, YK üyeleri, muhasebe ve müdüre bildirilir (2026-12-09, kullanıcı isteği)
-      if (g.yapildi) await duyur(MIS_GOREN, `✅ Yapıldı: ${k.ad}`.slice(0, 80), `${u.ad} Muhasebe Rutin İşler'de işaretledi.`, { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
+      if (g.yapildi) await duyur(MIS_GOREN, `✅ Yapıldı: ${k.ad}`.slice(0, 80), `${u.ad} Muhasebe Rutin İşler'de işaretledi.`, { sayfa: "muhasebe-rutin", haric: u.cihaz, vurgu: [kod] }).catch(() => {});
       return { tamam: true };
     }
 
@@ -3249,11 +3315,12 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
           if (!d) throw new Hata("İş bulunamadı.", 404);
           return { tamam: true };
         }
-        const { error } = await db.from("muhasebe_kalemleri").insert({ kod: "k" + crypto.randomUUID().slice(0, 8), tur: "rutin", sira: (s?.[0]?.sira ?? 0) + 1, ...alanlar });
+        const yeniKod = "k" + crypto.randomUUID().slice(0, 8);
+        const { error } = await db.from("muhasebe_kalemleri").insert({ kod: yeniKod, tur: "rutin", sira: (s?.[0]?.sira ?? 0) + 1, ...alanlar });
         if (error) throw error;
         const ne = tekrar === "hafta" ? ` · her hafta ${MIS_GUN_ADI[hafta - 1]}` : tekrar === "bir" ? (tarih ? ` · ${tarih.split("-").reverse().join(".")} (bir kez)` : "") : tekrar === "yil" ? ` · her yıl ${tg} ${MIS_AY_ADI[tm! - 1]}`
           : `${tg ? ` · her ayın ${tg}'i` : " · her ay"}${ayDizi ? ` (${ayDizi.map((a) => MIS_AY_ADI[a - 1]).join(", ")})` : ""}`;
-        await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${ne}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz }).catch(() => {});
+        await duyur(MIS_GOREN, "📋 Muhasebe Rutin İşler'e yeni iş", `${ad}${ne}`.slice(0, 180), { sayfa: "muhasebe-rutin", haric: u.cihaz, vurgu: [yeniKod] }).catch(() => {});
         return { tamam: true };
       }
       if (!ad) throw new Hata(tur === "odeme" ? "Ödemenin adını yazın." : "İşi yazın.");
@@ -3386,7 +3453,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       let resim: string | null = null;
       if (resimler.length) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(resimler[0], 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       const kim = ({ mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" } as Record<string, string>)[rol] ?? "";
-      const giden = await duyur(GUNSONU_GOREN, `🌇 Gün Sonu Raporu · ${kim}`, `${u.ad}: ${metin}`.slice(0, 180), { sayfa: "gunsonu", haric: u.cihaz, resim }).catch(() => ({ hedef: 0, basarili: 0 }));
+      const giden = await duyur(GUNSONU_GOREN, `🌇 Gün Sonu Raporu · ${kim}`, `${u.ad}: ${metin}`.slice(0, 180), { sayfa: "gunsonu", haric: u.cihaz, resim, vurgu: [p.id] }).catch(() => ({ hedef: 0, basarili: 0 }));
       return { id: p.id, ...giden };
     }
 
@@ -3458,7 +3525,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ad = { gorsel: "📷 Yeni görsel", metin: "📝 Yeni not", pdf: "📄 Yeni PDF", excel: "📊 Yeni Excel" }[tur as "gorsel"];
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
-      const giden = await duyur(MUHASEBE_GOREN, masraf ? `📋 Aylık Masraflar Listesi paylaşıldı` : `🧾 Muhasebe · ${alt.ad}: ${ad}`, (metin || "Muhasebe bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: masraf ? "masraf" : "muhasebe", resim });
+      const giden = await duyur(MUHASEBE_GOREN, masraf ? `📋 Aylık Masraflar Listesi paylaşıldı` : `🧾 Muhasebe · ${alt.ad}: ${ad}`, (metin || "Muhasebe bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: masraf ? "masraf" : alt === MUHASEBE_ALT.restoran ? "muhasebe-restoran" : "muhasebe", resim, vurgu: [p.id] });
       if (masraf) {
         const { data: tg } = await db.from("uyeler").select("cihaz, rol, unvan").eq("rol", "uye").eq("durum", "onayli").or("unvan.ilike.TG%,unvan.ilike.Denetim%");
         await Promise.all((tg ?? []).filter(tgGibi).map((x: any) => bildir({ cihaz: x.cihaz }, `📋 Aylık Masraflar Listesi paylaşıldı`, metin.slice(0, 180), { sayfa: "masraf" }).catch(() => {})));
@@ -3566,7 +3633,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       let resim: string | null = null;
       if (tur === "gorsel" && yol) { const { data: s } = await db.storage.from(BUCKET).createSignedUrl(yol, 60 * 60 * 24); resim = s?.signedUrl ?? null; }
       // Paylaşan kişi de alır: paylaşımın gittiğini kendi telefonunda görür
-      const giden = await duyur("hepsi", kategori === "menu" ? "🍽️ Restoran menüsü" : `🍽️ Restoran: ${ad}`, (metin || "Restoran bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: "restoran", resim });
+      const giden = await duyur("hepsi", kategori === "menu" ? "🍽️ Restoran menüsü" : `🍽️ Restoran: ${ad}`, (metin || "Restoran bölümünde yeni bir paylaşım var.").slice(0, 180), { sayfa: "restoran", resim, vurgu: [p.id] });
       return { id: p.id, ...giden };
     }
 
@@ -4380,6 +4447,8 @@ async function aylikRaporHazirla(ay: string, bildirimle: boolean) {
     );
     const { error: ye } = await db.storage.from(BUCKET).upload(raporYolu(ay, tur), pdf, { contentType: "application/pdf", upsert: true });
     if (ye) throw ye;
+    // Kopyası YK Başkanının Google Drive'ına (2026-12-23); Drive'a ulaşılamazsa rapor yine hazırlanır
+    if (DRIVE_ADRES) await driveKaydet(["Saha Takip Raporları", String(yil)], `${raporAdi(ay, tur)}.pdf`, pdf).catch((e) => console.error("Drive", String(e)));
   }
   const yol = raporYolu(ay, "tum");
   await db.from("faaliyet_raporlari").upsert({ ay, yol, is_sayisi: hepsi.length, program_sayisi: program?.length ?? 0, olusturma: new Date().toISOString(), silinecek: {} });
@@ -4477,7 +4546,7 @@ async function misGecikmeBildir() {
   const { error } = await db.from("muhasebe_is_takip").upsert(yapilmayan.map((o) => ({ ay: o.anahtar, kalem: o.kod, gecikme_at: an, updated_at: an })));
   if (error) throw error;
   await bildir(MIS_GOREN, yapilmayan.length === 1 ? `⚠ Yapılmadı: ${yapilmayan[0].ad}`.slice(0, 80) : `⚠ ${yapilmayan.length} rutin iş yapılmadı`,
-    `${yapilmayan.map((o) => `• ${o.ad} (bugün saat ${o.saat || MIS_VARSAYILAN_SAAT}'e kadar)`).join("\n")}\nMuhasebe Rutin İşler'de “yapıldı” işaretlenmedi. ${simdi >= "16:00" ? "Bugünkü son hatırlatma." : "Yapılmazsa saat 16:00'da yeniden hatırlatılır."}`.slice(0, 400), { sayfa: "muhasebe-rutin" });
+    `${yapilmayan.map((o) => `• ${o.ad} (bugün saat ${o.saat || MIS_VARSAYILAN_SAAT}'e kadar)`).join("\n")}\nMuhasebe Rutin İşler'de “yapıldı” işaretlenmedi. ${simdi >= "16:00" ? "Bugünkü son hatırlatma." : "Yapılmazsa saat 16:00'da yeniden hatırlatılır."}`.slice(0, 400), { sayfa: "muhasebe-rutin", vurgu: yapilmayan.map((o: any) => o.kod) });
   return { rutin_gecikme: yapilmayan.length };
 }
 // Süresi geçip "yapıldı" işaretlenmemiş işler (bu ay ve geçen ay): ana ekrandaki tuşlar yapılana kadar kırmızı yanıp söner, ses çalar
@@ -4507,7 +4576,7 @@ async function misOdemeHatirlat() {
   const tarih = (t: string) => new Date(t + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
   const ne = (o: { son_gun: string }) => { const n = Math.round((Date.parse(o.son_gun) - Date.parse(bugun)) / 864e5); return n <= 0 ? "Bugün" : n === 1 ? "Yarın" : `${n} gün sonra`; };
   await bildir(MIS_GOREN, gidecek.length === 1 ? `⏰ ${ne(gidecek[0])} son gün: ${gidecek[0].ad}` : `⏰ Yaklaşan son günler: ${gidecek.length} rutin iş`,
-    `${gidecek.map((o) => `• ${o.ad}: ${tarih(o.son_gun)} (${ne(o).toLocaleLowerCase("tr-TR")})`).join("\n")}\nYapılınca muhasebe ya da müdür Muhasebe Rutin İşler'de işaretler.`, { sayfa: "muhasebe-rutin" });
+    `${gidecek.map((o) => `• ${o.ad}: ${tarih(o.son_gun)} (${ne(o).toLocaleLowerCase("tr-TR")})`).join("\n")}\nYapılınca muhasebe ya da müdür Muhasebe Rutin İşler'de işaretler.`, { sayfa: "muhasebe-rutin", vurgu: gidecek.map((o: any) => o.kod) });
   const simdi = new Date().toISOString();
   await db.from("muhasebe_is_takip").upsert(gidecek.map((o) => { const d = durum.get(o.ay + "|" + o.kod); return { ay: o.ay, kalem: o.kod, hatirlatildi_at: simdi, yapildi_at: d?.yapildi_at ?? null, yapan: d?.yapan ?? null, updated_at: simdi }; }));
   return { odeme_hatirlatma: gidecek.length };
@@ -4818,8 +4887,10 @@ Deno.serve(async (req) => {
       const hatirlatma = await misOdemeHatirlat().catch((e) => ({ hata: String(e) }));
       const silinen = await bakilanlariSil().catch((e) => ({ hata: String(e) }));
       const gunsonu = await gunSonuHatirlat().catch((e) => ({ hata: String(e) }));
+      const gunsonu_drive = await gunSonuDriveKaydet().catch((e) => ({ hata: String(e) }));
+      const saha_drive = await sahaRaporlariIlkKopya().catch((e) => ({ hata: String(e) }));
       const gunsonu_silinen = await eskiGunSonuSil().catch((e) => ({ hata: String(e) }));
-      return yanit({ gecikme, hatirlatma, silinen, gunsonu, gunsonu_silinen });
+      return yanit({ gecikme, hatirlatma, silinen, gunsonu, gunsonu_drive, saha_drive, gunsonu_silinen });
     }
     if (g.eylem === "gorev_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
