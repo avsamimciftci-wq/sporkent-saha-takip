@@ -1,12 +1,13 @@
 ﻿// Bildirimleri gÃ¶sterir ve uygulama kabuÄŸunu Ã¶nbellekte tutar.
-const SURUM = "sk-v411";
+const SURUM = "sk-v412";
 const DURUM = "sk-durum"; // sÃ¼rÃ¼mden baÄŸÄ±msÄ±z kÃ¼Ã§Ã¼k kayÄ±t: temizlenmemiÅŸ bildirim var mÄ±
 const KABUK = ["./", "index.html", "style.css", "app.js", "acilis.js", "config.js", "manifest.json", "logo.png", "logo-yatay.png", "yk-uyeler.webp", "gun-sonu-zemin.webp", "harita-zemin.webp", "icons/sk-mavi-192.png"];
 
 // Resimler telefona bir kez iner (2026-12-16): aylık indirme hakkı boşa gitmesin. Dosya adı hiç değişmediği için kopya hep günceldir.
-// Yalnız herkesin gördüğü bölümler saklanır; sohbet, muhasebe, Saha Takip ve Günlük Kontrol resimleri saklanmaz.
-const RESIM = "sk-resim", RESIM_GUN = 30, RESIM_ADET = 150;
-const RESIM_YOL = /^\/storage\/v1\/object\/sign\/fotograflar\/(duyuru|restoran|yasam|aidat|personel|ykiletisim|temsilci|sokak|belge|gunsonu)\/[0-9a-f-]+\.jpg$/;
+// Yalnız herkesin gördüğü bölümler saklanır; sohbet, muhasebe ve Günlük Kontrol resimleri saklanmaz.
+// 2026-12-24 (YK Başkanı kararı, 400 kişiye hazırlık): Saha Takip resimleri (gün klasörleri) de saklanır.
+const RESIM = "sk-resim", RESIM_GUN = 30, RESIM_ADET = 300;
+const RESIM_YOL = /^\/storage\/v1\/object\/sign\/fotograflar\/(duyuru|restoran|yasam|aidat|personel|ykiletisim|temsilci|sokak|belge|gunsonu|\d{4}-\d{2}-\d{2})\/[0-9a-f-]+\.jpg$/;
 const resimMi = (url) => url.hostname.endsWith(".supabase.co") && RESIM_YOL.test(url.pathname);
 const inenler = new Map(); // aynı resim aynı anda iki kez inmesin
 const resimEski = (r) => Date.now() - Number(r.headers.get("X-An") || 0) > RESIM_GUN * 864e5;

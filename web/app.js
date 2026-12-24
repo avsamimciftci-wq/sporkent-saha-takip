@@ -477,13 +477,27 @@
   const muavinYeni = () => !!muavinSon && sakla.al("sk_muavin_gordum") !== muavinSon;
   let hesapOzetiVar = !!sakla.al("sk_hesap_ozeti"); // YK Başkanı, YK, TG, Denetim Kurulu: adı ortak listesinde varsa
   let varsSure = null; // yeni işlerin yapılma süresi (YK Başkanı ve yönetim kurulu görür)
+  // 400 kişiye hazırlık (2026-12-24): sunucu her yenilemede resimlere yeni imzalı adres verir; adres değişince telefon
+  // resmi baştan indirir. Aynı resmin adresi 5 saat (adres 6 saat geçerli) boyunca aynı tutulur.
+  const fotoAdres = new Map();
+  function fotoAdresiKoru(liste) {
+    const simdi = Date.now();
+    for (const k of liste) for (const [yol, url] of [["foto_once", "foto_once_url"], ["foto_sonra", "foto_sonra_url"]]) {
+      if (!k[yol] || !k[url]) continue;
+      const eski = fotoAdres.get(k[yol]);
+      if (eski && simdi - eski.at < 5 * 3600e3) k[url] = eski.url; else fotoAdres.set(k[yol], { url: k[url], at: simdi });
+    }
+    return liste;
+  }
+  // Liste aynıysa yeniden çizilmez (resimler yeniden yüklenmez)
+  function htmlKoy(el, html) { if (el.__html !== html) { el.innerHTML = html; el.__html = html; } }
   async function yenile() {
     // Ekran kapalıyken (arka planda) gelen bildirimde tazeleme yapılmaz: dönünce zaten tazelenir
     if (!onayli() || document.hidden) return;
     try {
       const r = await api("liste", sakla.al("sk_yenilik") && sakla.al("sk_yenilik_kim") === oturum.ad ? {} : { ilk: true });
       gordum = r.gordum || gordum;
-      kayitlar = r.kayitlar || [];
+      kayitlar = fotoAdresiKoru(r.kayitlar || []);
       ykUyeler = r.ykUyeler || [];
       if (r.varsayilan_sure) varsSure = r.varsayilan_sure;
       cevapKisiler = r.cevapKisiler || [];
@@ -801,7 +815,7 @@
     const gorunen = siraya(genel
       .filter((k) => (filtre === "onay" ? benOnaylarim(k) : filtre === "tamam" ? k.durum === "tamam" : k.durum !== "tamam" && listede(k))), filtre);
 
-    $("#liste").innerHTML = gorunen.length ? gorunen.map(satirHtml).join("") : `<p class="bos">${filtre === "tamam" ? "Henüz yapılan iş yok." : filtre === "onay" ? "Onay bekleyen kayıt yok." : "Henüz yapılmayan iş yok. 👍"}</p>`;
+    htmlKoy($("#liste"), gorunen.length ? gorunen.map(satirHtml).join("") : `<p class="bos">${filtre === "tamam" ? "Henüz yapılan iş yok." : filtre === "onay" ? "Onay bekleyen kayıt yok." : "Henüz yapılmayan iş yok. 👍"}</p>`);
     if (!$("#ekran-yksaha").hidden) ykSahaCiz();
     const ykAcik = kayitlar.filter((k) => k.gizli && k.durum !== "tamam").length;
     // Süresi geçen iş varsa ana ekrandaki Saha Takip tuşu ve Yönetim Kurulu içindeki YK Saha Takip tuşu (ve onu açan Yönetim Kurulu tuşu)
@@ -864,8 +878,8 @@
     $("#yk-gecikme").textContent = `⚠ ${geciken} iş süresi içinde yapılmadı`;
     $("#yk-yeni").hidden = !yonetimIsiGirebilir();
     const gorunen = siraya(yk.filter((k) => (ykFiltre === "tamam" ? k.durum === "tamam" : k.durum !== "tamam")), ykFiltre);
-    $("#yk-liste").innerHTML = gorunen.length ? gorunen.map(satirHtml).join("")
-      : `<p class="bos">${ykFiltre === "tamam" ? "Henüz yapılan iş emri yok." : "Yapılmayan iş emri yok. 👍"}</p>`;
+    htmlKoy($("#yk-liste"), gorunen.length ? gorunen.map(satirHtml).join("")
+      : `<p class="bos">${ykFiltre === "tamam" ? "Henüz yapılan iş emri yok." : "Yapılmayan iş emri yok. 👍"}</p>`);
   }
   $("#ekran-yksaha").addEventListener("click", (e) => {
     const f = e.target.closest("[data-yk-filtre]");
@@ -8531,7 +8545,7 @@ ${TG_ADRESI}`;
   for (const olay of ["pageshow", "focus"]) {
     window.addEventListener(olay, () => { if (!document.hidden && onayli()) bildirimleriTemizle(); });
   }
-  setInterval(() => { if (!document.hidden && onayli()) yenile(); }, 20000);
+  setInterval(() => { if (!document.hidden && onayli()) yenile(); }, 60000); // 400 kişiye hazırlık: 20 sn → 60 sn (bildirim gelince zaten tazelenir)
 
   basla();
 })();

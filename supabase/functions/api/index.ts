@@ -690,7 +690,10 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
   const mesaj = JSON.stringify({ baslik, govde, kayitId: ek.kayitId, resim: ek.resim ?? undefined, sayfa: ek.sayfa, link: ek.link, vurgu: ek.vurgu?.slice(0, 30) });
   const hatalar: unknown[] = [];
   let basarili = 0;
-  await Promise.all((data ?? []).map(async (a: any) => {
+  // 400 kişiye hazırlık (2026-12-24): hepsine aynı anda değil, 50'şer kişilik gruplar halinde gönderilir
+  const liste = (data ?? []) as any[];
+  const gonder = async () => {
+  for (let i = 0; i < liste.length; i += 50) await Promise.all(liste.slice(i, i + 50).map(async (a: any) => {
     try {
       // urgency: high → Android telefonu uykudayken de hemen uyandırır
       await webpush.sendNotification(a.abonelik, mesaj, { TTL: 60 * 60 * 24, urgency: "high" });
@@ -703,9 +706,17 @@ async function bildir(hedef: Hedef, baslik: string, govde: string, ek: { kayitId
       }
     }
   }));
-  const sonuc = { hedef: (data ?? []).length, basarili };
+  const sonuc = { hedef: liste.length, basarili };
   await db.from("bildirim_gunlugu").insert({ baslik, ...sonuc, hatalar: hatalar.length ? hatalar : null });
   return sonuc;
+  };
+  // Herkese giden bildirimde (duyuru, Saha Takip, restoran) işlemi yapan kişi gönderimin bitmesini beklemez
+  const er = (globalThis as any).EdgeRuntime;
+  if (hedef === "hepsi" && liste.length > 50 && er?.waitUntil) {
+    er.waitUntil(gonder().catch((e) => console.error("bildir", String(e))));
+    return { hedef: liste.length, basarili: 0 };
+  }
+  return await gonder();
 }
 
 // ---------- SMS ile doğrulama (ortak kaydı ve Hesap Özeti) ----------
