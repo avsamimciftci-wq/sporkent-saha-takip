@@ -1117,8 +1117,9 @@
       try {
         await api("kayit_sil", { id: k.id });
         kayitlar = kayitlar.filter((x) => x.id !== k.id);
-        history.replaceState(null, "", location.pathname);
-        goster("liste"); listeCiz();
+        // YK iş emri silinince YK Saha Takip listesine dönülür (2026-12-24, YK Başkanı isteği)
+        if (k.gizli && programGorur()) ykSahaAc();
+        else { history.replaceState(null, "", location.pathname); goster("liste"); listeCiz(); }
         mesaj("Kayıt silindi.");
       } catch (err) { mesaj(err.message); e.target.disabled = false; }
     });
