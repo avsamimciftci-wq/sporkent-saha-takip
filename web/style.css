@@ -1419,6 +1419,8 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .ak-masraf { background: linear-gradient(145deg, #c07a2c, #8a4f12); }
 .ana-kutu.ak-masraf { background: #f3dcc4; color: #6b3507; border: 1.5px solid #6b350733; }
 .ana-kutu.ak-tg { background: #d6e4f0; color: #1d3f6e; border: 1.5px solid #1d3f6e33; }
+/* Temsilciler Grubu tuşundaki yaklaşan toplantı yazısı: hemen görülsün diye sarı zemin, koyu kırmızı yazı (2026-12-25) */
+.ana-kutu small.toplanti-yazi, #ekran-ana .ana-kutu small.toplanti-yazi { background: #ffd60a; color: #8a1010; font-weight: 800; border: 1.5px solid #8a101055; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
 .ana-kutu.ak-toplanti { background: #dff2e1; color: #1b5e20; border: 1.5px solid #1b5e2033; }
 .toplanti-baslik { margin: 18px 4px 8px; font-size: 19px; }
 .toplanti-kart { margin-bottom: 10px; }

@@ -6310,9 +6310,10 @@ ${TG_ADRESI}`;
   const tDurum = (t) => { if (t.bitti_at) return "gecmis"; const f = new Date(t.zaman).getTime() - Date.now(); return f > 0 ? "yaklasan" : f > -3 * 3600000 ? "simdi" : "gecmis"; };
   function toplantiRozeti() {
     const yak = (toplantiVeri?.toplantilar || []).filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
-    for (const s of document.querySelectorAll(".ak-toplanti small")) s.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Şu an" : tKisa(yak.zaman)) : "";
+    for (const s of document.querySelectorAll(".ak-toplanti small")) { s.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Şu an" : tKisa(yak.zaman)) : ""; s.classList.toggle("toplanti-yazi", !!yak); }
     // YK Başkanı ve YK üyeleri: ana ekrandaki Temsilciler Grubu tuşunda yaklaşan toplantı yazar
-    const tgK = $("#ana-kutular [data-ac=tg] small"); if (tgK) tgK.textContent = yak ? "🎥 " + (tDurum(yak) === "simdi" ? "Toplantı şu an" : tKisa(yak.zaman)) : "";
+    const tgK = $("#ana-kutular [data-ac=tg] small"); if (tgK) { tgK.textContent = yak ? "🎥 " + (tDurum(yak) === "simdi" ? "Toplantı şu an" : tKisa(yak.zaman)) : "";
+      tgK.classList.toggle("toplanti-yazi", !!yak); } // 2026-12-25 (YK Başkanı isteği): toplantı yazısı göze çarpan renkte
   }
   async function toplantiAc() {
     if (!toplantiGorur()) return anaAc();
