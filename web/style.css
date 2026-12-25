@@ -1216,6 +1216,7 @@ body.kilitli { overflow: hidden; }
 .uye-sekme small { font-size: 14px; font-weight: 700; background: rgba(0,0,0,.07); border-radius: 99px; padding: 1px 10px; }
 .uye-sekme small:empty { display: none; }
 .uye-sekme.sekme-onay { background: #e5c1a9; color: #753910; }
+.uye-sekme.sekme-sms { background: #fde2c8; color: #7a3500; }
 .uye-sekme.sekme-grup { background: #b0cdc2; color: #1a4c3c; }
 .uye-sekme.sekme-cikan { background: #e2b9b5; color: #79251f; }
 .uye-sekme.sekme-kisisel { background: #cbb9d9; color: #4d2468; }

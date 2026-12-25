@@ -131,7 +131,8 @@
   function smsRozet() {
     const n = smsYanar();
     for (const el of [$("#smskod-ac"), $("#ana-kutular [data-ac=msms]")]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
-    const yk = $(YK); if (yk) { if (n || ykYanarSay || misGeciken.length) rozetYanar.add(yk); else rozetYanar.delete(yk); }
+    // 2026-12-25: YK Başkanında SMS Giriş Kodları Üyeler ve Davet'in içinde; Yönetim Kurulu tuşunu artık SMS yakmaz
+    const yk = $(YK); if (yk) { if (ykYanarSay || misGeciken.length) rozetYanar.add(yk); else rozetYanar.delete(yk); }
     kutuYanipSon();
   } // süresi geçen iş sayısı (Saha Takip / YK iş emirleri)
   let yeniler = {};
@@ -156,7 +157,7 @@
     muhasebe: { e: ["muhasebe:sporkent"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#ana-kutular [data-ac=msporkent]", "[data-muhasebe-alt=sporkent]"] },
     "muhasebe-restoran": { e: ["muhasebe:restoran"], k: [YK, "#muhasebe-ac", "#m-restoran-ac", "#ana-kutular [data-ac=mrestoran]", "[data-muhasebe-alt=restoran]"] },
     program: { e: ["program"], k: [YK, "#program-ac"] },
-    smskod: { e: ["smskod"], k: [YK, "#smskod-ac", "#ana-kutular [data-ac=msms]"] },
+    smskod: { e: ["smskod"], k: ["#ana-kutular [data-ac=uyeler]", "[data-uye-sms]", "#smskod-ac", "#ana-kutular [data-ac=msms]"] },
     faaliyet: { e: ["faaliyet"], k: [YK, "#faaliyet-ac"] },
     uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
     kayit: { e: ["liste", "detay", "yksaha"], k: ["#ana-kutular [data-ac=saha]", "#yksaha-ac", "#ana-kutular [data-ac=myksaha]"] },
@@ -203,7 +204,8 @@
     for (const [s, v] of Object.entries(YENI)) if (yeniler[s]) for (const q of v.k) sorgu(q, YENI_AD[s]);
     // Yönetim Kurulu tuşunu yakan diğer nedenler
     const ykEl = $(YK);
-    if (ykEl && rozetYanar.has(ykEl)) { if (smsYanar()) ekle(ykEl, "SMS Giriş Kodları"); if (ykYanarSay) ekle(ykEl, "YK Saha Takip"); }
+    if (smsYanar() && oturum?.rol === "baskan") sorgu("#ana-kutular [data-ac=uyeler], [data-uye-sms]", null); // sayısı tuşta zaten yazar
+    if (ykEl && rozetYanar.has(ykEl)) { if (ykYanarSay) ekle(ykEl, "YK Saha Takip"); }
     for (const el of document.querySelectorAll(".yeni-bildirim")) if (!yanan.has(el)) el.classList.remove("yeni-bildirim");
     for (const el of yanan) el.classList.add("yeni-bildirim");
     // Neden yazısı
@@ -826,7 +828,7 @@
     const sahaKutu = $("#ana-kutular [data-ac=saha]"), ykSahaKutu = $("#yksaha-ac"), ykAnaKutu = $(YK), mYkSaha = $("#ana-kutular [data-ac=myksaha]");
     // YK Saha Takip: yalnız süresi geçen iş emri varsa, yapılana ya da tarihi değiştirilene kadar yanıp söner (2026-12-12, kullanıcı kararı)
     const ykYanar = ykYanarSay = ykGeciken;
-    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [mYkSaha, ykYanar], [ykAnaKutu, ykYanar + smsYanar() + misGeciken.length]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
+    for (const [el, n] of [[sahaKutu, sahaGeciken], [ykSahaKutu, ykYanar], [mYkSaha, ykYanar], [ykAnaKutu, ykYanar + misGeciken.length]]) if (el) { if (n) rozetYanar.add(el); else rozetYanar.delete(el); }
     kutuYanipSon();
     $("#yksaha-sayi").textContent = ykGeciken ? `⚠ ${ykGeciken} iş süresi içinde yapılmadı` : "";
     if (mYkSaha) mYkSaha.querySelector("small").textContent = $("#yksaha-sayi").textContent;
@@ -2142,6 +2144,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       const [{ uyeler }, { kodlar, varsayilan_sure }, { tg }, ay] = await Promise.all([api("uye_listesi"), api("kodlar"), api("tg_listesi"), api("yonetici_ayarlari").catch(() => ({}))]);
       ayarlar = ay || {};
       yonetimCiz(uyeler, kodlar, varsayilan_sure, tg);
+      kutuYanipSon();
     } catch (e) { $("#yonetim").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
 
@@ -2245,7 +2248,9 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     const sayilar = { onay: bekleyen.length, grup: grupSayisi, cikan: cikan.length, giris: "", ayar: "", davet: "", pc: "", bagla: "" };
     $("#yonetim").innerHTML = `
       <div class="uye-sekmeler" role="group" aria-label="Bölümler">
-        ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`).join("")}
+        ${UYE_BOLUMLER.map(([k, e, ad]) => `<button type="button" class="uye-sekme sekme-${k}${k === "onay" && bekleyen.length ? " dikkat" : ""}" data-uye-bolum="${k}" aria-expanded="false"><span>${e}</span><b>${ad}</b><small>${sayilar[k] === "" ? "" : k === "grup" ? `${sayilar[k]} / ${MAKS_UYE}` : sayilar[k]}</small><i class="uye-ok" aria-hidden="true">▾</i></button>`
+          // 2026-12-25 (YK Başkanı isteği): SMS Giriş Kodları Yönetim Kurulu'ndan buraya, Onay Bekleyenler'in yanına taşındı
+          + (k === "onay" ? `<button type="button" class="uye-sekme sekme-sms${smsBekleyen ? " dikkat" : ""}" data-uye-sms><span>📩</span><b>SMS Giriş Kodları</b><small>${smsBekleyen ? `${smsBekleyen} kişi bekliyor` : ""}</small></button>` : "")).join("")}
       </div>
       <div id="uye-depo" hidden>
 
@@ -2431,6 +2436,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
     uyeBolumGoster(uyeBolum === undefined ? (bekleyen.length ? "onay" : null) : uyeBolum);
   }
   $("#yonetim").addEventListener("click", (e) => {
+    if (e.target.closest("[data-uye-sms]")) { history.pushState({ yk: 1 }, "", "#smskod"); return smsKodlariAc(); }
     const b = e.target.closest("[data-uye-bolum]"); if (!b) return;
     uyeBolumGoster(uyeBolum === b.dataset.uyeBolum ? null : b.dataset.uyeBolum);
     if (uyeBolum) b.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -3414,7 +3420,8 @@ ${TG_ADRESI}`;
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-geri-yksaha]")) return ykSahaAc();
     if (!e.target.closest("[data-geri-yk]")) return;
-    if (history.state?.yk || history.state?.ayarlar) history.back(); else if (oturum?.rol === "muhasebe") anaAc(); else yonetimIsleriAc(); // muhasebenin tuşları ana ekranda
+    if (history.state?.yk || history.state?.ayarlar) history.back(); else if (oturum?.rol === "muhasebe") anaAc();
+    else if (oturum?.rol === "baskan" && !$("#ekran-smskod").hidden) yonetimAc("uyeler"); else yonetimIsleriAc(); // muhasebenin tuşları ana ekranda
   });
 
   $("#yonetim").addEventListener("click", (e) => {
@@ -4691,7 +4698,7 @@ ${TG_ADRESI}`;
     $("#muavinler-ac").hidden = !MUAVIN_GOREN.includes(oturum?.rol);
     $("#mistakip-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
     $("#araclar-ac").hidden = !MIS_GOREN.includes(oturum?.rol);
-    $("#smskod-ac").hidden = !["muhasebe", "baskan"].includes(oturum?.rol);
+    $("#smskod-ac").hidden = oturum?.rol !== "muhasebe"; // YK Başkanında Üyeler ve Davet'in içinde (2026-12-25)
     $("#taziye-ac").hidden = oturum?.rol !== "baskan";
     // Gün Sonu Raporu Yönetim Kurulu tuşunun içinde (2026-12-23, YK Başkanı isteği); muhasebede ana sayfada kalır
     $("#gunsonu-ac").hidden = !GUNSONU_GOREN.includes(oturum?.rol) || muhasebeci;
@@ -4948,7 +4955,8 @@ ${TG_ADRESI}`;
     $("#ana-kutular [data-ac=saha] small").textContent = "";
     // Muhasebe ve YK Başkanı: SMS kodu bekleyen ortak varsa Yönetim Kurulu tuşunda yazar
     if (smsBekleyen && muhasebeci) $("#ana-kutular [data-ac=msms] small").textContent = `${smsBekleyen} kişi bekliyor`;
-    if (smsBekleyen && ["muhasebe", "baskan"].includes(oturum?.rol)) { const k = $("#ana-kutular [data-ac=yonetim] small"); if (k) k.textContent = `📩 ${smsBekleyen} SMS kodu bekliyor`; }
+    // 2026-12-25: YK Başkanında SMS Giriş Kodları Üyeler ve Davet'in içinde; bekleyen sayısı o tuşta yazar
+    if (smsBekleyen && oturum?.rol === "baskan") { const k = $("#ana-kutular [data-ac=uyeler] small"); if (k) k.textContent = [k.textContent, `📩 ${smsBekleyen} SMS kodu bekliyor`].filter(Boolean).join(" · "); }
     // Onayımı bekleyen kayıt (parsel temsilcisi / yönetim) varsa Saha Takip düğmesinde yazsın
     // Temsilcinin onayına düşen kayıtlar "Saha Takip Onayları" tuşunda yazar; Saha Takip tuşunda tekrar yazmaz
     const onayimda = kayitlar.filter((k) => benOnaylarim(k) && !(parsel?.temsilcilik && k.temsilci_id)).length;
