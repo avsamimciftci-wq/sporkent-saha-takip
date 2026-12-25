@@ -4948,8 +4948,9 @@ Deno.serve(async (req) => {
     }
     if (g.eylem === "toplanti_hatirlat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
-      const [t, b, so, duy] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), eskiPaylasimlariSil().then((silinen) => ({ silinen })).catch((e) => ({ hata: String(e) }))]);
-      return yanit({ ...t, basvuru: b, sohbet: so, duyuru: duy }); // YK Toplantıları hatırlatması 2026-12-22 kaldırıldı
+      // 2026-12-25 (YK Başkanı isteği): bitirilmeyen devriye, kimse ekranı açmasa da 5 dakikada bir denetlenip kapanır; bildirim gecikmez
+      const [t, b, so, duy, dev] = await Promise.all([toplantiHatirlat(), basvuruGecikme().catch((e) => ({ hata: String(e) })), sohbetTemizle().catch((e) => ({ hata: String(e) })), eskiPaylasimlariSil().then((silinen) => ({ silinen })).catch((e) => ({ hata: String(e) })), acikTurlariKapat().then(() => "tamam").catch((e) => ({ hata: String(e) }))]);
+      return yanit({ ...t, basvuru: b, sohbet: so, duyuru: duy, devriye: dev }); // YK Toplantıları hatırlatması 2026-12-22 kaldırıldı
     }
     if (g.eylem === "rutin_saat") {
       if (!CRON_ANAHTARI || !esitMi(String(g.cron ?? ""), CRON_ANAHTARI)) throw new Hata("Yetkisiz.", 401);
