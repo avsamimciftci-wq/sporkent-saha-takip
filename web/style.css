@@ -1673,6 +1673,14 @@ dt.yapildi-not { color: #1565c0; font-weight: 700; }
 .sms-gonder { display: block; text-align: center; text-decoration: none; margin: 6px 0; }
 .sms-gecmis { margin-top: 12px; } .sms-gecmis-satir { font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--cizgi); }
 .sms-mesai { background: #eef3fb; color: #1f3a5f; border-radius: 12px; padding: 10px 12px; font-size: 15px !important; }
+.engelle-dugme { background: #5b1a1a !important; color: #fff !important; }
+.engelle-tam { display: block; width: 100%; margin-top: 8px; }
+.sms-engel { margin-top: 16px; border-left: 6px solid #5b1a1a; }
+.sms-engel h3 { margin: 0 0 6px; font-size: 19px; }
+.engel-ekle { display: flex; gap: 8px; margin: 8px 0 10px; }
+.engel-ekle input { flex: 1; min-width: 0; font-size: 18px; padding: 8px 10px; }
+.sms-engel-satir { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--cizgi); font-size: 16px; }
+.sms-engel-satir small { display: block; }
 .sms-uyari { background: #fdecea; color: #8e1b1b; border-radius: 10px; padding: 8px 10px; font-size: 15px; margin: 6px 0; }
 
 /* ================= Telefona sığan alt sayfalar (iPhone ve Android, küçük ekran dahil) ================= */

@@ -584,6 +584,18 @@ async function hizmetEngelliler(): Promise<Record<string, { tarih: string; isare
   const { data } = await db.from("ayarlar").select("deger").eq("ad", "hizmet_engelli").maybeSingle();
   try { const x = JSON.parse(String(data?.deger ?? "{}")); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch { return {}; }
 }
+// Katılım engeli (2026-12-25): YK Başkanının programa almak istemediği ortaklar. Ortak numarası ve başvurduğu telefon
+// engellenir; yeni katılım durur, talep YK Başkanına hiç gelmez. Bu numarayla zaten içeride olana dokunulmaz.
+const KATILIM_ENGEL_MESAJ = "Bu ortak numarasıyla Sporkent Asistan'a katılım şu an açık değil. Bilgi için kooperatif yönetimiyle görüşün.";
+async function katilimEngelleri(): Promise<{ ortaklar: Record<string, { tarih: string; isaretleyen: string; ad?: string | null }>; cihazlar: Record<string, string> }> {
+  const x = await ayarJson("katilim_engelli");
+  const nesne = (y: any) => (y && typeof y === "object" && !Array.isArray(y) ? y : {});
+  return { ortaklar: nesne(x?.ortaklar), cihazlar: nesne(x?.cihazlar) };
+}
+async function katilimEngelYaz(e: { ortaklar: Record<string, any>; cihazlar: Record<string, string> }) {
+  const { error } = await db.from("ayarlar").upsert({ ad: "katilim_engelli", deger: JSON.stringify(e) });
+  if (error) throw error;
+}
 // YK / TG / personel kartlarındaki telefon (2026-12-01: yurtdışı numara da kabul edilir, "+491636288868" olarak saklanır).
 // Türkiye numarası "05321234567"; başında + ya da 00 olan, ya da 11-15 haneli ve 0 ile başlamayan numara yurtdışı sayılır.
 function kartTelefonu(ham: unknown) {
@@ -1600,6 +1612,12 @@ async function ortakKayit(g: any) {
   if (kodlu) throw new Hata(`${kodlu.unvan} olarak YK Başkanının size gönderdiği özel davet linkiyle girmelisiniz. Link elinizde yoksa YK Başkanından isteyin.`, 403);
 
   const { data: var_ } = await db.from("uyeler").select("*").eq("cihaz", cihaz).maybeSingle();
+  {
+    // Katılım engeli: engelli ortak numarası (ortak ya da yakını) ya da engelli telefon katılamaz; zaten içeride olan etkilenmez
+    const e = await katilimEngelleri();
+    const icerde = var_?.durum === "onayli" && var_.ortak_no === no;
+    if ((e.ortaklar[String(no)] || e.cihazlar[cihaz]) && !icerde) throw new Hata(KATILIM_ENGEL_MESAJ, 403);
+  }
   // Erişimi kaldırılmış telefon da yeniden başvurabilir: kayıt baştan onay bekler.
   // Aynı telefon aynı bilgilerle yeniden kayıt olursa durumu korunur; bilgi değişirse yeniden onay bekler
   const ayni = var_ && var_.durum !== "cikarildi" && var_.rol === "uye" && var_.ortak_no === no && var_.ad === ad && var_.telefon === telefon
@@ -3861,9 +3879,12 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const { data, error } = await q1;
       if (error) throw error;
       const { data: son } = await q2;
-      return { gonderebilir: SMS_GONDEREN.includes(rol),
+      const engel = await katilimEngelleri();
+      const engelliler = rol === "baskan" ? Object.entries(engel.ortaklar).map(([no, x]) => ({ no: Number(no), ad: x.ad ?? null, tarih: x.tarih, isaretleyen: x.isaretleyen }))
+        .sort((a, b) => a.no - b.no) : undefined;
+      return { gonderebilir: SMS_GONDEREN.includes(rol), engelliler,
         // Süresi dolan ya da çok yanlış denenen istek listede durmaz; kişi "Yeni kod iste"ye basınca yeni istek olarak gelir
-        bekleyenler: (data ?? []).filter((x: any) => !smsDustu(x)).map(({ kod_ozet, cihaz: _c, ...x }: any) => ({ ...x, gonderildi: !!kod_ozet, son: smsSonu(x) })),
+        bekleyenler: (data ?? []).filter((x: any) => !smsDustu(x) && !(x.amac === "kayit" && (engel.ortaklar[String(x.ortak_no)] || engel.cihazlar[x.cihaz]))).map(({ kod_ozet, cihaz: _c, ...x }: any) => ({ ...x, gonderildi: !!kod_ozet, son: smsSonu(x) })),
         dogrulananlar: son ?? [],
       };
     }
@@ -3888,6 +3909,44 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       await db.from("sms_dogrulama").delete().eq("id", t.id);
       // Kayıt talebi reddedilince bekleyen telefon silinir (gerçek ortak yeniden başvurabilir)
       if (t.amac === "kayit") await db.from("uyeler").delete().eq("cihaz", t.cihaz).eq("durum", "bekliyor");
+      return { tamam: true };
+    }
+
+    case "katilim_engelle": {
+      // YK Başkanı: ortağı programa almak istemiyor. Talepten (id) ya da elle yazılan ortak numarasından engellenir.
+      yonetici();
+      const e = await katilimEngelleri();
+      let no = Number(g.ortak_no), ad: string | null = null;
+      if (g.id) {
+        const { data: t } = await db.from("sms_dogrulama").select("id, cihaz, ortak_no, ad, amac").eq("id", Number(g.id)).is("dogrulandi_at", null).maybeSingle();
+        if (!t || !t.ortak_no) throw new Hata("Talep bulunamadı. Ekrandan çıkıp yeniden girin.");
+        no = Number(t.ortak_no); ad = t.ad ?? null;
+        e.cihazlar[t.cihaz] = String(no);
+        await db.from("sms_dogrulama").delete().eq("id", t.id);
+        if (t.amac === "kayit") await db.from("uyeler").delete().eq("cihaz", t.cihaz).eq("durum", "bekliyor");
+      }
+      if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata("Ortak numarasını doğru yazın.");
+      if (!ad) { const { data: m } = await db.from("muavinler").select("ad").eq("ortak_no", no).maybeSingle(); ad = m?.ad ?? null; }
+      e.ortaklar[String(no)] = { tarih: new Date().toISOString(), isaretleyen: u.ad, ad };
+      // Bu numarayla bekleyen diğer katılım talepleri de kalkar
+      const { data: digerleri } = await db.from("sms_dogrulama").select("id, cihaz").eq("ortak_no", no).eq("amac", "kayit").is("dogrulandi_at", null);
+      for (const d of digerleri ?? []) {
+        await db.from("sms_dogrulama").delete().eq("id", d.id);
+        await db.from("uyeler").delete().eq("cihaz", d.cihaz).eq("durum", "bekliyor");
+        e.cihazlar[d.cihaz] = String(no);
+      }
+      await katilimEngelYaz(e);
+      return { tamam: true, no };
+    }
+
+    case "katilim_engel_kaldir": {
+      yonetici();
+      const no = Number(g.ortak_no);
+      if (!Number.isInteger(no) || no < 1 || no > 9999) throw new Hata("Ortak numarası geçersiz.");
+      const e = await katilimEngelleri();
+      delete e.ortaklar[String(no)];
+      for (const [c, n] of Object.entries(e.cihazlar)) if (n === String(no)) delete e.cihazlar[c];
+      await katilimEngelYaz(e);
       return { tamam: true };
     }
 

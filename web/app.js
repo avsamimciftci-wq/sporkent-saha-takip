@@ -7674,7 +7674,7 @@ ${TG_ADRESI}`;
     catch (e) { $("#smskod").innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
   const smsTel = (t) => { const d = String(t || "").replace(/\D/g, ""); return String(t || "").startsWith("+") ? "+" + d : d.startsWith("0") ? "+90" + d.slice(1) : "+90" + d; };
-  const smsImza = (v) => JSON.stringify([(v?.bekleyenler || []).map((t) => [t.id, t.gonderildi]), (v?.dogrulananlar || []).length, v?.dogrulananlar?.[0]?.dogrulandi_at]);
+  const smsImza = (v) => JSON.stringify([(v?.engelliler || []).map((x) => x.no), (v?.bekleyenler || []).map((t) => [t.id, t.gonderildi]), (v?.dogrulananlar || []).length, v?.dogrulananlar?.[0]?.dogrulandi_at]);
   // Ekran açıkken liste kendiliğinden yenilenir: kodu giren ya da süresi dolan kişi kalkar, yeni istek gelir
   setInterval(async () => {
     if ($("#ekran-smskod").hidden || document.visibilityState !== "visible" || !smsVeri) return;
@@ -7699,10 +7699,18 @@ ${TG_ADRESI}`;
           ${v.gonderebilir === false ? "" : `<div class="dugmeler">
             <button type="button" class="kucuk-dugme tehlike" data-sms-reddet="${t.id}">Reddet</button>
             <button type="button" class="ana-dugme" data-sms-uret="${t.id}">📩 ${t.gonderildi ? "Yeni kod gönder" : "Kodu gönder"}</button>
-          </div>`}
+          </div>
+          ${oturum?.rol === "baskan" && t.amac === "kayit" && t.ortak_no ? `<button type="button" class="kucuk-dugme engelle-dugme engelle-tam" data-sms-engelle="${t.id}">🚫 Engelle (bir daha başvuramasın)</button>` : ""}`}
         </div>`).join("") : `<p class="bos">Kod bekleyen ortak yok. 👍</p>`}
       ${v.dogrulananlar.length ? `<details class="sms-gecmis"><summary>Son doğrulananlar (${v.dogrulananlar.length})</summary>
-        ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${x.ortak_no ? `${kac(x.ortak_no)} No'lu Ortak` : x.tg_id ? `🔑 ${kac(x.ad || "")}` : `Davetli ${kac(x.ad || "")}`} · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}`;
+        ${v.dogrulananlar.map((x) => `<div class="sms-gecmis-satir">✅ ${x.ortak_no ? `${kac(x.ortak_no)} No'lu Ortak` : x.tg_id ? `🔑 ${kac(x.ad || "")}` : `Davetli ${kac(x.ad || "")}`} · ${x.amac === "kayit" ? "katılım" : "hesap özeti"} · ${tarihSaat(x.dogrulandi_at)}${x.gonderen ? ` · kodu gönderen: ${kac(x.gonderen)}` : ""}</div>`).join("")}</details>` : ""}
+      ${v.engelliler ? `<div class="kart sms-engel">
+        <h3>🚫 Engellenen ortaklar (${v.engelliler.length})</h3>
+        <p class="ipucu">Buradaki ortaklar ve yakınları programa <b>katılamaz</b>; başvururlarsa talepleri size gelmez. Bu numarayla zaten içeride olan etkilenmez. Engeli kaldırınca yeniden başvurabilirler.</p>
+        <form class="engel-ekle" id="engel-ekle"><input name="no" inputmode="numeric" maxlength="4" placeholder="Ortak no" aria-label="Engellenecek ortak numarası" required><button type="submit" class="kucuk-dugme engelle-dugme">🚫 Engelle</button></form>
+        ${v.engelliler.length ? v.engelliler.map((x) => `<div class="sms-engel-satir"><div><b>${kac(x.no)} No'lu Ortak</b>${x.ad ? ` · ${kac(x.ad)}` : ""}<small class="ipucu">Engel: ${tarihSaat(x.tarih)}</small></div>
+          <button type="button" class="kucuk-dugme" data-engel-kaldir="${kac(x.no)}">Engeli kaldır</button></div>`).join("") : `<p class="bos">Engellenen ortak yok.</p>`}
+      </div>` : ""}`;
     for (const [id, h] of hazir) { const k = $(`#smskod [data-sms-talep="${id}"] [data-sms-hazir]`); if (k) k.innerHTML = h; }
   }
   $("#smskod").addEventListener("click", async (e) => {
@@ -7725,12 +7733,39 @@ ${TG_ADRESI}`;
       } catch (err) { mesaj(err.message); u.disabled = false; }
       return;
     }
+    const en = e.target.closest("[data-sms-engelle]");
+    if (en) {
+      const talep = smsVeri.bekleyenler.find((x) => x.id === Number(en.dataset.smsEngelle));
+      if (!confirm(`${talep?.ortak_no ?? ""} No'lu Ortak engellensin mi?\n\nTalebi reddedilir ve bu numarayla programa katılamaz. Engeli istediğiniz zaman bu ekranın altındaki listeden kaldırabilirsiniz.`)) return;
+      en.disabled = true;
+      try { await api("katilim_engelle", { id: Number(en.dataset.smsEngelle) }); mesaj("Engellendi."); await smsKodlariAc(); }
+      catch (err) { mesaj(err.message); en.disabled = false; }
+      return;
+    }
+    const kl = e.target.closest("[data-engel-kaldir]");
+    if (kl) {
+      if (!confirm(`${kl.dataset.engelKaldir} No'lu Ortağın engeli kaldırılsın mı? Programa yeniden başvurabilir.`)) return;
+      kl.disabled = true;
+      try { await api("katilim_engel_kaldir", { ortak_no: Number(kl.dataset.engelKaldir) }); mesaj("Engel kaldırıldı."); await smsKodlariAc(); }
+      catch (err) { mesaj(err.message); kl.disabled = false; }
+      return;
+    }
     const r = e.target.closest("[data-sms-reddet]");
     if (r) {
       if (!confirm("Bu talep reddedilsin mi? Katılım talebiyse o telefonun kaydı silinir; gerçek ortak yeniden başvurabilir.")) return;
       try { await api("sms_reddet", { id: Number(r.dataset.smsReddet) }); mesaj("Talep reddedildi."); await smsKodlariAc(); }
       catch (err) { mesaj(err.message); }
     }
+  });
+  $("#smskod").addEventListener("submit", async (e) => {
+    if (e.target.id !== "engel-ekle") return;
+    e.preventDefault();
+    const no = Number(String(e.target.no.value).replace(/\D/g, ""));
+    if (!(no >= 1 && no <= 9999)) return mesaj("Ortak numarasını doğru yazın.");
+    if (!confirm(`${no} No'lu Ortak engellensin mi? Bu numarayla programa katılamaz.`)) return;
+    const b = e.target.querySelector("button"); b.disabled = true;
+    try { await api("katilim_engelle", { ortak_no: no }); mesaj("Engellendi."); await smsKodlariAc(); }
+    catch (err) { mesaj(err.message); b.disabled = false; }
   });
   // ---------- Tam ekran resim: iki parmakla büyütülür; telefonun geri tuşu da kapatır ----------
   let resimHarita = null;
