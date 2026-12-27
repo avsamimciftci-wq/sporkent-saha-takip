@@ -2824,6 +2824,13 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 #ekran-iletisim .iletisim-satir[href^='tel:'] b { font-size: calc(22px * var(--ilt, 1)); }
 .ayarlarim-tus { width: 100%; margin-bottom: 10px; }
 /* Güvenlik personeli: kart zemini ayrı renkte (2026-12-16) */
+/* Sporkent Güvenlik kurumsal numarası (2026-12-27): koyu mavi, güvenlik personelinin hemen üstünde */
+.kart.sporkent-guvenlik { background: #0d3b8c; border: 2px solid #072a66; color: #fff; }
+.sporkent-guvenlik .sg-ust { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.sporkent-guvenlik .sg-ikon { font-size: 34px; line-height: 1; }
+.sporkent-guvenlik b { display: block; font-size: 21px; color: #fff; }
+.sporkent-guvenlik .parsel-ara { background: #fff; color: #0d3b8c; }
+.sporkent-guvenlik .sg-tel { display: block; font-size: 19px; font-weight: 600; color: #ffe08a; margin-top: 2px; }
 .personel-kart.guvenlik { background: #ffe3bf; border: 2px solid #c45500; }
 .personel-kart.guvenlik .personel-gorev { color: #8a3b00; }
 .personel-kart.guvenlik .personel-foto { border-color: #c45500; }

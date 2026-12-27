@@ -7212,6 +7212,15 @@ ${TG_ADRESI}`;
       </div>
     </form>`;
   }
+  // 2026-12-27 (YK Başkanı isteği): güvenlik personelinin hemen üstünde, ayrı renkte "Sporkent Güvenlik" kurumsal numarası; Ara / WhatsApp
+  const GUVENLIK_TEL = "905413253024";
+  const guvenlikKarti = () => `<div class="kart sporkent-guvenlik">
+      <div class="sg-ust"><span class="sg-ikon">🛡️</span><div><b>Sporkent Güvenlik</b><span class="sg-tel">📞 0541 325 30 24</span></div></div>
+      <div class="parsel-dugmeler personel-dugmeler">
+        <a class="parsel-ara" href="tel:+${GUVENLIK_TEL}">📞 Ara</a>
+        <a class="parsel-wp" href="https://wa.me/${GUVENLIK_TEL}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
+      </div>
+    </div>`;
   function personelCiz() {
     const v = personelVeri; if (!v) return;
     const kart = (p) => {
@@ -7264,7 +7273,8 @@ ${TG_ADRESI}`;
       <section class="personel-bolum">
         <h2 class="personel-baslik">👷 Personel <small>${v.personel.length}</small></h2>
         ${personelSiraYetki && v.personel.length > 1 ? `<p class="ipucu personel-sira-ipucu">Sırayı değiştirmek için personelin yanındaki <b>↕️ Sıra</b> tuşuna dokunun; açılan tuşlarla en üste ya da en alta alın.</p>` : ""}
-        ${v.personel.length ? v.personel.map(kart).join("") : `<p class="bos">Henüz personel eklenmedi.</p>`}
+        ${(() => { const i = v.personel.findIndex(guvenlikMi), l = v.personel.map(kart); l.splice(i < 0 ? l.length : i, 0, guvenlikKarti()); return l.join(""); })()}
+        ${v.personel.length ? "" : `<p class="bos">Henüz personel eklenmedi.</p>`}
         ${v.duzenler ? (personelDuzen === "yeni" ? personelForm(null) : `<button type="button" class="ana-dugme" data-personel-yeni>➕ Personel ekle</button>`) : ""}
       </section>`;
     if (personelDuzen !== null)
