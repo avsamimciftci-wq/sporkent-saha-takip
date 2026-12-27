@@ -2824,13 +2824,6 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 #ekran-iletisim .iletisim-satir[href^='tel:'] b { font-size: calc(22px * var(--ilt, 1)); }
 .ayarlarim-tus { width: 100%; margin-bottom: 10px; }
 /* Güvenlik personeli: kart zemini ayrı renkte (2026-12-16) */
-/* Sporkent Güvenlik kurumsal numarası (2026-12-27): koyu mavi, güvenlik personelinin hemen üstünde */
-.kart.sporkent-guvenlik { background: #0d3b8c; border: 2px solid #072a66; color: #fff; }
-.sporkent-guvenlik .sg-ust { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.sporkent-guvenlik .sg-ikon { font-size: 34px; line-height: 1; }
-.sporkent-guvenlik b { display: block; font-size: 21px; color: #fff; }
-.sporkent-guvenlik .parsel-ara { background: #fff; color: #0d3b8c; }
-.sporkent-guvenlik .sg-tel { display: block; font-size: 19px; font-weight: 600; color: #ffe08a; margin-top: 2px; }
 .personel-kart.guvenlik { background: #ffe3bf; border: 2px solid #c45500; }
 .personel-kart.guvenlik .personel-gorev { color: #8a3b00; }
 .personel-kart.guvenlik .personel-foto { border-color: #c45500; }
@@ -2968,3 +2961,16 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .resim-paylas { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: calc(52px + env(safe-area-inset-bottom)); border: 2px solid #fff; border-radius: 14px;
   background: #25d366; color: #fff; font: inherit; font-size: 19px; font-weight: 700; padding: 12px 26px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 .pdf-paylas { border: 0; background: #25d366; color: #fff; font-size: 20px; border-radius: 10px; min-width: 44px; min-height: 40px; margin-left: 6px; }
+
+/* İletişim: Sporkent Güvenlik satırı (2026-12-27): koyu mavi; sağda alt alta Ara / WhatsApp; taşmaz, gerekirse küçülür */
+#ekran-iletisim .iletisim-satir.sporkent-guvenlik { background: #0d3b8c; border-color: #072a66; color: #fff; gap: calc(10px * var(--ilt, 1)); padding-right: 8px; }
+#ekran-iletisim .sporkent-guvenlik:active { background: #0d3b8c; }
+#ekran-iletisim .iletisim-ikon.guvenlik { background: #fff; }
+#ekran-iletisim .sporkent-guvenlik .sg-yazi { flex: 1; min-width: 0; line-height: 1.25; }
+#ekran-iletisim .sporkent-guvenlik small { color: #fff; }
+#ekran-iletisim .sporkent-guvenlik b:not(.iban-no) { color: #ffe08a; font-size: min(calc(22px * var(--ilt, 1)), calc((100vw - 250px) / 7.6)); }
+#ekran-iletisim .sporkent-guvenlik .sg-tuslar { flex: none; display: flex; flex-direction: column; gap: calc(6px * var(--ilt, 1)); }
+#ekran-iletisim .sporkent-guvenlik .sg-tuslar a { display: block; text-align: center; text-decoration: none; font-weight: 800; white-space: nowrap; border-radius: 10px;
+  font-size: calc(15px * var(--ilt, 1)); padding: calc(7px * var(--ilt, 1)) 10px; min-width: 96px; box-sizing: border-box; }
+#ekran-iletisim .sporkent-guvenlik .sg-ara { background: #fff; color: #0d3b8c; }
+#ekran-iletisim .sporkent-guvenlik .sg-wp { background: #1e8a4c; color: #fff; }
