@@ -6307,12 +6307,17 @@ ${TG_ADRESI}`;
   const tKisa = (z) => new Date(z).toLocaleString("tr-TR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   // Toplantı başladıktan sonra 3 saat boyunca "şu an" sayılır
   // "Toplantıyı bitir"e basılan toplantı (YK ve TG, 2026-12-03) saatinden bağımsız olarak geçmişe geçer
-  const tDurum = (t) => { if (t.bitti_at) return "gecmis"; const f = new Date(t.zaman).getTime() - Date.now(); return f > 0 ? "yaklasan" : f > -3 * 3600000 ? "simdi" : "gecmis"; };
+  // 2026-12-27 (YK Başkanı isteği): geç katılanlar için "Toplantıya katıl" bağlantısı toplantı günü gece 24:00'e kadar durur;
+  // 24:00'te kendiliğinden kalkar. "Toplantıyı bitir"e basılınca hemen kalkar. Geç saatte başlayan toplantıda en az 3 saat durur.
+  const tBaglantiSonu = (t) => { const z = new Date(t.zaman).getTime(), g = new Date(z + 3 * 3600e3).toISOString().slice(0, 10);
+    return Math.max(Date.parse(g + "T00:00:00+03:00") + 864e5, z + 3 * 3600e3); };
+  const tBaglantiAcik = (t) => Date.now() < tBaglantiSonu(t);
+  const tDurum = (t) => { if (t.bitti_at) return "gecmis"; const f = new Date(t.zaman).getTime() - Date.now(); return f > 0 ? "yaklasan" : tBaglantiAcik(t) ? "simdi" : "gecmis"; };
   function toplantiRozeti() {
     const yak = (toplantiVeri?.toplantilar || []).filter((t) => tDurum(t) !== "gecmis").sort((a, b) => a.zaman.localeCompare(b.zaman))[0];
-    for (const s of document.querySelectorAll(".ak-toplanti small")) { s.textContent = yak ? (tDurum(yak) === "simdi" ? "🔴 Şu an" : tKisa(yak.zaman)) : ""; s.classList.toggle("toplanti-yazi", !!yak); }
+    for (const s of document.querySelectorAll(".ak-toplanti small")) { s.textContent = yak ? (tDurum(yak) === "yaklasan" ? tKisa(yak.zaman) : "🔴 Şu an") : ""; s.classList.toggle("toplanti-yazi", !!yak); }
     // YK Başkanı ve YK üyeleri: ana ekrandaki Temsilciler Grubu tuşunda yaklaşan toplantı yazar
-    const tgK = $("#ana-kutular [data-ac=tg] small"); if (tgK) { tgK.textContent = yak ? "🎥 " + (tDurum(yak) === "simdi" ? "Toplantı şu an" : tKisa(yak.zaman)) : "";
+    const tgK = $("#ana-kutular [data-ac=tg] small"); if (tgK) { tgK.textContent = yak ? "🎥 " + (tDurum(yak) === "yaklasan" ? tKisa(yak.zaman) : "Toplantı şu an") : "";
       tgK.classList.toggle("toplanti-yazi", !!yak); } // 2026-12-25 (YK Başkanı isteği): toplantı yazısı göze çarpan renkte
   }
   async function toplantiAc() {
