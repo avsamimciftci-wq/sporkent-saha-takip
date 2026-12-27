@@ -2183,7 +2183,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   // Üyeler ve Ayarlar: bölümler ayrı tuşlarda; seçili bölüm yeniden çizimde korunur
   let uyeBolum; // açık bölüm (undefined: ilk açılış)
   const UYE_BOLUMLER = [["onay", "⏳", "Onay Bekleyenler"], ["grup", "👥", "Gruptakiler"], ["cikan", "🚫", "Çıkarılanlar"],
-    ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["bagla", "🔗", "Muhasebe-İletişim Programını Bağlama Linki"], ["giris", "🔑", "Giriş Kodları"]];
+    ["davet", "📨", "Davet"], ["pc", "💻", "Bilgisayar Linkleri"], ["bagla", "🔗", "Sporkent Muhasebe Programını Bağlama Linki"], ["giris", "🔑", "Giriş Kodları"]];
   function uyeBolumGoster(b) {
     uyeBolum = b || null;
     const izgara = $("#yonetim .uye-sekmeler"); if (!izgara) return;
@@ -2296,8 +2296,8 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
       </div>
 
       <div data-bolum="bagla" hidden>
-      <div class="uye-ic-kutu muavin-bagli"><h2>🔗 Muhasebe-İletişim programını bağlama</h2>
-        <p class="ipucu">Muhasebe-İletişim programı, Faiz Hesaplama'daki <b>Sporkent Asistan'a Gönder</b> tuşuyla ortakların hesap özetlerini Asistan'a gönderir. Yeni bir bilgisayar yalnız bir kez bağlanır: aşağıdan kod alın, programda ilk basışta istenen yere yazın.</p>
+      <div class="uye-ic-kutu muavin-bagli"><h2>🔗 Sporkent Muhasebe programını bağlama</h2>
+        <p class="ipucu">Sporkent Muhasebe programı, <b>2 · Muavin Defter Gönder</b> sayfasındaki <b>Sporkent Asistan</b> simgesiyle ortakların hesap özetlerini Asistan'a gönderir. Yeni bir bilgisayar yalnız bir kez bağlanır: aşağıdan kod alın, programda ilk basışta istenen yere yazın.</p>
         <div data-muavin-bagli-liste><p class="ipucu">Bağlı bilgisayarlar yükleniyor…</p></div>
         <button type="button" class="ana-dugme" data-muavin-kod data-bagla="1">🔗 Bağlama kodu al</button>
         <div data-muavin-kod-kutu></div>
@@ -2318,7 +2318,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         <div data-ayar-servis></div>
       </details>
       <details class="ayar-kutu" data-veri-ayar data-ayar-ortak><summary>👥 Ortak bilgileri (Excel)</summary>
-        <p class="ipucu">Kooperatifin ortak Excel'i (Muhasebe-İletişim'in kullandığı dosya). Program, katılmak isteyen ortağın bilgilerini bu listeyle doğrular. Dosyadan yalnızca <b>ortak numarası, ad, soyad ve telefonlar</b> alınır; TC kimlik no, doğum tarihi, adres, e-posta gibi öbür sütunlar okunmaz ve hiçbir yere gönderilmez. Ad ve telefonlar sunucuda okunamayan özetler olarak durur; <b>okunur telefon listesi yalnız bu cihazda</b> saklanır. Excel'de değişiklik olunca yeni dosyayı buradan ekleyin.</p>
+        <p class="ipucu">Kooperatifin ortak Excel'i (Sporkent Muhasebe'nin kullandığı dosya). Program, katılmak isteyen ortağın bilgilerini bu listeyle doğrular. Dosyadan yalnızca <b>ortak numarası, ad, soyad ve telefonlar</b> alınır; TC kimlik no, doğum tarihi, adres, e-posta gibi öbür sütunlar okunmaz ve hiçbir yere gönderilmez. Ad ve telefonlar sunucuda okunamayan özetler olarak durur; <b>okunur telefon listesi yalnız bu cihazda</b> saklanır. Excel'de değişiklik olunca yeni dosyayı buradan ekleyin.</p>
         <p class="ortak-durum">${ayarlar.ortak_listesi ? `✅ Son yükleme: <b>${tarihSaat(ayarlar.ortak_listesi.zaman)}</b> · ${kac(ayarlar.ortak_listesi.adet)} ortak${ayarlar.ortak_listesi.dosya ? ` · ${kac(ayarlar.ortak_listesi.dosya)}` : ""}${ayarlar.ortak_listesi.kim ? ` · ${kac(ayarlar.ortak_listesi.kim)}` : ""}` : `Şu an listede <b>${kac(ayarlar.ortak_sayisi || 0)}</b> ortak var.`}</p>
         <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-ortak-excel hidden>
         <button type="button" class="ana-dugme" data-ortak-sec>👥 Ortak bilgilerini ekle (Excel)</button>
@@ -3905,7 +3905,7 @@ ${TG_ADRESI}`;
           <input name="tel" type="tel" maxlength="20" value="${kac(v.tel)}" placeholder="0532 123 45 67">
           <button type="button" class="ikincil" data-restoran-tel-kaydet style="width:100%;margin-top:8px">Telefonu kaydet</button>
         </details>` : ""}
-      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b>, yalnızca bilgisayardaki <b>Muhasebe-İletişim</b> programından yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
+      </form>` : b === "muhasebe" ? `<p class="ipucu muhasebe-not">📎 Bu bölüme paylaşımları <b>muhasebe</b>, yalnızca bilgisayardaki <b>Sporkent Muhasebe</b> programından yapar. Ödeme tablolarına ya da Aylık Masraflar Listesi'ne dokunarak paylaşımları görürsünüz${v.silebilir ? "; uygun görmediğinizi silebilirsiniz" : ""}. Ortakların hesap dökümleri <b>📒 Hesap Özetleri</b> tuşundadır.</p>` : "";
     const gorunen = b === "restoran" ? v.paylasimlar.filter((p) => (p.kategori || "duyuru") === restoranSekme) : v.paylasimlar;
     if (WA_BOLUM.includes(b)) return waPaylasimCiz(b, v, gorunen, siparis);
     const liste = gorunen.length ? gorunen.map((p) => paylasimHtml(b, p, v.silebilir ?? v.yonetir)).join("") : `<p class="bos">${masraf ? "Henüz masraf listesi paylaşılmadı." : b === "restoran" ? (restoranSekme === "menu" ? "Henüz menü paylaşılmadı." : "Henüz duyuru yok.") : ayar.bos}</p>`;
@@ -5264,11 +5264,11 @@ ${TG_ADRESI}`;
     } catch { ortakTelSoruldu = false; }
   }
 
-  // Üyeler ve Davet › Muhasebe-İletişim Programını Bağlama Linki (2026-12-15, YK Başkanı isteği: Hesap Özetleri'nden buraya taşındı)
+  // Üyeler ve Davet › Sporkent Muhasebe Programını Bağlama Linki (2026-12-15, YK Başkanı isteği: Hesap Özetleri'nden buraya taşındı)
   $("#yonetim").addEventListener("click", async (e) => {
     const bs = e.target.closest("[data-muavin-bagli-sil]");
     if (bs) {
-      if (!confirm("Bu bilgisayarın bağlantısı kaldırılsın mı? Muhasebe-İletişim'den gönderebilmesi için yeniden bağlanması gerekir.")) return;
+      if (!confirm("Bu bilgisayarın bağlantısı kaldırılsın mı? Sporkent Muhasebe'den gönderebilmesi için yeniden bağlanması gerekir.")) return;
       try { await api("muavin_bilgisayar_sil", { id: Number(bs.dataset.muavinBagliSil) }); mesaj("Bağlantı kaldırıldı."); await muavinBagliYukle(); } catch (err) { mesaj(err.message); }
       return;
     }
@@ -5278,7 +5278,7 @@ ${TG_ADRESI}`;
       try {
         const r = await api("muavin_kod_al");
         $("#yonetim [data-muavin-kod-kutu]").innerHTML = `<div class="kart muavin-kod">
-          <p>Muhasebe-İletişim'de <b>1 · Muhasebe</b> sayfasındaki <b>Sporkent Asistan'a Gönder</b> tuşuna basın. Sorulan yere bu kodu yazın:</p>
+          <p>Sporkent Muhasebe'de <b>2 · Muavin Defter Gönder</b> sayfasındaki <b>Sporkent Asistan</b> simgesine basın. Sorulan yere bu kodu yazın:</p>
           <b class="muavin-kod-yazi">${kac(r.kod)}</b>
           <small class="ipucu">Kod ${new Date(r.son).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}'e kadar (30 dakika) geçerlidir. Bir kez yazılır; bilgisayar bundan sonra kod sormadan gönderir.</small>
           <div class="davet-tel"><button type="button" class="davet-dugme kopya" data-muavin-kopya="${kac(r.kod)}" data-kopya-mesaj="Kod kopyalandı. Programda sorulan yere yapıştırın (Ctrl+V).">📋 Kodu kopyala</button>
@@ -5293,7 +5293,7 @@ ${TG_ADRESI}`;
   let muavinBagli = null;
   function muavinBagliHtml() {
     if (!muavinBagli) return `<p class="ipucu">Bağlı bilgisayarlar yükleniyor…</p>`;
-    return muavinBagli.length ? muavinBagli.map((x) => `<div class="muavin-bagli-satir"><span><b>💻 ${kac(x.ad || "Muhasebe-İletişim")}</b><small>Bağlayan: ${kac(x.baglayan || "—")} · ${tarihSaat(x.created_at)}${x.son_kullanim ? ` · Son gönderim: ${tarihSaat(x.son_kullanim)}` : ""}</small></span>
+    return muavinBagli.length ? muavinBagli.map((x) => `<div class="muavin-bagli-satir"><span><b>💻 ${kac(x.ad || "Sporkent Muhasebe")}</b><small>Bağlayan: ${kac(x.baglayan || "—")} · ${tarihSaat(x.created_at)}${x.son_kullanim ? ` · Son gönderim: ${tarihSaat(x.son_kullanim)}` : ""}</small></span>
       <button type="button" class="kucuk-dugme tehlike" data-muavin-bagli-sil="${x.id}">Kaldır</button></div>`).join("") : `<p class="ipucu">Henüz bağlı bilgisayar yok.</p>`;
   }
   async function muavinBagliYukle() {

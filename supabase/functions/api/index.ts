@@ -51,9 +51,9 @@ const YONETIM_ISI_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe
 const MUHASEBE_GOREN: Rol[] = ["baskan", "yonetim", "muhasebe", "mudur"];
 const MUHASEBE_PAYLASAN: Rol[] = ["muhasebe"]; // yalnızca muhasebeci paylaşır
 // 2026-12-21 (YK Başkanı kararı): Sporkent 87 ödeme tablosu, Aylık Masraflar Listesi, hesap özetleri ve Restoran ödeme tablosuna
-// veri yalnızca Muhasebe-İletişim programından (kalıcı bilgisayar anahtarıyla) girilir; muhasebe telefondan paylaşamaz ve silemez
+// veri yalnızca Sporkent Muhasebe programından (kalıcı bilgisayar anahtarıyla) girilir; muhasebe telefondan paylaşamaz ve silemez
 const MUHASEBE_SILEN: Rol[] = ["baskan"]; // YK Başkanı uygun görmediğini silebilir
-const MUHASEBE_PROGRAM_HATA = "Bu bölüme veri yalnızca muhasebe bilgisayarındaki Muhasebe-İletişim programından girilir.";
+const MUHASEBE_PROGRAM_HATA = "Bu bölüme veri yalnızca muhasebe bilgisayarındaki Sporkent Muhasebe programından girilir.";
 // "Aylık Masraflar Listesi": her ayın ilk günü muhasebe paylaşır (bir önceki ayın masrafları); başlığıyla tanınır
 const MASRAF_BASLIK = "Aylık Masraflar Listesi";
 const AY_AD = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -1209,7 +1209,7 @@ async function rehberGuncelle(ortaklar: unknown, kim = "", dosya = "") {
   await db.from("ayarlar").upsert({ ad: "ortak_listesi_bilgi", deger: JSON.stringify(bilgi) });
   return bilgi;
 }
-// Muhasebe-İletişim bağlantısı: kalıcı anahtarın SHA-256 özeti saklanır
+// Sporkent Muhasebe bağlantısı: kalıcı anahtarın SHA-256 özeti saklanır
 const anahtarOzeti = async (a: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a))), (x) => x.toString(16).padStart(2, "0")).join("");
 async function muavinBilgisayari(g: any, ip: string) {
   const a = temiz(g.bilgisayar, 120);
@@ -1226,7 +1226,7 @@ const muavinMevcut = async () => {
   const { count } = await db.from("muavinler").select("ortak_no", { count: "exact", head: true });
   return m ? { adet: count ?? 0, hesap_tarihi: m.bilgi?.hesap_tarihi ?? "", yuklendi_at: m.yuklendi_at, yukleyen: m.yukleyen } : null;
 };
-// Bilgisayardaki yükleme sayfası (oturum yok, telefondan alınan kodla) ya da bağlı Muhasebe-İletişim (kalıcı anahtarla)
+// Bilgisayardaki yükleme sayfası (oturum yok, telefondan alınan kodla) ya da bağlı Sporkent Muhasebe (kalıcı anahtarla)
 async function muavinYukleme(g: any, ip: string) {
   if (g.eylem === "muavin_bagla") {
     // Telefondaki 30 dakikalık kod bir kez girilir; bilgisayara kalıcı anahtar verilir
@@ -1234,10 +1234,10 @@ async function muavinYukleme(g: any, ip: string) {
     const { data: kilit } = await db.from("muavin_kodlari").update({ kullanildi: true }).eq("kod", k0.kod).eq("kullanildi", false).select("kod");
     if (!kilit?.length) throw new Hata("Bu kod kullanıldı. Telefondan yeni kod alın.", 401);
     const anahtar = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
-    const ad = temiz(g.ad, 60) || "Muhasebe-İletişim";
+    const ad = temiz(g.ad, 60) || "Sporkent Muhasebe";
     const { error } = await db.from("muavin_bilgisayarlar").insert({ anahtar_ozet: await anahtarOzeti(anahtar), ad, baglayan: k0.ad ?? null });
     if (error) throw error;
-    await bildir(["baskan"], "💻 Muhasebe-İletişim bağlandı", `${k0.ad ?? ""} bir bilgisayarı hesap özeti göndermek için bağladı. İstemezseniz Üyeler ve Davet › Muhasebe-İletişim Programını Bağlama Linki'nden kaldırabilirsiniz.`, { sayfa: "muavinler" }).catch(() => {});
+    await bildir(["baskan"], "💻 Sporkent Muhasebe bağlandı", `${k0.ad ?? ""} bir bilgisayarı hesap özeti göndermek için bağladı. İstemezseniz Üyeler ve Davet › Sporkent Muhasebe Programını Bağlama Linki'nden kaldırabilirsiniz.`, { sayfa: "muavinler" }).catch(() => {});
     return { anahtar, ad: k0.ad, mevcut: await muavinMevcut() };
   }
   let k: any;
@@ -1252,8 +1252,8 @@ async function muavinYukleme(g: any, ip: string) {
     if (!b.yukleme_id) throw new Hata("Gönderim başlatılmadı; tuşa yeniden basın.");
     k = { ad: b.baglayan || b.ad, yukleme_id: b.yukleme_id, bilgisayar: b };
   } else {
-    // Hesap özetleri yalnızca bağlı Muhasebe-İletişim programından gönderilir; tarayıcıdaki yükleme sayfası kapalı (2026-12-21)
-    if (g.eylem !== "muavin_kod_kontrol") throw new Hata("Hesap özetleri yalnızca muhasebe bilgisayarındaki Muhasebe-İletişim programından gönderilir.", 403);
+    // Hesap özetleri yalnızca bağlı Sporkent Muhasebe programından gönderilir; tarayıcıdaki yükleme sayfası kapalı (2026-12-21)
+    if (g.eylem !== "muavin_kod_kontrol") throw new Hata("Hesap özetleri yalnızca muhasebe bilgisayarındaki Sporkent Muhasebe programından gönderilir.", 403);
     k = await muavinKodu(g, ip);
   }
   if (g.eylem === "muavin_kod_kontrol") {
@@ -1290,7 +1290,7 @@ async function muavinYukleme(g: any, ip: string) {
       const r = await bildir({ cihazlar }, "📒 Hesap özetiniz güncellendi", "Hesap dökümünüze ana sayfadaki Hesap Özeti tuşundan bakabilirsiniz.", { sayfa: "muavin" });
       bildirilen = r.basarili ?? 0;
     }
-    await bildir(MUAVIN_GOREN, "📒 Hesap özetleri güncellendi", `${n} ortağın hesap özeti ${k.bilgisayar ? "Muhasebe-İletişim'den gönderildi" : "yüklendi"}.`, { sayfa: "muavinler" }).catch(() => {});
+    await bildir(MUAVIN_GOREN, "📒 Hesap özetleri güncellendi", `${n} ortağın hesap özeti ${k.bilgisayar ? "Sporkent Muhasebe'den gönderildi" : "yüklendi"}.`, { sayfa: "muavinler" }).catch(() => {});
     return { adet: n, bildirilen };
   }
   throw new Hata("Bilinmeyen işlem.");
@@ -4978,7 +4978,7 @@ Deno.serve(async (req) => {
     if (["muavin_kod_kontrol", "muavin_parca", "muavin_tamamla", "muavin_bagla", "muavin_baslat"].includes(g.eylem)) {
       return yanit(await muavinYukleme(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64)));
     }
-    // Bağlı Muhasebe-İletişim (kalıcı bilgisayar anahtarıyla): muhasebe belgesi paylaşma ve ortak listesini güncelleme
+    // Bağlı Sporkent Muhasebe (kalıcı bilgisayar anahtarıyla): muhasebe belgesi paylaşma ve ortak listesini güncelleme
     if (g.bilgisayar && ["yukleme_adresi", "muhasebe_paylas", "bilgisayar_durum"].includes(g.eylem)) {
       const b = await muavinBilgisayari(g, (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "?").trim().slice(0, 64));
       await db.from("muavin_bilgisayarlar").update({ son_kullanim: new Date().toISOString() }).eq("id", b.id);
