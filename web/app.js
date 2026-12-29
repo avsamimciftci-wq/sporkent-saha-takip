@@ -2114,7 +2114,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   });
   // Müdür ve muhasebenin ⚙️ Ayarlar ekranı (2026-12-16)
   const AYARLARIM = { mudur: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"]], sef: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"]],
-    muhasebe: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"], ["aidat", "💳", "Aidat tablosu", "Tutarları düzenle"]] };
+    muhasebe: [["personel", "👷", "Personel", "Ekle, düzenle, sırasını değiştir"]] };
   function ayarlarimAc() {
     if (!ayarRolu()) return anaAc();
     veriGirisi = false;
@@ -7060,8 +7060,27 @@ ${TG_ADRESI}`;
     catch (e) { kutu.innerHTML = `<p class="hata">${kac(e.message)}</p>`; }
   }
 
-  // Aidat: aylık ödeme tablosu. YK Başkanı ve muhasebe "Düzenle" ile tutarları elle girer.
+  // Aidat: aylık ödeme tablosu. Yalnız YK Başkanı "Düzenle" ile tutarları elle girer.
   let aidatVeri = null, aidatTaslak = null;
+  // 2026-12-29 (YK Başkanı isteği): aidat görsel olarak da eklenir; yalnız YK Başkanı ekler ve siler, herkes görür
+  let aidatGorsel = null; // eklenmeyi bekleyen görsel: { blob, url, baslik, bildir }
+  const aidatGorselBirak = () => { if (aidatGorsel) URL.revokeObjectURL(aidatGorsel.url); aidatGorsel = null; };
+  function aidatGorselleri(v) {
+    const ekler = !!(v.ekleyebilir && v.gorsel_ekler), g = ekler ? aidatGorsel : null;
+    const ekle = !ekler ? "" : g ? `<div class="kart aidat-yeni-gorsel">
+        <b>Eklenecek görsel</b>
+        <img src="${g.url}" alt="Seçilen aidat görseli">
+        <label>Başlık (isteğe bağlı)<input data-aidat-gorsel-baslik maxlength="120" value="${kac(g.baslik)}" placeholder="Örn. 2027 Yılı Ödemeleri"></label>
+        <label class="aidat-bildir"><input type="checkbox" data-aidat-gorsel-bildir ${g.bildir ? "checked" : ""}> Ekleyince herkese bildirim gönder</label>
+        <div class="dugmeler"><button type="button" class="ikincil" data-aidat-gorsel-vazgec>Vazgeç</button><button type="button" class="ana-dugme" data-aidat-gorsel-kaydet>💾 Ekle</button></div>
+      </div>` : `<label class="ana-dugme aidat-gorsel-sec">🖼️ Görsel ekle<input type="file" accept="image/*" data-aidat-gorsel-dosya></label>`;
+    return ekle + (v.gorseller || []).map((x) => `<figure class="aidat-gorsel">
+        ${x.baslik ? `<h2 class="aidat-baslik">${kac(x.baslik)}</h2>` : ""}
+        ${x.url ? `<button type="button" class="aidat-buyut" data-resim="${kac(x.url)}" aria-label="Görseli tam ekran aç"><img src="${kac(x.url)}" alt="${kac(x.baslik || "Aidat bilgisi")}"></button>` : `<div class="foto-bos">Görsel açılamadı</div>`}
+        <figcaption>Büyütmek için görsele dokunun. Eklenme: ${tarihSaat(x.created_at)}</figcaption>
+        ${ekler ? `<button type="button" class="ikincil aidat-gorsel-sil" data-aidat-gorsel-sil="${kac(x.id)}">🗑️ Bu görseli sil</button>` : ""}
+      </figure>`).join("");
+  }
   const aidatTl = (n) => n === null || n === undefined || n === "" || !Number.isFinite(Number(n)) ? "–"
     : Number(n).toLocaleString("tr-TR", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
   // "1.250", "2.343,80", "2343.80", "6750" → sayı; boş → null; anlaşılmazsa NaN
@@ -7081,12 +7100,13 @@ ${TG_ADRESI}`;
     if (aidatTaslak && v.ekleyebilir) return aidatDuzenleCiz();
     const t = v.tablo;
     if (!t) {
-      $("#aidat").innerHTML = `<p class="bos">Henüz aidat tablosu girilmedi.</p>${v.ekleyebilir ? `<button type="button" class="ana-dugme" data-aidat-duzenle>✏️ Tabloyu doldur</button>` : ""}`;
+      $("#aidat").innerHTML = `${aidatGorselleri(v)}${v.gorseller?.length ? "" : `<p class="bos">Henüz aidat tablosu girilmedi.</p>`}${v.ekleyebilir ? `<button type="button" class="ana-dugme" data-aidat-duzenle>✏️ Tabloyu doldur</button>` : ""}`;
       return;
     }
     const kol = t.kolonlar, sat = t.satirlar;
     const kolTop = kol.map((_, i) => aidatToplam(sat.map((r) => r[i])));
     $("#aidat").innerHTML = `
+      ${aidatGorselleri(v)}
       ${t.baslik ? `<h2 class="aidat-baslik">${kac(t.baslik)}</h2>` : ""}
       <p class="modul-alt">Tabloyu büyütmek için telefonu yan çevirebilirsiniz.</p>
       <div class="aidat-kap"><table class="aidat-tablo">
@@ -7138,7 +7158,18 @@ ${TG_ADRESI}`;
     kolTop.forEach((x, i) => { const e = $(`[data-aidat-kol-top="${i}"]`); if (e) e.textContent = aidatTl(x); });
     const g = $("[data-aidat-genel]"); if (g) g.textContent = aidatTl(aidatToplam(kolTop));
   }
+  $("#aidat").addEventListener("change", async (e) => {
+    if (!e.target.matches("[data-aidat-gorsel-dosya]")) return;
+    const f = e.target.files?.[0]; if (!f) return;
+    try {
+      const blob = await kucult(f, 2400);
+      aidatGorselBirak(); aidatGorsel = { blob, url: URL.createObjectURL(blob), baslik: "", bildir: false };
+      aidatCiz();
+    } catch (err) { mesaj(err.message); e.target.value = ""; }
+  });
   $("#aidat").addEventListener("input", (e) => {
+    if (aidatGorsel && e.target.matches("[data-aidat-gorsel-baslik]")) { aidatGorsel.baslik = e.target.value; return; }
+    if (aidatGorsel && e.target.matches("[data-aidat-gorsel-bildir]")) { aidatGorsel.bildir = e.target.checked; return; }
     const t = aidatTaslak; if (!t) return;
     if (e.target.matches("[data-aidat-h]")) {
       const [a, i] = e.target.dataset.aidatH.split(",").map(Number);
@@ -7150,6 +7181,27 @@ ${TG_ADRESI}`;
   });
   $("#aidat").addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.matches("[data-resim]")) return resimGoster(b.dataset.resim);
+    if (b.matches("[data-aidat-gorsel-vazgec]")) { aidatGorselBirak(); aidatCiz(); return; }
+    if (b.matches("[data-aidat-gorsel-kaydet]")) {
+      const g = aidatGorsel; if (!g) return;
+      b.disabled = true; b.textContent = "Ekleniyor…";
+      try {
+        g.yol ||= await fotoYukle(g.blob, "aidat"); // kayıt yarıda kalırsa ikinci denemede dosya yeniden yüklenmez
+        await api("aidat_ekle", { yol: g.yol, baslik: g.baslik.trim(), bildir: g.bildir });
+        aidatGorselBirak();
+        mesaj(g.bildir ? "Görsel eklendi. Herkese bildirildi." : "Görsel eklendi.");
+        await aidatAc();
+      } catch (err) { mesaj(err.message); b.disabled = false; b.textContent = "💾 Ekle"; }
+      return;
+    }
+    if (b.matches("[data-aidat-gorsel-sil]")) {
+      if (!confirm("Bu görsel silinsin mi? Geri alınamaz.")) return;
+      b.disabled = true;
+      try { await api("aidat_sil", { id: b.dataset.aidatGorselSil }); mesaj("Görsel silindi."); await aidatAc(); }
+      catch (err) { mesaj(err.message); b.disabled = false; }
+      return;
+    }
     if (b.matches("[data-aidat-duzenle]")) {
       const t = aidatVeri?.tablo;
       aidatTaslak = t ? { baslik: t.baslik || "", kolonlar: [...t.kolonlar], satirlar: t.satirlar.map((r) => r.map((x) => x === null || x === undefined ? "" : aidatTl(x))) }

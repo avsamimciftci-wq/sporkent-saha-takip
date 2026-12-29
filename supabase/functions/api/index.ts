@@ -170,9 +170,9 @@ const ONAYSIZ_GIREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 const tgGibi = (u: any) => u?.rol === "uye" && /^(TG|Denetim)/.test(u?.unvan ?? "");
 const onaysizGirer = (u: any) => ONAYSIZ_GIREN.includes(u.rol) || (!u.ortak_no && tgGibi(u));
 const KAYIT_ONAYLAYAN: Rol[] = ["baskan", "yonetim"];
-// Aidat resmini YK Başkanı ve muhasebe ekler; iş programına bu dört görev girer
+// Aidat tablosunu 2026-12-29'dan beri yalnızca YK Başkanı doldurur (muhasebenin yetkisi kaldırıldı)
 // Aidat resmini yalnızca YK Başkanı ekler ve siler; herkes görür
-const AIDAT_EKLEYEN: Rol[] = ["baskan", "muhasebe"];
+const AIDAT_EKLEYEN: Rol[] = ["baskan"];
 // Personel: YK Başkanı, YK, müdür, şef ve muhasebe görür; YK Başkanı, muhasebe, müdür ve şef düzenler
 const PERSONEL_GOREN: Rol[] = ["baskan", "yonetim", "mudur", "sef", "muhasebe"];
 // Gün Sonu Raporu (2026-12-19, YK Başkanı isteği): müdür, şef ve muhasebe yazar; bildirim ve görme yalnız bu beş rolde
@@ -1869,7 +1869,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       // Duyuru dosyasını yalnızca YK Başkanı yükler
       if (g.tur === "duyuru") { if (!DUYURU_YAZAN(rol)) throw new Hata("Duyuru dosyasını yalnızca YK Başkanı, YK üyeleri, müdür ve animatör yükler.", 403); }
       else if (g.tur === "temsilci" || g.tur === "ykiletisim" || g.tur === "belge") yonetici();
-      else if (g.tur === "aidat") { if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Bu dosyayı yalnızca YK Başkanı yükleyebilir.", 403); }
+      else if (g.tur === "aidat") { if (rol !== "baskan") throw new Hata("Bu dosyayı yalnızca YK Başkanı yükleyebilir.", 403); }
       else if (g.tur === "restoran") restoranYonetir();
       else if (g.tur === "muhasebe") { if (!(MUHASEBE_PAYLASAN.includes(rol) && u.program) && !(rol === "baskan" && g.uzanti === "jpg")) throw new Hata("Bu dosyayı yalnızca muhasebe yükleyebilir.", 403); } // başkan: yalnızca PDF ilk sayfa görseli
       else if (g.tur === "devriye") { if (!["baskan", "mudur", "sef"].includes(rol)) throw new Hata("Bu işlem size açık değil.", 403); }
@@ -2306,10 +2306,15 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
 
     // ---------- Aidat ----------
     case "aidat_liste": {
-      // Aylık ödeme tablosu (resim eklenmez; YK Başkanı ve muhasebe tutarları elle girer)
+      // Aylık ödeme tablosu (YK Başkanı elle girer) ve YK Başkanının eklediği görseller
       const { data, error } = await db.from("aidat_tablosu").select("baslik, kolonlar, satirlar, guncelleyen, updated_at").eq("id", 1).maybeSingle();
       if (error) throw error;
-      return { tablo: data ?? null, ekleyebilir: AIDAT_EKLEYEN.includes(rol) };
+      // Görsel ekleme 2026-12-29'da yeniden açıldı; tablodan önceki eski resim yeniden görünmesin
+      const { data: gr, error: gh } = await db.from("aidat_resimleri").select("id, yol, baslik, created_at").gte("created_at", "2026-12-29T00:00:00+03:00").order("created_at", { ascending: false }).limit(20);
+      if (gh) throw gh;
+      const { data: im } = gr?.length ? await db.storage.from(BUCKET).createSignedUrls(gr.map((x: any) => x.yol), 60 * 60 * 6) : { data: [] };
+      const gorseller = (gr ?? []).map((x: any) => ({ id: x.id, baslik: x.baslik, created_at: x.created_at, url: (im ?? []).find((i: any) => i.path === x.yol)?.signedUrl ?? null }));
+      return { tablo: data ?? null, ekleyebilir: AIDAT_EKLEYEN.includes(rol), gorseller, gorsel_ekler: rol === "baskan" };
     }
 
     // ---------- Personel: mesai saatleri, görev, telefon ve fotoğraf ----------
@@ -2874,7 +2879,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "aidat_kaydet": {
-      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat tablosunu yalnızca YK Başkanı ve muhasebe değiştirir.", 403);
+      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat tablosunu yalnızca YK Başkanı değiştirir.", 403);
       const kolonlar = (Array.isArray(g.kolonlar) ? g.kolonlar : []).map((k: unknown) => temiz(k, 60));
       if (!kolonlar.length || kolonlar.length > 8) throw new Hata("Tabloda en az 1, en çok 8 sütun olabilir.");
       if (kolonlar.some((k: string) => !k)) throw new Hata("Her sütunun bir adı olmalı.");
@@ -2894,18 +2899,18 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "aidat_ekle": {
-      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat resmini yalnızca YK Başkanı ekler.", 403);
+      if (rol !== "baskan") throw new Hata("Aidat resmini yalnızca YK Başkanı ekler.", 403);
       const yol = temiz(g.yol, 200);
       if (!yol.startsWith("aidat/")) throw new Hata("Resim yüklenemedi, tekrar deneyin.");
       const baslik = temiz(g.baslik, 120);
       const { error } = await db.from("aidat_resimleri").insert({ yol, baslik: baslik || null, ekleyen: u.ad });
       if (error) throw error;
-      await duyur("hepsi", "💳 Aidat bilgisi eklendi", `${baslik || "Yıl içindeki ödemeler güncellendi."} Aidat bölümünden bakabilirsiniz.`, { sayfa: "aidat" });
+      if (g.bildir === true) await duyur("hepsi", "💳 Aidat bilgisi eklendi", `${baslik || "Yıl içindeki ödemeler güncellendi."} Aidat bölümünden bakabilirsiniz.`, { sayfa: "aidat" });
       return { tamam: true };
     }
 
     case "aidat_sil": {
-      if (!AIDAT_EKLEYEN.includes(rol)) throw new Hata("Aidat resmini yalnızca YK Başkanı siler.", 403);
+      if (rol !== "baskan") throw new Hata("Aidat resmini yalnızca YK Başkanı siler.", 403);
       const { data: x } = await db.from("aidat_resimleri").select("id, yol").eq("id", g.id).maybeSingle();
       if (!x) throw new Hata("Resim bulunamadı.");
       await db.storage.from(BUCKET).remove([x.yol]);
