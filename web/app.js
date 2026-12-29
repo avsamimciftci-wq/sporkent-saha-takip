@@ -2076,7 +2076,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
   const MAKS_UYE = 400; // sunucudaki sınırla aynı
   const sonGorulme = (t) => t ? "Son görülme: " + tarihSaat(t) : "";
 
-  const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat tablosu"], ["personel", "👷", "Personel ve mesai"],
+  const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
     ["misrutin", "📋", "Muhasebe Rutin İşler"], ["araclar", "🚜", "Araçlar (muayene ve sigorta)"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"], ["program", "📅", "İş Programı"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği)
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
@@ -7062,6 +7062,8 @@ ${TG_ADRESI}`;
 
   // Aidat: aylık ödeme tablosu. Yalnız YK Başkanı "Düzenle" ile tutarları elle girer.
   let aidatVeri = null, aidatTaslak = null;
+  // 2026-12-29 (YK Başkanı isteği): tablo gizli, yalnız görsel görünür. Tutarlar sunucuda durur; geri açmak için false yapılır
+  const AIDAT_TABLO_GIZLI = true;
   // 2026-12-29 (YK Başkanı isteği): aidat görsel olarak da eklenir; yalnız YK Başkanı ekler ve siler, herkes görür
   let aidatGorsel = null; // eklenmeyi bekleyen görsel: { blob, url, baslik, bildir }
   const aidatGorselBirak = () => { if (aidatGorsel) URL.revokeObjectURL(aidatGorsel.url); aidatGorsel = null; };
@@ -7097,6 +7099,10 @@ ${TG_ADRESI}`;
   function aidatCiz(v) {
     if (v) aidatVeri = v;
     v = aidatVeri;
+    if (AIDAT_TABLO_GIZLI) {
+      $("#aidat").innerHTML = aidatGorselleri(v) + (v.gorseller?.length || aidatGorsel ? "" : `<p class="bos">Aidat bilgisi henüz eklenmedi.</p>`);
+      return;
+    }
     if (aidatTaslak && v.ekleyebilir) return aidatDuzenleCiz();
     const t = v.tablo;
     if (!t) {
