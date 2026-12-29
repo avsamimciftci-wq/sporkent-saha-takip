@@ -5721,7 +5721,7 @@ ${TG_ADRESI}`;
     else if (m.tur === "oylama") ic = sohbetOylamaKart(m);
     else if (m.tur === "etkinlik") ic = sohbetEtkinlikKart(m);
     const saat = new Date(m.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-    const alt = `<span class="wa-alt">${m.saklandi ? `<span class="wa-saklandi" title="Saklandı: 24 saat sonra silinmez">💾</span> ` : ""}${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
+    const alt = `<span class="wa-alt">${m.saklandi ? `<span class="wa-saklandi" title="Saklandı: 1 hafta sonra silinmez">💾</span> ` : ""}${m.sabit ? "📌 " : ""}${m.duzenlendi_at ? "düzenlendi " : ""}${saat}${m.ben ? ` <span class="wa-tik">✓</span>` : ""}</span>`;
     const y = m.yanit ? `<button type="button" class="wa-alinti" data-sohbet-git="${m.yanit.id}" style="--r:${m.yanit.ben ? "#06cf9c" : sohbetRenk(m.yanit.ad || "")}">
         <b>${m.yanit.ben ? "Siz" : kac(m.yanit.ad || "")}</b><span>${kac(m.yanit.ozet || "")}</span></button>` : "";
     if (m.tur === "anket") return `<div class="sohbet-mesaj anket${ilk ? " ilk" : ""}" data-mesaj-id="${m.id}"><span class="wa-yanit-ok" aria-hidden="true">↩</span>
@@ -6060,7 +6060,7 @@ ${TG_ADRESI}`;
       + (m.url && ["gorsel", "pdf", "excel", "video"].includes(m.tur) ? s("paylas", "📤", m.tur === "gorsel" ? "Resmi paylaş (WhatsApp…)" : m.tur === "video" ? "Videoyu paylaş (WhatsApp…)" : "Belgeyi paylaş (WhatsApp…)") : "")
       + (m.metin && m.tur !== "anket" ? s("kopyala", "📋", "Kopyala") : "")
       + (m.ben && !["ses", "konum", "kisi", "oylama", "etkinlik"].includes(m.tur) ? s("duzenle", "✏️", "Düzenle") : "")
-      + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (24 saatte silinir)") : s("sakla", "💾", "Sakla (24 saat sonra silinmesin)")) : "")
+      + (sohbetVeri.sabitleyebilir ? (m.saklandi ? s("sakla-kaldir", "💾", "Saklamayı kaldır (1 haftada silinir)") : s("sakla", "💾", "Sakla (1 hafta sonra silinmesin)")) : "")
       + (sohbetVeri.sabitleyebilir ? (m.sabit ? s("sabit-kaldir", "📌", "Sabitlemeyi kaldır") : s("sabitle", "📌", "Sohbetin üstüne sabitle")) : "")
       + (m.ben || oturum?.rol === "baskan" ? s("okuyanlar", "👁️", "Kimler okudu") : "")
       + (m.silebilir ? s("sil", "🗑️", "Sil", "tehlike") : ""), b);
@@ -6073,7 +6073,7 @@ ${TG_ADRESI}`;
         if (k === "duzenle") return sohbetDuzenleBasla(id);
         if (k === "kopyala") { await navigator.clipboard.writeText(m.metin); return mesaj("Mesaj kopyalandı."); }
         if (k === "sabitle" || k === "sabit-kaldir") { await api("tgsohbet_sabitle", { id, sabit: k === "sabitle" }); mesaj(k === "sabitle" ? "Mesaj sohbetin üstüne sabitlendi." : "Sabitleme kaldırıldı."); return sohbetYenile(false); }
-        if (k === "sakla" || k === "sakla-kaldir") { await api("tgsohbet_sakla", { id, sakla: k === "sakla" }); mesaj(k === "sakla" ? "Mesaj saklandı; 24 saat sonra silinmeyecek." : "Saklama kaldırıldı; mesaj 24 saati doldurunca silinir."); sohbetImza = ""; return sohbetYenile(false); }
+        if (k === "sakla" || k === "sakla-kaldir") { await api("tgsohbet_sakla", { id, sakla: k === "sakla" }); mesaj(k === "sakla" ? "Mesaj saklandı; 1 hafta sonra silinmeyecek." : "Saklama kaldırıldı; mesaj 1 haftayı doldurunca silinir."); sohbetImza = ""; return sohbetYenile(false); }
         if (k === "okuyanlar") return sohbetOkuyanlar(id);
         if (k === "sil") {
           if (!confirm("Bu mesaj silinsin mi? Herkesin ekranından kalkar.")) return;

@@ -2532,7 +2532,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
     }
 
     case "tgsohbet_sakla": {
-      // 24 saat kuralı (2026-12-16; önce 48): TG Başkanı ya da YK Başkanının sakladığı mesaj silinmez
+      // 1 hafta kuralı (2026-12-30, YK Başkanı isteği; önce 24 saat): TG Başkanı ya da YK Başkanının sakladığı mesaj silinmez
       if (!toplantiYonetir(u)) throw new Hata("Mesajı YK Başkanı ve TG Başkanı saklar.", 403);
       await db.from("tg_sohbet").update(g.sakla ? { saklandi_at: new Date().toISOString(), saklayan: u.ad } : { saklandi_at: null, saklayan: null }).eq("id", Number(g.id));
       return { tamam: true };
@@ -4833,9 +4833,9 @@ async function basvuruGecikme() {
   return { dusen: dusen.length };
 }
 
-// TG Sohbeti: 24 saati geçen, saklanmamış ve sabitlenmemiş mesajlar dosyalarıyla silinir (5 dakikalık zamanlayıcıyla).
+// TG Sohbeti: 1 haftayı geçen (2026-12-30; önce 24 saat), saklanmamış ve sabitlenmemiş mesajlar dosyalarıyla silinir (5 dakikalık zamanlayıcıyla).
 // Toplantı anketleri hiç silinmez; toplantıya 15 dakika kala yalnız ekrandan kalkar (2026-12-16, YK Başkanı kararı)
-const SOHBET_SURESI = 24 * 3600e3;
+const SOHBET_SURESI = 7 * 24 * 3600e3;
 async function sohbetTemizle() {
   const sinir = new Date(Date.now() - SOHBET_SURESI).toISOString();
   const { data, error } = await db.from("tg_sohbet").select("id, yol").neq("tur", "anket").lt("created_at", sinir).is("saklandi_at", null).is("sabit_at", null).or(`kalis_at.is.null,kalis_at.lt.${new Date().toISOString()}`).limit(500);
