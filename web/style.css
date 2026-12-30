@@ -2607,6 +2607,8 @@ body.hizmet-engelli #alt-menu, body.hizmet-engelli #ana-don { display: none !imp
 .wa-grup-tus .wa-baslik small { display: block; }
 .wa-grup-bilgi { position: absolute; inset: 0; z-index: 30; background: #f0f2f5; display: flex; flex-direction: column; overflow-y: auto; }
 .wa-grup-bilgi[hidden] { display: none; }
+.wa-grup-bilgi .wa-ust { position: sticky; top: 0; z-index: 2; }
+.wa-uye-liste { padding: 10px 10px calc(16px + env(safe-area-inset-bottom)); }
 .wa-grup-kafa { display: flex; flex-direction: column; align-items: center; gap: 4px; background: #fff; padding: 22px 16px 18px; margin-bottom: 8px; }
 .wa-grup-buyuk { width: 110px; height: 110px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #dfe5e7; overflow: hidden; }
 .wa-grup-kafa b { font-size: 24px; color: #111b21; margin-top: 8px; } .wa-grup-kafa small { font-size: 16px; color: #667781; }
@@ -2962,18 +2964,20 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
   background: #25d366; color: #fff; font: inherit; font-size: 19px; font-weight: 700; padding: 12px 26px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 .pdf-paylas { border: 0; background: #25d366; color: #fff; font-size: 20px; border-radius: 10px; min-width: 44px; min-height: 40px; margin-left: 6px; }
 
-/* İletişim: Sporkent Güvenlik satırı (2026-12-27): koyu mavi; sağda alt alta Ara / WhatsApp; taşmaz, gerekirse küçülür */
-#ekran-iletisim .iletisim-satir.sporkent-guvenlik { background: #0d3b8c; border-color: #072a66; color: #fff; gap: calc(10px * var(--ilt, 1)); padding-right: 8px; }
-#ekran-iletisim .sporkent-guvenlik:active { background: #0d3b8c; }
+/* İletişim: Müdür, Muhasebe ve Sporkent Güvenlik satırları (2026-12-27, 2026-12-30): birbirine yakın mavi tonlar; sağda alt alta Ara / WhatsApp; taşmaz, gerekirse küçülür */
+#ekran-iletisim .iletisim-satir.ara-yaz { background: #0d3b8c; border-color: #072a66; color: #fff; gap: calc(10px * var(--ilt, 1)); padding-right: 8px; }
+#ekran-iletisim .iletisim-satir.ara-yaz.ton1 { background: #1f5cb3; border-color: #164a96; }
+#ekran-iletisim .iletisim-satir.ara-yaz.ton2 { background: #164b9f; border-color: #0f3b82; }
+#ekran-iletisim .iletisim-satir.ara-yaz:active { filter: brightness(.92); }
 #ekran-iletisim .iletisim-ikon.guvenlik { background: #fff; }
-#ekran-iletisim .sporkent-guvenlik .sg-yazi { flex: 1; min-width: 0; line-height: 1.25; }
-#ekran-iletisim .sporkent-guvenlik small { color: #fff; }
-#ekran-iletisim .sporkent-guvenlik b:not(.iban-no) { color: #ffe08a; font-size: min(calc(22px * var(--ilt, 1)), calc((100vw - 250px) / 7.6)); }
-#ekran-iletisim .sporkent-guvenlik .sg-tuslar { flex: none; display: flex; flex-direction: column; gap: calc(6px * var(--ilt, 1)); }
-#ekran-iletisim .sporkent-guvenlik .sg-tuslar a { display: block; text-align: center; text-decoration: none; font-weight: 800; white-space: nowrap; border-radius: 10px;
+#ekran-iletisim .ara-yaz .sg-yazi { flex: 1; min-width: 0; line-height: 1.25; }
+#ekran-iletisim .ara-yaz small { color: #fff; }
+#ekran-iletisim .ara-yaz b:not(.iban-no) { color: #ffe08a; font-size: min(calc(22px * var(--ilt, 1)), calc((100vw - 250px) / 7.6)); }
+#ekran-iletisim .ara-yaz .sg-tuslar { flex: none; display: flex; flex-direction: column; gap: calc(6px * var(--ilt, 1)); }
+#ekran-iletisim .ara-yaz .sg-tuslar a { display: block; text-align: center; text-decoration: none; font-weight: 800; white-space: nowrap; border-radius: 10px;
   font-size: calc(15px * var(--ilt, 1)); padding: calc(7px * var(--ilt, 1)) 10px; min-width: 96px; box-sizing: border-box; }
-#ekran-iletisim .sporkent-guvenlik .sg-ara { background: #fff; color: #0d3b8c; }
-#ekran-iletisim .sporkent-guvenlik .sg-wp { background: #1e8a4c; color: #fff; }
+#ekran-iletisim .ara-yaz .sg-ara { background: #fff; color: #0d3b8c; }
+#ekran-iletisim .ara-yaz .sg-wp { background: #1e8a4c; color: #fff; }
 
 /* Aidat görselleri (2026-12-29): YK Başkanı ekler, herkes görür; dokununca tam ekran açılır */
 .aidat-gorsel { margin: 0 0 18px; }

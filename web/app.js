@@ -5619,9 +5619,9 @@ ${TG_ADRESI}`;
     if (!$("#sohbet-liste")) $("#tgsohbet").innerHTML = `
       <div class="wa-ust">
         <button type="button" class="wa-geri" data-genel-geri aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
-        <button type="button" class="wa-grup-tus" data-sohbet-bilgi aria-label="Grup bilgisi: katılımcılar">
+        <button type="button" class="wa-grup-tus" data-sohbet-bilgi aria-label="TG üyeleri: ara ya da WhatsApp'tan yaz">
           <span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
-          <span class="wa-baslik"><b>TG Sohbeti</b><small id="sohbet-kisiler">Grup bilgisi için dokunun</small></span>
+          <span class="wa-baslik"><b>TG Sohbeti</b><small id="sohbet-kisiler">Üyeler için dokunun</small></span>
         </button>
       </div>
       <div id="sohbet-bilgi" class="wa-grup-bilgi" hidden></div>
@@ -5677,33 +5677,22 @@ ${TG_ADRESI}`;
     try { sohbetUyeler = (await api("tgsohbet_uyeler")).uyeler; } catch { return; }
     const k = $("#sohbet-kisiler"); if (!k) return;
     k.textContent = sohbetUyeler.map((x) => x.ben ? "Siz" : x.ad.split(" ")[0]).join(", ");
-    if (!$("#sohbet-bilgi").hidden) sohbetBilgiCiz();
   }
   const basHarf = (ad) => String(ad || "?").trim().split(/\s+/).slice(0, 2).map((x) => x.charAt(0).toLocaleUpperCase("tr")).join("");
-  const sohbetSonGorulme = (t) => {
-    if (!t) return "";
-    const d = (Date.now() - Date.parse(t)) / 60000;
-    if (d < 5) return "çevrimiçi";
-    const z = new Date(t), bugunMu = z.toDateString() === new Date().toDateString();
-    return "son görülme " + (bugunMu ? "bugün " : z.toLocaleDateString("tr-TR", { day: "numeric", month: "long" }) + " ") + z.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-  };
+  // Grup bilgisi (2026-12-30, YK Başkanı isteği): Temsilciler Grubu'ndaki TG Üyeleri listesinin aynısı; Ara / WhatsApp tuşlarıyla
+  let sohbetKartlar = null, sohbetKartHata = "";
+  async function sohbetKartlariYukle() {
+    sohbetKartHata = "";
+    try { sohbetKartlar = (await api("yk_iletisim_liste", { grup: "tg" })).kisiler; } catch (e) { sohbetKartHata = e.message; }
+    if (!$("#sohbet-bilgi").hidden) sohbetBilgiCiz();
+  }
   function sohbetBilgiCiz() {
-    const b = $("#sohbet-bilgi"), l = sohbetUyeler || [];
-    b.innerHTML = `
+    const l = sohbetKartlar;
+    $("#sohbet-bilgi").innerHTML = `
       <div class="wa-ust"><button type="button" class="wa-geri" data-sohbet-bilgi-kapat aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
-        <span class="wa-baslik"><b>Grup bilgisi</b></span></div>
-      <div class="wa-grup-kafa">
-        <span class="wa-grup-buyuk-sar"><span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span></span>
-        <b>TG Sohbeti</b><small>Grup · ${l.length} katılımcı</small>
-      </div>
-      <div class="wa-grup-liste">
-        <h3>${l.length} katılımcı</h3>
-        ${sohbetUyeler ? l.map((x) => `<div class="wa-katilimci">
-          ${x.resim_url ? `<button type="button" class="wa-katilimci-av foto" data-resim="${kac(x.resim_url)}" aria-label="${kac(x.ad)} fotoğrafı"><img src="${kac(x.resim_url)}" alt="" loading="lazy"></button>`
-            : `<span class="wa-katilimci-av" style="background:${sohbetRenk(x.ad)}">${kac(basHarf(x.ad))}</span>`}
-          <span class="wa-katilimci-ad"><b>${x.ben ? "Siz" : kac(x.ad)}</b><small>${kac(x.unvan)}${!x.ben && sohbetSonGorulme(x.son_gorulme) ? " · " + kac(sohbetSonGorulme(x.son_gorulme)) : ""}</small></span>
-          ${x.yonetici ? `<em class="wa-yonetici">Grup yöneticisi</em>` : ""}</div>`).join("") : `<p class="wa-bilgi">Yükleniyor…</p>`}
-      </div>`;
+        <span class="wa-baslik"><b>TG Üyeleri</b><small>${l ? l.length + " kişi" : ""}</small></span></div>
+      <div class="wa-uye-liste">${l ? l.map((p) => tgSatir(p, false)).join("") || `<p class="bos">Bilgiler yakında eklenecek.</p>`
+        : sohbetKartHata ? `<p class="hata">${kac(sohbetKartHata)}</p>` : `<p class="wa-bilgi">Yükleniyor…</p>`}</div>`;
   }
   // ilk: gönderen değişti (ad yazılır, balonun köşesinde kuyruk olur)
   function sohbetBalon(m, ilk) {
@@ -6160,7 +6149,7 @@ ${TG_ADRESI}`;
     a.play().catch(() => { bitir(); mesaj("Sesli mesaj çalınamadı."); });
   }
   $("#tgsohbet").addEventListener("click", async (e) => {
-    if (e.target.closest("[data-sohbet-bilgi]")) { sohbetBilgiCiz(); $("#sohbet-bilgi").hidden = false; if (!sohbetUyeler) sohbetUyeleriYukle(); return; }
+    if (e.target.closest("[data-sohbet-bilgi]")) { sohbetBilgiCiz(); $("#sohbet-bilgi").hidden = false; sohbetKartlariYukle(); return; }
     if (e.target.closest("[data-sohbet-bilgi-kapat]")) { $("#sohbet-bilgi").hidden = true; return; }
     const r = e.target.closest("[data-resim]"); if (r) return resimGoster(r.dataset.resim, { kaydet: true });
     const ao = e.target.closest("[data-anket-oy]");
@@ -7433,13 +7422,11 @@ ${TG_ADRESI}`;
       </div>
     </form>`;
   }
-  function ykIletisimCiz() {
-    const v = ykIletisimVeri; if (!v) return;
-    const kart = (p) => {
-      if (ykIletisimDuzen === p.id) return ykIletisimForm(p);
-      const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
-      // TG Üyeleri: ince, sade satır (2026-12-01, kullanıcı isteği): küçük fotoğraf, ad, görev, sağda yuvarlak Ara / WhatsApp (SMS yok)
-      if (ykGrup === "tg") return `<div class="tg-satir">
+  // TG Üyeleri: ince, sade satır (2026-12-01, kullanıcı isteği): küçük fotoğraf, ad, görev, sağda yuvarlak Ara / WhatsApp (SMS yok).
+  // TG Sohbeti'nin grup bilgisi de aynı satırı kullanır (2026-12-30, YK Başkanı isteği)
+  function tgSatir(p, duzenler) {
+    const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
+    return `<div class="tg-satir">
         <div class="tg-foto">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : `<span>${kac(String(p.ad || "?").trim().charAt(0).toLocaleUpperCase("tr"))}</span>`}</div>
         <div class="tg-kim">
           <b>${kac(p.ad)}</b>
@@ -7450,8 +7437,15 @@ ${TG_ADRESI}`;
           <a class="tg-tus ara" href="tel:+${kac(tel)}" aria-label="Ara"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.6 3.5h2.6l1.3 4-1.9 1.3a11 11 0 0 0 6.6 6.6l1.3-1.9 4 1.3v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="currentColor"/></svg></a>
           <a class="tg-tus wp" href="https://wa.me/${kac(tel)}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8.5c.3-.6.6-.6 1-.6l.6 1.5-.6.8c.5 1 1.3 1.8 2.3 2.3l.8-.6 1.5.6c0 .4 0 .7-.6 1-.8.5-2.2.2-3.6-1.1S8.5 9.3 9 8.5z" fill="currentColor"/></svg></a>
         </div>` : ""}
-        ${v.duzenler && !p._salt ? `<button type="button" class="kucuk-dugme tg-duzenle" data-ykiletisim-duzenle="${p.id}" aria-label="Düzenle">✏️</button>` : ""}
+        ${duzenler ? `<button type="button" class="kucuk-dugme tg-duzenle" data-ykiletisim-duzenle="${p.id}" aria-label="Düzenle">✏️</button>` : ""}
       </div>`;
+  }
+  function ykIletisimCiz() {
+    const v = ykIletisimVeri; if (!v) return;
+    const kart = (p) => {
+      if (ykIletisimDuzen === p.id) return ykIletisimForm(p);
+      const tel = p.telefon ? telefonUluslararasi(p.telefon) : "";
+      if (ykGrup === "tg") return tgSatir(p, v.duzenler && !p._salt);
       return `<div class="parsel-kart yk-kart">
         <div class="parsel-kimlik">
           <div class="parsel-resim">${p.resim_url ? `<button type="button" class="personel-buyut" data-resim="${kac(p.resim_url)}" aria-label="Fotoğrafı büyüt"><img src="${kac(p.resim_url)}" alt="${kac(p.ad)}"></button>` : "<span>👤</span>"}</div>
