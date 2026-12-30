@@ -2991,3 +2991,16 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 .aidat-gorsel-sil { width: 100%; }
 .aidat-yeni-gorsel > label.aidat-bildir { display: flex; flex-direction: row; align-items: center; gap: 10px; }
 .aidat-yeni-gorsel > label.aidat-bildir input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; }
+
+/* İş Emri (2026-12-30, YK Başkanı isteği): YK Saha Takip + İş Programı tek listede */
+.ozet.uclu { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ozet.uclu button { padding-left: 4px; padding-right: 4px; }
+.ozet.uclu span { font-size: 14.5px; }
+.ozet-geciken { --renk: #b45309; --renk-acik: #fdf0dc; }
+.ozet.uclu .ozet-yapilmayan { --renk: #1f4e8c; --renk-acik: #e5eefa; }
+.ozet.uclu .ozet-geciken { --renk: #c62828; --renk-acik: #fdecea; }
+.ozet.uclu .ozet-yapilan { --renk: #2e7d32; --renk-acik: #e6f4ea; }
+#yk-plan-liste { width: 100%; margin-top: 12px; }
+@media (max-width: 380px) { .ip-ekle .ip-r { flex-wrap: wrap; } .ip-ekle .ip-r .ana-dugme { width: 100%; flex: 1 0 100%; } }
+#yk-liste .satir.ip-vurgu { border: 2px solid #d32f2f; animation: ip-vurgu 1s ease-in-out infinite; }
+.emir-tarih { display: flex; gap: 8px; margin-bottom: 6px; } .emir-tarih label { flex: 1; min-width: 0; margin: 0; } .emir-tarih input { width: 100%; min-width: 0; }

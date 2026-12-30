@@ -156,7 +156,7 @@
     // Sporkent 87 ve Restoran Ödeme Tablosu ayrı ayrı yanar, kendi tablosu açılınca söner (2026-12-24)
     muhasebe: { e: ["muhasebe:sporkent"], k: [YK, "#muhasebe-ac", "#m-sporkent-ac", "#ana-kutular [data-ac=msporkent]", "[data-muhasebe-alt=sporkent]"] },
     "muhasebe-restoran": { e: ["muhasebe:restoran"], k: [YK, "#muhasebe-ac", "#m-restoran-ac", "#ana-kutular [data-ac=mrestoran]", "[data-muhasebe-alt=restoran]"] },
-    program: { e: ["program"], k: [YK, "#program-ac"] },
+    program: { e: ["program", "yksaha"], k: [YK, "#yksaha-ac"] },
     smskod: { e: ["smskod"], k: ["#ana-kutular [data-ac=uyeler]", "[data-uye-sms]", "#smskod-ac", "#ana-kutular [data-ac=msms]"] },
     faaliyet: { e: ["faaliyet"], k: [YK, "#faaliyet-ac"] },
     uyeler: { e: ["yonetim"], k: ["#ana-kutular [data-ac=uyeler]"] },
@@ -192,7 +192,7 @@
   // Tuşun kendi adıyla aynıysa yazılmaz (ör. Duyurular tuşunda "Duyurular" yazmaz).
   const YENI_AD = { duyuru: "Duyurular", restoran: "Restoran", muavin: "Hesap Özeti", muavinler: "Hesap Özetleri", masraf: "Aylık Masraflar Listesi",
     "tg-sohbet": "TG Sohbeti", "tg-toplanti": "TG Toplantıları", "genel-kurul": "Genel Kurul Kararları", butce: "Bütçe", "ana-sozlesme": "Ana Sözleşme",
-    "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Sporkent 87 Ödeme Tablosu", "muhasebe-restoran": "Restoran Ödeme Tablosu", program: "İş Programı", smskod: "SMS Giriş Kodları",
+    "calisma-yonetmeligi": "Çalışma Yönetmeliği", belgeler: "Belgeler", aidat: "Aidat", muhasebe: "Sporkent 87 Ödeme Tablosu", "muhasebe-restoran": "Restoran Ödeme Tablosu", program: "İş Emri", smskod: "SMS Giriş Kodları",
     faaliyet: "Saha Takip Raporu", uyeler: "Üyeler ve Davet", kayit: "Saha Takip", gorevler: "Devriye", "gorevler-kontrol": "Günlük Kontrol",
     "gorevler-haftalik": "Haftalık Kontrol", araclar: "Araçlar", gunsonu: "Gün Sonu Raporu", "muhasebe-odeme": "Muhasebe Rutin İşler", "muhasebe-rutin": "Muhasebe Rutin İşler", "muhasebe-takip": "Muhasebe Rutin İşler",
     parsel: "Parsel Temsilcileri", yakinlar: "Ortak Yakınları" };
@@ -205,7 +205,7 @@
     // Yönetim Kurulu tuşunu yakan diğer nedenler
     const ykEl = $(YK);
     if (smsYanar() && oturum?.rol === "baskan") sorgu("#ana-kutular [data-ac=uyeler], [data-uye-sms]", null); // sayısı tuşta zaten yazar
-    if (ykEl && rozetYanar.has(ykEl)) { if (ykYanarSay) ekle(ykEl, "YK Saha Takip"); }
+    if (ykEl && rozetYanar.has(ykEl)) { if (ykYanarSay) ekle(ykEl, "İş Emri"); }
     for (const el of document.querySelectorAll(".yeni-bildirim")) if (!yanan.has(el)) el.classList.remove("yeni-bildirim");
     for (const el of yanan) el.classList.add("yeni-bildirim");
     // Neden yazısı
@@ -254,9 +254,9 @@
     vurguEkran = ekranAd;
     for (const s of sayfalar) for (const x of vurgular[s] || []) {
       ekranVurgu.add(String(x));
-      if (ekranAd === "program" && /^\d+$/.test(String(x))) progVurgu.add(Number(x));
+      if (["program", "yksaha"].includes(ekranAd) && s === "program" && /^\d+$/.test(String(x))) progVurgu.add(Number(x));
     }
-    try { if (ekranAd === "program" && !$("#ekran-program").hidden && progVeri.length) programCiz(); } catch {}
+    try { if (["program", "yksaha"].includes(ekranAd) && !$("#ekran-" + ekranAd).hidden && progVeri.length) programCiz(); } catch {}
     for (const s of sayfalar) delete vurgular[s];
     vurguUygula();
     try {
@@ -297,6 +297,8 @@
   const programGorur = () => ["baskan", "yonetim", "mudur", "sef", "muhasebe"].includes(oturum?.rol);
   const gorevGorur = () => ["baskan", "yonetim", "mudur", "sef"].includes(oturum?.rol);
   const KAPATABILIR = ["baskan", "mudur", "sef"];
+  // İş Emri (2026-12-30, YK Başkanı isteği): YK Saha Takip ile İş Programı tek tuş ve tek liste. Muhasebe planlı işleri görmez
+  const birlesikIs = () => gorevGorur();
   const kapatabilir = () => KAPATABILIR.includes(oturum?.rol);
   const yonetici = () => oturum?.rol === "baskan";
   const yeniGirebilir = () => !["mudur", "sef", "muhasebe"].includes(oturum?.rol);
@@ -449,13 +451,14 @@
     setTimeout(() => { if (typeof izCubuk === "function") izCubuk(); }, 0);
     for (const e of document.querySelectorAll(".ekran")) e.hidden = e.id !== "ekran-" + ad;
     kullanimSay(ad);
-    const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
+    const bolumTip = { duyuru: ["duyuru"], restoran: ["restoran"], muhasebe: ["muhasebe"], aidat: ["aidat"], program: ["program"], yksaha: birlesikIs() ? ["program"] : null, yonetim: ["uye", "uyebekler"], yakinlar: ["yakin"] }[ad];
     // İş Programı (2026-12-22, YK Başkanı isteği): ana sayfadaki yanıp sönen tuştan girilince de görülmemiş yeni işler
     // en üstte kırmızı yanıp söner; ekrandan çıkınca vurgu biter, iş tarih sırasındaki yerine geçer
-    if (ad === "program" && onayli() && yenilikHazir) for (const y of gorulmemis()) if (y.tip === "program" && /^p\d+$/.test(y.a)) progVurgu.add(Number(y.a.slice(1)));
-    if (ad !== "program" && progEkranda) { progVurgu.clear(); vurguGitti = false; }
+    const progAd = ad === "program" || ad === "yksaha";
+    if (progAd && onayli() && yenilikHazir) for (const y of gorulmemis()) if (y.tip === "program" && /^p\d+$/.test(y.a)) progVurgu.add(Number(y.a.slice(1)));
+    if (!progAd && progEkranda) { progVurgu.clear(); vurguGitti = false; }
     if (vurguEkran && ad !== vurguEkran) { ekranVurgu.clear(); vurguEkran = null; vurguKaydirildi = false; document.querySelector(".yeni-vurgu-not")?.remove(); }
-    progEkranda = ad === "program";
+    progEkranda = progAd;
     if (ad === "ana" && yenilikHazir) setTimeout(yenilikKontrol, 0); // ana sayfada görülmemiş yenilik varsa pencere hep önde
     if (bolumTip && onayli() && yenilikHazir) yenilikIsaretle((y) => bolumTip.includes(y.tip));
     document.documentElement.classList.toggle("ana-acik", ad === "ana");
@@ -573,9 +576,9 @@
   // (Ekran kapalıyken gelen bildirim hiçbir şeyi görüldü yapmaz.)
   let sunucuYenilik = [];
   const YENILIK_TIP = {
-    onay: ["⏳", "Onayınızı bekleyen kayıt", "onay"], sorun: ["🛠️", "Yeni sorun", "saha"], emir: ["🔒", "Yeni YK iş emri", "yk"], yapildi: ["✅", "İş yapıldı", "yapildi"],
+    onay: ["⏳", "Onayınızı bekleyen kayıt", "onay"], sorun: ["🛠️", "Yeni sorun", "saha"], emir: ["🛠️", "Yeni iş emri", "yk"], yapildi: ["✅", "İş yapıldı", "yapildi"],
     cevap: ["💬", "Yeni cevap", "cevap"], gecikti: ["⚠", "Süresinde yapılmadı", "gecikti"], yakin: ["👨‍👩‍👧", "Onayınızı bekleyen ortak yakını", "onay"],
-    duyuru: ["📢", "Yeni duyuru", "duyuru"], restoran: ["🍽️", "Restoran", "restoran"], muhasebe: ["🧾", "Muhasebe", "muhasebe"], aidat: ["💳", "Aidat bilgisi eklendi", "aidat"], program: ["📅", "İş programına eklendi", "program"],
+    duyuru: ["📢", "Yeni duyuru", "duyuru"], restoran: ["🍽️", "Restoran", "restoran"], muhasebe: ["🧾", "Muhasebe", "muhasebe"], aidat: ["💳", "Aidat bilgisi eklendi", "aidat"], program: ["🛠️", "Yeni iş emri", "program"],
     uyebekler: ["👤", "Onay bekleyen üye", "onay"], uye: ["🎉", "Programa yeni katılım", "uye"], devriye: ["🚶", "Devriye tamamlandı", "devriye"],
   };
   const YENILIK_AC = { duyuru: "duyuru", restoran: "restoran", muhasebe: "muhasebe", aidat: "aidat", uyebekler: "uyeler", uye: "uyeler", yakin: "yakinlar" };
@@ -707,13 +710,13 @@
   // son_tarih "YYYY-MM-DD"; o gün bitene kadar süre var, ertesi gün gecikmiş sayılır.
   const gunFarki = (t) => Math.round((Date.parse(t + "T00:00:00") - Date.parse(bugun() + "T00:00:00")) / 864e5);
   const gecikti = (k) => k.durum !== "tamam" && k.onay_durumu !== "bekliyor" && k.son_tarih && gunFarki(k.son_tarih) < 0;
-  // Müdür, şef ve muhasebe YK iş emrinin süresini görmez ve seçmez
-  const sureGormez = () => ["mudur", "sef", "muhasebe"].includes(oturum?.rol);
+  // İş emrinin süresini yalnız muhasebe görmez; müdür ve şef 2026-12-30'dan beri görür (YK Başkanı isteği)
+  const sureGormez = () => oturum?.rol === "muhasebe";
   // Kaydın açıldığı gün (İstanbul) ile son gün arasındaki gün sayısı
   const acilisGunu = (k) => new Date(Date.parse(k.created_at) + 3 * 3600e3).toISOString().slice(0, 10);
   const sureGun = (k) => k.son_tarih ? Math.round((Date.parse(k.son_tarih) - Date.parse(acilisGunu(k))) / 864e5) : null;
   function sureYazisi(k) {
-    if (k.durum === "tamam" || !k.son_tarih || onayBekliyor(k) || (k.gizli && sureGormez())) return "";
+    if (k.durum === "tamam" || !k.son_tarih || onayBekliyor(k) ) return ""; // muhasebeye görünmeyecek süre sunucudan hiç gelmez
     const f = gunFarki(k.son_tarih);
     if (f < 0) return `<span class="sure gecikmis">⚠ ${-f} gün gecikti</span>`;
     if (f === 0) return `<span class="sure son-gun">⏰ Bugün son gün</span>`;
@@ -842,14 +845,14 @@
   const siraya = (liste, f) => liste.sort((a, b) => f === "tamam"
     ? b.kapanis_at.localeCompare(a.kapanis_at) : b.created_at.localeCompare(a.created_at));
 
-  const satirHtml = (k) => `
+  const satirHtml = (k, sade) => `
       <button class="satir ${gecikti(k) ? "gecikti" : ""}" data-id="${k.id}">
         ${(k.foto_sonra_url || k.foto_once_url) ? `<img src="${kac(k.foto_sonra_url || k.foto_once_url)}" alt="" loading="lazy">` : `<span class="bos-foto">📝</span>`}
         <span>
           <span class="satir-ust">
-            <span>${kac(k.no)}</span>
+            ${sade === true ? "" : `<span>${kac(k.no)}</span>`}
             ${onayBekliyor(k) ? `<span class="rozet bekliyor">⏳ Onay bekliyor</span>` : `<span class="rozet ${DURUM_ROZET[k.durum]}">${DURUM[k.durum]}</span>`}
-            ${yonetimIsiRozeti(k)}
+            ${sade === true ? "" : yonetimIsiRozeti(k)}
             ${sureYazisi(k)}
           </span>
           <span class="satir-yer" style="display:block">${kac(k.yer)}</span>
@@ -868,8 +871,88 @@
     if (location.hash !== "#yk-saha") history.replaceState(history.state, "", "#yk-saha");
     goster("yksaha");
     ykSahaCiz();
+    if (birlesikIs()) progYukle();
+  }
+  // ---------- İş Emri: iş emirleri (kayitlar) ile planlı işler (is_programi) tek listede; kayıtlar ayrı tablolarda kalır ----------
+  let progHazir = false, progHata = "";
+  async function progYukle() {
+    try {
+      progVeri = (await api("program_liste")).kayitlar || []; progHazir = true; progHata = ""; ykSahaCiz();
+      const v = !vurguGitti && $("#yk-liste .ip-vurgu"); if (v) { vurguGitti = true; setTimeout(() => v.scrollIntoView({ behavior: "smooth", block: "center" }), 150); }
+    } catch (e) { progHata = e.message; ykSahaCiz(); }
+  }
+  // Planlı işin kartı ve ayrıntısı iş emrininkiyle aynıdır; tür ayrımı gösterilmez (2026-12-30, YK Başkanı isteği)
+  const planSure = (x) => { const d = ipDurum(x), s = ipSinif(x); return !d ? "" : s === "gec" ? `<span class="sure gecikmis">⚠ ${-ipFark(ipSon(x), bugun())} gün gecikti</span>`
+    : d === "bugün son gün" ? `<span class="sure son-gun">⏰ Bugün son gün</span>` : `<span class="sure">⏰ ${ipFark(ipSon(x), bugun())} gün kaldı</span>`; };
+  const planKart = (x) => `
+      <button class="satir ${ipSinif(x) === "gec" ? "gecikti" : ""}${progVurgu.has(x.id) ? " ip-vurgu" : ""}" data-plan="${x.id}">
+        <span class="bos-foto">📝</span>
+        <span>
+          <span class="satir-ust">${isRozet(!!x.yapildi_at)}${planSure(x)}</span>
+          <span class="satir-yer" style="display:block">${kac(x.baslik)}</span>
+        </span>
+      </button>`;
+  const isRozet = (bitti) => { const s = bitti ? "tamam" : "acik"; return `<span class="rozet ${DURUM_ROZET[s]}">${DURUM[s]}</span>`; };
+  function planDetay(id) {
+    const x = progVeri.find((y) => y.id === id); if (!x) return;
+    progVurgu.delete(id);
+    $("#detay").innerHTML = `
+      <div class="detay-ust"><button class="geri" data-geri-yksaha><span class="geri-ok" aria-hidden="true">←</span> Geri</button>${x.yapildi_at ? isRozet(true) : ""}</div>
+      <h1>${kac(x.baslik)}</h1>
+      <dl class="alanlar">
+        <dt>Bildiren</dt><dd>${kac(x.ekleyen || "—")}</dd>
+        <dt>Bildirim</dt><dd>${tarihSaat(x.created_at)}</dd>
+        <dt>Tarih</dt><dd>${kac(ipAralik(x))} ${planSure(x)}</dd>
+        ${x.yapildi_at ? `<dt>Yapan</dt><dd>${kac(x.yapan || "—")}</dd><dt>Yapıldı</dt><dd>${tarihSaat(x.yapildi_at)}</dd>` : ""}
+      </dl>
+      ${x.yapildi_at ? `<button type="button" class="ikincil" id="plan-geri-al" style="width:100%">↩ “Yapıldı”yı geri al</button>` : `
+      <div class="islem">
+        <h2>📅 Tarihi değiştir</h2>
+        <div class="ip-duz" style="border:0;margin:0;padding:0">
+          <label>Başlangıç<input type="date" id="plan-bas" value="${x.tarih || ""}"></label>
+          <label>Bitiş<input type="date" id="plan-bit" value="${x.bitis || x.tarih || ""}"></label>
+        </div>
+      </div>
+      <button type="button" class="ana-dugme" id="plan-yapildi" style="margin-top:14px">✔ Yapıldı</button>`}
+      ${x.silebilir ? `<div class="islem"><button type="button" class="ikincil tehlike" id="plan-sil" style="width:100%">🗑 Bu kaydı sil</button>
+        <small class="ipucu">Yalnızca YK Başkanı görür. Kaydı herkesten kaldırır.</small></div>` : ""}`;
+    goster("detay"); window.scrollTo(0, 0);
+    const yap = async (d, eylem, veri, yazi, listeye) => {
+      d.disabled = true;
+      try { await api(eylem, { id, ...veri }); mesaj(yazi); if (listeye) return ykSahaAc(); progVeri = (await api("program_liste")).kayitlar || []; if (!$("#ekran-detay").hidden) planDetay(id); }
+      catch (err) { mesaj(err.message); d.disabled = false; }
+    };
+    $("#plan-yapildi")?.addEventListener("click", (e) => yap(e.target, "program_yapildi", { geri: false }, "Yapıldı olarak işaretlendi. Yönetim, müdür ve şefe bildirildi.", true));
+    $("#plan-geri-al")?.addEventListener("click", (e) => { if (confirm("“Yapıldı” işareti geri alınsın mı? İş yeniden açık işlere döner.")) yap(e.target, "program_yapildi", { geri: true }, "Geri alındı.", true); });
+    $("#plan-sil")?.addEventListener("click", (e) => { if (confirm(`“${x.baslik}” herkesten silinsin mi? Geri alınamaz.`)) yap(e.target, "program_sil", {}, "Kayıt silindi.", true); });
+    for (const s of ["#plan-bas", "#plan-bit"]) $(s)?.addEventListener("change", (e) => {
+      let bas = $("#plan-bas").value, bit = $("#plan-bit").value;
+      if (s === "#plan-bas") { if (!bas) bit = ""; else if (!bit || bit < bas) bit = bas; } else { if (!bas) bas = bit; if (!bit || bit < bas) bit = bas; }
+      yap(e.target, "program_tarih", { tarih: bas || null, bitis: bit || null }, "Tarih değiştirildi.");
+    });
+  }
+  function ykIsleriCiz() {
+    const emir = kayitlar.filter((k) => k.gizli).map((k) => { const bitti = k.durum === "tamam", gec = !bitti && !!gecikti(k);
+      return { bitti, gec, son: k.son_tarih?.slice(0, 10) || "9999", an: bitti ? k.kapanis_at : k.created_at, html: () => satirHtml(k, true) }; });
+    const plan = progVeri.map((x) => ({ bitti: !!x.yapildi_at, gec: ipSinif(x) === "gec", vurgu: progVurgu.has(x.id), son: x.tarih ? ipSon(x) : "9999", an: x.yapildi_at || x.created_at, html: () => planKart(x) }));
+    const hepsi = [...emir, ...plan], say = (f) => hepsi.filter(f).length;
+    const SUZ = { acik: (x) => !x.bitti, gec: (x) => x.gec, tamam: (x) => x.bitti };
+    $("#yk-ozet").classList.add("uclu");
+    $("#yk-ozet").innerHTML = [["acik", "ozet-yapilmayan", "Yapılacaklar"], ["gec", "ozet-geciken", "Gecikenler"], ["tamam", "ozet-yapilan", "Yapılanlar"]]
+      .map(([k, s, ad]) => `<button data-yk-filtre="${k}" class="${s} ${ykFiltre === k ? "secili" : ""}"><b>${say(SUZ[k])}</b><span>${ad}</span></button>`).join("");
+    $("#yk-gecikme").hidden = true;
+    $("#yk-aciklama").hidden = true;
+    $("#yk-plan-liste").hidden = !hepsi.length;
+    $("#yk-yeni").hidden = !yonetimIsiGirebilir();
+    // Açık işler: bildirimi gelen, geciken, sonra son günü yakın olan; yapılanlar en yeniden eskiye
+    const l = hepsi.filter(SUZ[ykFiltre]).sort((a, b) => ykFiltre === "tamam" ? String(b.an).localeCompare(String(a.an))
+      : (!!b.vurgu - !!a.vurgu) || (b.gec - a.gec) || a.son.localeCompare(b.son) || String(b.an).localeCompare(String(a.an)));
+    htmlKoy($("#yk-liste"), (l.length ? l.map((x) => x.html()).join("")
+        : progHazir ? `<p class="bos">${ykFiltre === "tamam" ? "Henüz yapılan iş yok." : ykFiltre === "gec" ? "Geciken iş yok. 👍" : "Yapılacak iş yok. 👍"}</p>` : "")
+      + (progHata ? `<p class="hata">İşlerin bir kısmı açılamadı: ${kac(progHata)}</p>` : progHazir ? "" : `<p class="bos">Yükleniyor…</p>`));
   }
   function ykSahaCiz() {
+    if (birlesikIs()) return ykIsleriCiz();
     const yk = kayitlar.filter((k) => k.gizli);
     const acik = yk.filter((k) => k.durum !== "tamam").length;
     const geciken = yk.filter(gecikti).length;
@@ -884,10 +967,11 @@
       : `<p class="bos">${ykFiltre === "tamam" ? "Henüz yapılan iş emri yok." : "Yapılmayan iş emri yok. 👍"}</p>`);
   }
   $("#ekran-yksaha").addEventListener("click", (e) => {
+    if (e.target.closest("#yk-plan-liste")) { progListe = true; goster("program"); ipListeCiz(); return window.scrollTo(0, 0); }
     const f = e.target.closest("[data-yk-filtre]");
     if (f) { ykFiltre = f.dataset.ykFiltre; return ykSahaCiz(); }
     if (e.target.closest("#yk-gecikme")) { ykFiltre = "acik"; return ykSahaCiz(); }
-    const s = e.target.closest(".satir"); if (s) detayGoster(Number(s.dataset.id));
+    const s = e.target.closest(".satir"); if (s) s.dataset.plan ? planDetay(Number(s.dataset.plan)) : detayGoster(Number(s.dataset.id));
   });
   $("#yksaha-ac").addEventListener("click", () => { ykFiltre = "acik"; history.pushState({ yk: 1 }, "", "#yk-saha"); ykSahaAc(); });
 
@@ -929,7 +1013,7 @@
         </form>` : ""}
       </div>` : bekliyor && k.temsilci_id ? `<p class="onay-kutu">⏳ Kaydınız parsel temsilcinizin${parsel?.temsilci ? ` (<b>${kac(parsel.temsilci.ad)}</b>)` : ""} onayını bekliyor. Onaylarsa genel Saha Takip'e düşer ve herkes görür.</p>`
         : bekliyor ? `<p class="onay-kutu">⏳ Kaydınız yönetimin onayını bekliyor. Onaylanınca iş listesine düşer ve herkes görür.</p>` : ""}
-      ${k.gizli ? `<p class="gizli-not">🔒 YK iş emri: yalnızca YK Başkanı, yönetim kurulu, muhasebe, müdür ve şef görür.</p>` : ""}
+      ${k.gizli ? `<p class="gizli-not">🔒 İş emri: yalnızca YK Başkanı, yönetim kurulu, muhasebe, müdür ve şef görür.</p>` : ""}
       <h1>${kac(k.yer)}</h1>
       <p style="margin:0 0 6px">${kac(k.sorun)}</p>
       <div class="fotolar">
@@ -943,7 +1027,7 @@
         <dt>Bildirim</dt><dd>${tarihSaat(k.created_at)}</dd>
         ${k.yanit ? `<dt>Cevap</dt><dd>💬 ${kac(k.yanit)}<br><small>${kac(k.yanit_veren || "")} · ${tarihSaat(k.yanit_at)}</small></dd>` : ""}
         ${gorulmeGorur() && !yonetici() ? gorulmeAlanlari(k) : ""}
-        ${k.son_tarih && !(k.gizli && sureGormez()) ? `<dt>Son gün</dt><dd>${new Date(k.son_tarih + "T00:00:00").toLocaleDateString("tr-TR")} ${sureYazisi(k)}</dd>` : ""}
+        ${k.son_tarih && k.baslangic ? `<dt>Tarih</dt><dd>${kac(ipAralik({ tarih: k.baslangic, bitis: k.son_tarih }))} ${sureYazisi(k)}</dd>` : k.son_tarih ? `<dt>Son gün</dt><dd>${new Date(k.son_tarih + "T00:00:00").toLocaleDateString("tr-TR")} ${sureYazisi(k)}</dd>` : ""}
         ${oturum?.rol === "baskan" && k.durum !== "tamam" && !onayBekliyor(k) ? `<dt>${gecikti(k) ? "⚠ Zamanında yapılmadı" : "Yapılma tarihi"}</dt><dd>
           <label class="son-tarih-degis">📅 Yapılma tarihini değiştir <input type="date" id="son-tarih-degis" min="${new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" })}" value="${k.son_tarih && !gecikti(k) ? k.son_tarih : ""}"></label></dd>` : ""}
         ${k.durum === "tamam" ? `
@@ -1065,7 +1149,7 @@
       const i = e.target; if (!i.value) return;
       i.disabled = true;
       try {
-        const r = await api("son_tarih_degistir", { id: k.id, tarih: i.value });
+        const r = await api("son_tarih_degistir", { id: k.id, tarih: i.value }); if (k.baslangic > r.son_tarih) k.baslangic = r.son_tarih;
         k.son_tarih = r.son_tarih;
         listeCiz(); detayGoster(k.id);
         mesaj(`Yapılma tarihi ${new Date(r.son_tarih + "T00:00:00").toLocaleDateString("tr-TR")} olarak değiştirildi.`);
@@ -1969,7 +2053,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
         else if (e.data.sayfa === "tg-sohbet") { if (!$("#ekran-tgsohbet").hidden) sohbetYenile(false); }
         else if (e.data.sayfa === "tg-toplanti") { if (!$("#ekran-toplanti").hidden) toplantiAc(); }
         else if (e.data.sayfa === "muavin") { if (!$("#ekran-muavin").hidden) muavinAc(); }
-        else if (e.data.sayfa === "program") { if (!$("#ekran-program").hidden) programAc(); }
+        else if (e.data.sayfa === "program") { if (!$("#ekran-program").hidden ? veriGirisi : !$("#ekran-yksaha").hidden) programAc(); }
         else if (e.data.sayfa === "faaliyet") { if (yonetici()) faaliyetAc(); }
         else if (["duyuru", "restoran", "muhasebe"].includes(e.data.sayfa)) { if (!$("#ekran-" + e.data.sayfa).hidden) paylasimAc(e.data.sayfa); else yenile(); }
         else yenile();
@@ -2078,7 +2162,7 @@ Ortağın yakınıysanız “Tamam”a dokunun.`)) return;
 
   const VERI_TUSLARI = [["duyuru", "📢", "Duyurular"], ["restoran", "🍽️", "Restoran"], ["aidat", "💳", "Aidat"], ["personel", "👷", "Personel ve mesai"],
     ["belgeler", "🏛️", "Belgeler (PDF)"], ["toplanti", "🎥", "TG Toplantıları"], ["kisiler", "🗂️", "Kişi kartları ve resimleri"], ["kontrol", "✅", "Günlük Kontrol kalemleri"],
-    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["araclar", "🚜", "Araçlar (muayene ve sigorta)"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"], ["program", "📅", "İş Programı"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği)
+    ["misrutin", "📋", "Muhasebe Rutin İşler"], ["araclar", "🚜", "Araçlar (muayene ve sigorta)"], ["siteharitasi", "🗺️", "Site Haritası ve Konumu"], ["yasam", "🏡", "Tadilat/Çöp Kuralları"], ["program", "📅", "İş Emri"]]; // Plaka Bildirimleri 2026-12-15 kaldırıldı (YK Başkanı isteği)
   // YK, TG ve parsel temsilcisi kartları tek tuşta (2026-12-13, kullanıcı isteği): tuşa dokununca altında üç bölüm açılır
   const KISI_TUSLARI = [["ykiletisim", "🗂️", "Yönetim Kurulu iletişim kartları", "Ortakların gördüğü YK kartları: resim, görev, telefon"],
     ["tguyeleri", "👥", "TG Üyeleri kartları", "Temsilciler Grubu üyelerinin resmi ve bilgileri"],
@@ -4376,7 +4460,7 @@ ${TG_ADRESI}`;
   // ---------- Kullanım raporu (yalnızca YK Başkanı) ----------
   const BOLUM_ADI = { yasam: "🏡 Tadilat/Çöp Kuralları", duyuru: "📢 Duyurular", parsel: "👤 Parsel Temsilcisi", saha: "🛠️ Saha Takip", restoran: "🍽️ Restoran", yonetim: "🗂️ Yönetim Kurulu",
     aidat: "💳 Aidat", personel: "👷 Personel", ykiletisim: "🗂️ Yönetim Kurulu (iletişim)", belgeler: "🏛️ Genel Kurul / Bütçe", toplanti: "🎥 TG Toplantıları", plaka: "🚗 Plaka Bildirimi", iletisim: "☎️ İletişim", sokaklar: "🗺️ Sokak Numaraları", servis: "🚐 Servis",
-    yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ YK Saha Takip",
+    yakinlar: "👨‍👩‍👧 Katılım Onayları", muhasebe: "🧾 Muhasebe", faaliyet: "📑 Saha Takip Raporu", uyeler: "👥 Üyeler ve Ayarlar", rapor: "📊 Kullanım Raporu", yksaha: "🛠️ İş Emri",
     program: "📅 İş Programı", devriye: "🚶 Devriye", gorevler: "📋 Günlük İşler", masraf: "📋 Aylık Masraflar Listesi", muavin: "📒 Hesap Özeti", muavinler: "📒 Ortak Muavinleri", tgsohbet: "💬 TG Sohbeti", mistakip: "📋 Muhasebe Rutin İşler", araclar: "🚜 Araçlar", gunsonu: "🌇 Gün Sonu Raporu" };
   const RAPOR_DONEM = { 1: "Bugün", 7: "Son 7 gün", 30: "Son 30 gün" };
   let raporGun = 1, raporVeri = null, raporAra = "", raporFiltre = null;
@@ -4690,7 +4774,7 @@ ${TG_ADRESI}`;
   });
   function yonetimIsleriAc() {
     if (!programGorur()) return;
-    for (const id of ["#program-ac", "#gorevler-ac", "#kontrol-ac", "#haftalik-ac"]) $(id).hidden = !gorevGorur();
+    for (const id of ["#gorevler-ac", "#kontrol-ac", "#haftalik-ac"]) $(id).hidden = !gorevGorur();
     $("#faaliyet-ac").hidden = !yonetici();
     const muhasebeci = oturum?.rol === "muhasebe";
     $("#muhasebe-ac").hidden = true;
@@ -6723,6 +6807,8 @@ ${TG_ADRESI}`;
           <label class="mis-takvim" title="Tarih seç">📅<input type="date" data-mis-tarih="${x.kod}" value="${x.son_gun || ""}" aria-label="Yapılacağı tarih"></label>
           <button type="button" class="mis-sil" data-mis-sil="${x.kod}" aria-label="Sil">×</button>` : ""}
       </div>`;
+    // Yapılan işler alta iner; yapılmayanlar üstte kalır, ikisi de kendi içinde tarih sırasında (2026-12-30, YK Başkanı isteği)
+    const sirali = [...tarihli, ...tarihsiz].sort((a, b) => !!a.yapildi_at - !!b.yapildi_at);
     k.innerHTML = `<h2 class="mis-sayfa-baslik">📋 Muhasebe Rutin İşler</h2>
       <div class="mis-ay">
         <button type="button" class="ikincil" data-mis-ay="-1" aria-label="Önceki ay">‹</button>
@@ -6730,7 +6816,7 @@ ${TG_ADRESI}`;
         <button type="button" class="ikincil" data-mis-ay="1" aria-label="Sonraki ay" ${v.ay >= misAyKaydir(buAy, 12) ? "disabled" : ""}>›</button>
       </div>
       <p class="mis-ozet">📋 ${misAyAdi(v.ay)}: <b>${buAyki.length} iş var, ${yapilan} tanesi yapıldı</b></p>
-      ${tarihli.length + tarihsiz.length ? [...tarihli, ...tarihsiz].map(satir).join("") : `<p class="bos">Bu ay iş yok.</p>`}
+      ${tarihli.length + tarihsiz.length ? sirali.map(satir).join("") : `<p class="bos">Bu ay iş yok.</p>`}
       ${duzen ? misFormHtml(null) : ""}`;
   }
   // Yeni iş ve düzenleme formu (2026-12-13: ✏️ ile mevcut iş değiştirilir; "Her hafta" seçeneği eklendi)
@@ -8093,7 +8179,7 @@ ${TG_ADRESI}`;
   const ipKisa = (t) => `${ayinGunu(t)} ${AYLAR[tGun(t).getUTCMonth()].slice(0, 3)} ${tGun(t).getUTCFullYear()}`;
   const ipSon = (x) => x.bitis || x.tarih;
   const ipFark = (a, b) => Math.round((tGun(a) - tGun(b)) / 864e5);
-  const ipAralik = (x, k) => { if (!x.tarih) return "Tarih seçilmedi"; const f = k ? ipKisa : uzunTarih; return ipSon(x) !== x.tarih ? `${f(x.tarih)} – ${f(ipSon(x))}` : f(x.tarih); };
+  const ipAralik = (x, k) => { if (!x.tarih) return x.suresiz ? "–" : "Tarih seçilmedi"; const f = k ? ipKisa : uzunTarih; return ipSon(x) !== x.tarih ? `${f(x.tarih)} – ${f(ipSon(x))}` : f(x.tarih); };
   const ipGunSayi = (x) => x.tarih ? ipFark(ipSon(x), x.tarih) + 1 : 0;
   function ipDurum(x) {
     if (!x.tarih || x.yapildi_at) return "";
@@ -8117,6 +8203,7 @@ ${TG_ADRESI}`;
   const progSade = () => baskanGorunum();
   async function programAc() {
     if (!gorevGorur()) return;
+    if (!veriGirisi) { if ($("#ekran-yksaha").hidden) { ykFiltre = "acik"; return ykSahaAc(); } return progYukle(); }
     if (location.hash !== "#program") history.replaceState(history.state, "", "#program");
     goster("program");
     if (!$("#program").innerHTML) $("#program").innerHTML = `<p class="bos">Yükleniyor…</p>`;
@@ -8145,37 +8232,43 @@ ${TG_ADRESI}`;
       </div>` : ""}
     </li>`;
   }
-  function programCiz() {
-    if (progListe) return ipListeCiz();
-    const ac = progVeri.filter((x) => !x.yapildi_at).length;
-    $("#program").innerHTML = `
-      <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
-      <div class="ip-ust"><h2>İş Programı</h2><button type="button" class="ikincil" data-prog-liste>Listeyi göster</button></div>
-      ${progVurgu.size && progVeri.some((x) => progVurgu.has(x.id)) ? `<p class="ip-vurgu-not">🔴 Yeni iş en üstte kırmızı yanıp sönüyor. Üstüne dokununca söner; sonra tarih sırasındaki yerine geçer.</p>` : ""}
-      ${progSade() ? `<p class="ipucu">İş eklemek, tarih değiştirmek ve silmek için: Ana sayfa → ⚙️ Ayarlar ve Veri Girişi → 📅 İş Programı.</p>` : `<form id="prog-form" class="ip-ekle">
+  const progFormHtml = () => `<form id="prog-form" class="ip-ekle">
         <textarea name="baslik" rows="2" maxlength="1000" placeholder="Yapılacak iş" required></textarea>
         <div class="ip-r">
           <label>Başlangıç<input type="date" name="tarih"></label>
           <label>Bitiş<input type="date" name="bitis"></label>
           <button class="ana-dugme" type="submit">Ekle</button>
         </div>
-      </form>`}
+      </form>`;
+  function programCiz() {
+    if (!$("#ekran-yksaha").hidden) return ykSahaCiz();
+    if (progListe) return ipListeCiz();
+    const ac = progVeri.filter((x) => !x.yapildi_at).length;
+    $("#program").innerHTML = `
+      <button class="geri geri-tam" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
+      <div class="ip-ust"><h2>İş Emri</h2><button type="button" class="ikincil" data-prog-liste>Listeyi göster</button></div>
+      ${progVurgu.size && progVeri.some((x) => progVurgu.has(x.id)) ? `<p class="ip-vurgu-not">🔴 Yeni iş en üstte kırmızı yanıp sönüyor. Üstüne dokununca söner; sonra tarih sırasındaki yerine geçer.</p>` : ""}
+      ${progSade() ? `<p class="ipucu">İş eklemek, tarih değiştirmek ve silmek için: Ana sayfa → ⚙️ Ayarlar ve Veri Girişi → 📅 İş Emri.</p>` : progFormHtml()}
       ${progVeri.length ? `<p class="ip-ozet">${ac} açık iş, ${progVeri.length - ac} tamamlanan</p>
         <ul class="ip-l">${ipSirali().map(ipSatir).join("")}</ul>` : `<p class="bos">Henüz iş kalemi yok. Yukarıdan ekleyebilirsiniz.</p>`}`;
   }
   // ---- Liste görünümü: tablo, WhatsApp, PDF
+  // Veri Girişi'nde yalnız oradan girilenler, İş Emri ekranında bütün işler listelenir
+  const ipDizi = () => (veriGirisi ? progVeri.slice() : [...progVeri, ...kayitlar.filter((k) => k.gizli).map((k) => {
+    const bitis = k.son_tarih?.slice(0, 10) || null, acilis = k.baslangic || new Date(k.created_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+    return { id: k.id, baslik: `${k.yer}: ${k.sorun}`, tarih: bitis && (acilis < bitis ? acilis : bitis), bitis, suresiz: !bitis, yapildi_at: k.durum === "tamam" ? k.kapanis_at || k.created_at : null }; })]).sort(ipSira);
   function ipWaMetin() {
     const z = new Date(), b = `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, "0")}-${String(z.getDate()).padStart(2, "0")}`;
     // WhatsApp'ta düzenli görünsün (2026-12-12): her iş tek paragraf (satır sonları birleşir), altında tarih satırı, aralarında boş satır.
     // "1. " ile başlayan satırları WhatsApp liste yapıp girintiyi bozduğu için numara kalın "*1)*" yazılır.
     const tek = (t) => String(t || "").replace(/\s+/g, " ").trim();
-    return `*Sporkent İş Programı*\n_${ipKisa(b)} itibarıyla_\n` + progVeri.slice().sort(ipSira).map((x, i) =>
+    return `*Sporkent İş Emirleri*\n_${ipKisa(b)} itibarıyla_\n` + ipDizi().map((x, i) =>
       `\n*${i + 1})* ${tek(x.baslik)}\n📅 ${ipAralik(x, true)}${ipGunSayi(x) > 1 ? ` · ${ipGunSayi(x)} gün` : ""}${x.yapildi_at ? " · ✅ Tamamlandı" : ""}\n`).join("");
   }
   function ipListeCiz() {
-    const dizi = progVeri.slice().sort(ipSira);
+    const dizi = ipDizi();
     $("#program").innerHTML = `
-      <div class="ip-ust"><h2>İş Programı Listesi</h2><button type="button" class="ikincil" data-prog-geri><span class="geri-ok" aria-hidden="true">←</span> Geri</button></div>
+      <div class="ip-ust"><h2>İş Emri Listesi</h2><button type="button" class="ikincil" data-prog-geri><span class="geri-ok" aria-hidden="true">←</span> Geri</button></div>
       <div class="ip-r ip-paylas">
         <a class="ana-dugme" href="https://wa.me/?text=${encodeURIComponent(ipWaMetin())}" target="_blank" rel="noopener">WhatsApp'ta gönder</a>
         <button type="button" class="ikincil" data-prog-pdf>PDF kaydet</button>
@@ -8206,7 +8299,7 @@ ${TG_ADRESI}`;
   }
   async function ipPdf() {
     const { jsPDF } = await jsPdfAl();
-    const W = 1240, H = 1754, M = 90, FS = 27, LH = 38, PAD = 14, F = "Arial, Helvetica, sans-serif", dizi = progVeri.slice().sort(ipSira);
+    const W = 1240, H = 1754, M = 90, FS = 27, LH = 38, PAD = 14, F = "Arial, Helvetica, sans-serif", dizi = ipDizi();
     const kol = [{ h: "Sıra", w: 80 }, { h: "İş", w: 0 }, { h: "Tarih", w: 380 }, { h: "Gün", w: 80 }, { h: "Durum", w: 150 }];
     kol[1].w = W - 2 * M - kol[0].w - kol[2].w - kol[3].w - kol[4].w;
     const sayfalar = []; let cv, cx, y;
@@ -8215,7 +8308,7 @@ ${TG_ADRESI}`;
       cv = document.createElement("canvas"); cv.width = W; cv.height = H; cx = cv.getContext("2d");
       cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H); cx.textBaseline = "top"; y = M;
       if (ilk) {
-        cx.fillStyle = "#1d2733"; cx.font = `bold 46px ${F}`; cx.fillText("Sporkent İş Programı", M, y); y += 64;
+        cx.fillStyle = "#1d2733"; cx.font = `bold 46px ${F}`; cx.fillText("Sporkent İş Emirleri", M, y); y += 64;
         const z = new Date(); cx.font = `24px ${F}`; cx.fillStyle = "#6b7785"; cx.fillText("Hazırlanma tarihi: " + z.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" }), M, y); y += 46;
       }
       baslik(); sayfalar.push(cv);
@@ -8237,17 +8330,17 @@ ${TG_ADRESI}`;
     return doc.output("blob");
   }
 
-  $("#program").addEventListener("click", async (e) => {
+  const progTikla = async (e) => {
     const t = e.target;
     const vi = t.closest(".ip-vurgu"); if (vi) { progVurgu.delete(Number(vi.dataset.progIs)); vi.classList.remove("ip-vurgu"); if (!$("#program .ip-vurgu")) $("#program .ip-vurgu-not")?.remove(); }
     if (t.closest("[data-prog-liste]")) { progListe = true; programCiz(); return window.scrollTo(0, 0); }
-    if (t.closest("[data-prog-geri]")) { progListe = false; return programCiz(); }
+    if (t.closest("[data-prog-geri]")) { progListe = false; return veriGirisi ? programCiz() : ykSahaAc(); }
     const pdf = t.closest("[data-prog-pdf]");
     if (pdf) {
-      if (!progVeri.length) return mesaj("Önce iş kalemi ekleyin.");
+      if (!ipDizi().length) return mesaj("Önce iş kalemi ekleyin.");
       pdf.disabled = true; pdf.textContent = "Hazırlanıyor…";
       try {
-        const blob = await ipPdf(), ad = `Sporkent Is Programi ${bugun()}.pdf`, dosya = new File([blob], ad, { type: "application/pdf" });
+        const blob = await ipPdf(), ad = `Sporkent Is Emirleri ${bugun()}.pdf`, dosya = new File([blob], ad, { type: "application/pdf" });
         if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [dosya] })) {
           try { await navigator.share({ files: [dosya] }); } catch (err) { if (err?.name !== "AbortError") throw err; }
         } else {
@@ -8264,13 +8357,13 @@ ${TG_ADRESI}`;
     const sil = t.closest("[data-prog-sil]");
     if (sil) {
       const x = progVeri.find((y) => y.id === Number(sil.dataset.progSil));
-      if (!confirm(`“${x?.baslik || "Bu iş"}” iş programından silinsin mi?`)) return;
+      if (!confirm(`“${x?.baslik || "Bu iş"}” silinsin mi?`)) return;
       sil.disabled = true;
       try { await api("program_sil", { id: x.id }); mesaj("Silindi."); await programAc(); }
       catch (err) { mesaj(err.message); sil.disabled = false; }
     }
-  });
-  $("#program").addEventListener("change", async (e) => {
+  };
+  const progDegis = async (e) => {
     const i = e.target;
     // Yeni iş formu: başlangıç seçilince bitiş en az o gün olur
     if (i.form?.id === "prog-form" && i.name === "tarih") { const s = i.form.bitis; if (!s.value || s.value < i.value) s.value = i.value; s.min = i.value; return; }
@@ -8294,8 +8387,8 @@ ${TG_ADRESI}`;
     b.disabled = true;
     try { await api("program_tarih", { id: x.id, tarih: bas || null, bitis: bit || null }); x.tarih = bas || null; x.bitis = bit || null; programCiz(); }
     catch (err) { mesaj(err.message); b.disabled = false; }
-  });
-  $("#program").addEventListener("submit", async (e) => {
+  };
+  const progEkle = async (e) => {
     if (e.target.id !== "prog-form") return;
     e.preventDefault();
     const f = e.target, d = f.querySelector("button[type=submit]");
@@ -8304,11 +8397,12 @@ ${TG_ADRESI}`;
     d.disabled = true; d.textContent = "…";
     try {
       await api("program_ekle", { baslik: f.baslik.value, tarih: bas || null, bitis: bit || null, tekrar: "yok" });
-      mesaj("İş programına eklendi. Yönetim, müdür ve şefe bildirildi.");
+      mesaj("İş eklendi. Yönetim, müdür ve şefe bildirildi.");
       await programAc();
       $("#prog-form [name=baslik]")?.focus();
     } catch (err) { mesaj(err.message); d.disabled = false; d.textContent = "Ekle"; }
-  });
+  };
+  $("#program").addEventListener("click", progTikla); $("#program").addEventListener("change", progDegis); $("#program").addEventListener("submit", progEkle);
   // ---------- Saha Takip Raporu (aylık, yalnızca YK Başkanı) ----------
   // Her ayın son günü akşam 20.00'de sunucu hazırlar ve YK Başkanına bildirir; istenirse şimdi de hazırlanır.
   const ayAdi = (ay) => `${AYLAR[Number(ay.slice(5, 7)) - 1]} ${ay.slice(0, 4)}`;
@@ -8405,11 +8499,6 @@ ${TG_ADRESI}`;
   $("#taziye-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#taziye"); taziyeAc(); });
   $("#faaliyet-ac").addEventListener("click", () => { history.pushState({ yk: 1 }, "", "#faaliyet"); faaliyetAc(); });
 
-  $("#program-ac").addEventListener("click", () => {
-    progListe = false; progAcik = {};
-    history.pushState({ yk: 1 }, "", "#program");
-    programAc();
-  });
 
   // Çıkış düğmesi yok (kazara basılıyordu). Gerekirse üst yeşil banda 3 saniye basılı tutunca sorulur.
   // Telefonda resme basılı tutmak tarayıcının kendi menüsünü açıp dokunuşu iptal ediyordu;
@@ -8457,24 +8546,19 @@ ${TG_ADRESI}`;
   // Kaydın türü seçilmez, girildiği yere göre belirlenir:
   // Saha Takip "+ Yeni kayıt" → genel yapılacak iş; Yönetim Kurulu › YK Saha Takip "Yeni iş emri ver" → Yönetim İş Emri
   let yeniTur = "genel";
-  // YK iş emri: süre baştan seçilir (varsayılan 2 gün)
-  const EMIR_VARSAYILAN_GUN = 2;
-  let emirGun = EMIR_VARSAYILAN_GUN;
-  function emirSureCiz() {
-    $("#emir-sure-sec").innerHTML = [1, 2, 3, 5, 7, 10, 15, 30]
-      .map((g) => `<button type="button" data-gun="${g}" class="${g === emirGun ? "secili" : ""}">${g} gün</button>`).join("");
-  }
-  $("#emir-sure-sec").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-gun]"); if (!b) return;
-    emirGun = Number(b.dataset.gun); emirSureCiz();
+  // İş emri: başlangıç ve bitiş tarihi seçilir (2026-12-30, YK Başkanı isteği); hazır gelen: bugün – 2 gün sonra
+  const gunEkle = (t, n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
+  yeniForm.addEventListener("change", (e) => {
+    const { baslangic: b, bitis: s } = yeniForm; if (e.target !== b && e.target !== s) return;
+    if (b.value && s.value && s.value < b.value) { if (e.target === b) s.value = b.value; else b.value = s.value; }
   });
   function yeniFormAc(tur) {
     yeniTur = tur === "yonetim" && yonetimIsiGirebilir() ? "yonetim" : "genel";
     yeniForm.reset(); yeniFoto.sifirla();
-    $("#yeni-baslik").textContent = yeniTur === "yonetim" ? "Yeni YK iş emri" : "Yeni kayıt";
+    $("#yeni-baslik").textContent = yeniTur === "yonetim" ? "Yeni iş emri" : "Yeni kayıt";
     $("#yeni-tur-not").hidden = yeniTur !== "yonetim";
-    $("#emir-sure").hidden = yeniTur !== "yonetim" || sureGormez();
-    emirGun = EMIR_VARSAYILAN_GUN; emirSureCiz();
+    $("#emir-sure").hidden = yeniTur !== "yonetim";
+    yeniForm.baslangic.value = yeniForm.baslangic.min = yeniForm.bitis.min = bugun(); yeniForm.bitis.value = gunEkle(bugun(), 2);
     goster("yeni");
   }
   $("#yeni-ac").addEventListener("click", () => { if (yeniGirebilir()) yeniFormAc("genel"); });
@@ -8491,7 +8575,7 @@ ${TG_ADRESI}`;
       const r = await api("yeni", {
         bildiren: oturum.ad, yer: f.get("yer"), sorun: f.get("sorun"), foto,
         gizli: yonetimIsiGirebilir() && yeniTur === "yonetim",
-        sure: yonetimIsiGirebilir() && yeniTur === "yonetim" && !sureGormez() ? emirGun : undefined,
+        ...(yonetimIsiGirebilir() && yeniTur === "yonetim" ? { baslangic: f.get("baslangic") || null, bitis: f.get("bitis") || null } : {}),
       });
       if (r.kayit.onay_durumu === "bekliyor" && r.temsilci_ad) {
         const t = parsel?.temsilci;
@@ -8500,7 +8584,7 @@ ${TG_ADRESI}`;
       }
       if (!(r.kayit.onay_durumu === "bekliyor" && r.temsilci_ad)) mesaj(r.kayit.onay_durumu === "bekliyor" && r.temsilci_ad ? `Kayıt ${r.kayit.no} parsel temsilcinize (${r.temsilci_ad}) iletildi. Onaylarsa genel Saha Takip'e düşecek.`
         : r.kayit.onay_durumu === "bekliyor" ? `Kayıt ${r.kayit.no} yönetime iletildi. Onaylanınca iş listesine düşecek.`
-        : r.kayit.gizli ? `Yönetim İş Emri ${r.kayit.no} açıldı. YK Saha Takip'te görünür; müdür ve şefe bildirildi.` : `Kayıt ${r.kayit.no} açıldı. Müdüre bildirildi.`);
+        : r.kayit.gizli ? `İş emri ${r.kayit.no} açıldı. İş Emri'nde görünür; müdür ve şefe bildirildi.` : `Kayıt ${r.kayit.no} açıldı. Müdüre bildirildi.`);
       if (r.kayit.gizli) { ykFiltre = "acik"; ykSahaAc(); } else goster("liste");
       await yenile();
     } catch (err) {
@@ -8536,7 +8620,7 @@ ${TG_ADRESI}`;
     if (["baskan", "yonetim", "animator"].includes(rol)) y.push(["duyuru", "📢", "Duyurular", rol !== "animator" ? "Bütün ortaklar görür" : "YK Başkanının onayına gider"]);
     if (["baskan", "restoran"].includes(rol)) y.push(["restoran", "🍽️", "Restoran Duyuruları", "Bütün ortaklar görür"], ["menu", "📋", "Restoran Menüsü", "Bütün ortaklar görür"]);
     if (tur === "gorsel" && yeniGirebilir()) y.push(["saha", "🛠️", "Saha Takip", "Yeni kayıt açılır, resim eklenir"]);
-    if (tur === "gorsel" && yonetimIsiGirebilir()) y.push(["yksaha", "🔒", "YK Saha Takip", "Yeni YK iş emri açılır, resim eklenir"]);
+    if (tur === "gorsel" && yonetimIsiGirebilir()) y.push(["yksaha", "🛠️", "İş Emri", "Yeni iş emri açılır, resim eklenir"]);
     return y;
   }
   async function paylasilanAc() {

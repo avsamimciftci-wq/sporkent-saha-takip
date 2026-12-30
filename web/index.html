@@ -109,7 +109,7 @@
       <button type="button" data-ac="toplanti" class="ana-kutu ak-toplanti" hidden><span>🎥</span>TG Toplantıları<small></small></button>
       <button type="button" data-ac="muavin" class="ana-kutu ak-muavin" hidden><span>📒</span>Hesap Özeti<small></small></button>
       <!-- Muhasebe (2026-12-09): YK panelindeki muhasebe tuşları ana ekranda -->
-      <button type="button" data-ac="myksaha" data-tik="#yksaha-ac" class="ana-kutu ak-m-yksaha" hidden><span>🛠️</span>YK Saha Takip<small></small></button>
+      <button type="button" data-ac="myksaha" data-tik="#yksaha-ac" class="ana-kutu ak-m-yksaha" hidden><span>🛠️</span>İş Emri<small></small></button>
       <button type="button" data-ac="msporkent" data-tik="#m-sporkent-ac" class="ana-kutu ak-m-sporkent" hidden><span>🏢</span>Sporkent 87 Ödeme Tablosu</button>
       <button type="button" data-ac="mrestoran" data-tik="#m-restoran-ac" class="ana-kutu ak-m-restoran" hidden><span>🍽️</span>Restoran Ödeme Tablosu</button>
       <button type="button" data-ac="mmasraf" data-tik="#m-masraf-ac" class="ana-kutu ak-m-masraf" hidden><span>📋</span>Aylık Masraflar Listesi</button>
@@ -272,11 +272,10 @@
   <!-- Yönetim işleri: iş programı ve müdür/şef görev takibi -->
   <main id="ekran-yonetimisleri" class="ekran" hidden>
     <div class="yonetim-kutular">
-      <button id="yksaha-ac" class="yonetim-kutu kutu-yksaha"><span>🛠️</span>YK Saha Takip<small id="yksaha-sayi"></small></button>
+      <button id="yksaha-ac" class="yonetim-kutu kutu-yksaha"><span>🛠️</span>İş Emri<small id="yksaha-sayi"></small></button>
       <button id="gorevler-ac" class="yonetim-kutu kutu-gorev"><span>🚶</span>Devriye</button>
       <button id="kontrol-ac" class="yonetim-kutu kutu-kontrol"><span>✅</span>Günlük Kontrol</button>
       <button id="haftalik-ac" class="yonetim-kutu kutu-haftalik"><span>🗓️</span>Haftalık Kontrol</button>
-      <button id="program-ac" class="yonetim-kutu kutu-program"><span class="isci-ikon" aria-hidden="true">👷<b>⛏️</b></span>İş Programı</button>
       <button id="gunsonu-ac" class="yonetim-kutu kutu-gunsonu" hidden>Gün Sonu Raporu<small></small></button>
       <button id="m-sporkent-ac" class="yonetim-kutu kutu-m-sporkent" hidden><span>🏢</span>Sporkent 87 Ödeme Tablosu</button>
       <button id="m-restoran-ac" class="yonetim-kutu kutu-m-restoran" hidden><span>🍽️</span>Restoran Ödeme Tablosu</button>
@@ -291,14 +290,15 @@
     </div>
   </main>
 
-  <!-- YK Saha Takip: YK Başkanı ve yönetim kurulunun verdiği iş emirleri -->
+  <!-- İş Emri (2026-12-30): iş emirleri + iş programı tek listede, ayrımsız. Muhasebe iş programını görmez -->
   <main id="ekran-yksaha" class="ekran" hidden>
     <button class="geri geri-tam" type="button" data-geri-yk><span class="geri-ok" aria-hidden="true">←</span> Geri</button>
-    <p class="modul-alt">YK Başkanı, yönetim kurulu, müdür ve şefin verdiği iş emirleri. Yalnızca bunlar ve muhasebe görür.</p>
+    <p id="yk-aciklama" class="modul-alt">YK Başkanı, yönetim kurulu, müdür ve şefin verdiği iş emirleri. Yalnızca bunlar ve muhasebe görür.</p>
     <div id="yk-ozet" class="ozet"></div>
     <button id="yk-gecikme" class="gecikme-uyari" hidden></button>
-    <button id="yk-yeni" class="ana-dugme" type="button" style="margin-bottom:12px" hidden>➕ Yeni iş emri ver</button>
+    <button id="yk-yeni" class="ana-dugme" type="button" style="margin-bottom:12px" hidden>➕ Yeni iş emri</button>
     <div id="yk-liste" class="liste"></div>
+    <button id="yk-plan-liste" class="ikincil" type="button" hidden>📤 İş listesi (WhatsApp / PDF)</button>
   </main>
 
   <!-- Yönetim iş programı (takvim) -->
@@ -529,7 +529,7 @@
     <form id="yeni-form" class="kart">
       <h1 id="yeni-baslik">Yeni kayıt</h1>
       <p id="yeni-temsilci-not" class="parsel-not" hidden>Parsel temsilcisi tarafından onaylanması halinde, bu kaydınız Saha Takip'e düşecektir. Sorun yaşamanız halinde lütfen parsel temsilciniz ile iletişime geçiniz.</p>
-      <p id="yeni-tur-not" class="yeni-tur-not" hidden>🔒 YK iş emri: yalnızca YK Başkanı, yönetim kurulu, muhasebe, müdür ve şef görür.</p>
+      <p id="yeni-tur-not" class="yeni-tur-not" hidden>🔒 İş emri: yalnızca YK Başkanı, yönetim kurulu, muhasebe, müdür ve şef görür.</p>
 
       <div class="foto-alan">
         <img id="yeni-foto-onizleme" alt="" hidden>
@@ -555,9 +555,12 @@
       </label>
 
       <div id="emir-sure" class="emir-sure" hidden>
-        <b>Bu iş kaç gün içinde yapılsın?</b>
-        <div class="sure-sec" id="emir-sure-sec"></div>
-        <small class="ipucu">Seçmezseniz 2 gün verilir. Süre dolunca iş listede yanıp söner.</small>
+        <b>📅 Bu iş ne zaman yapılsın?</b>
+        <div class="emir-tarih">
+          <label>Başlangıç<input type="date" name="baslangic"></label>
+          <label>Bitiş<input type="date" name="bitis"></label>
+        </div>
+        <small class="ipucu">Bitiş tarihi geçince iş listede yanıp söner.</small>
       </div>
 
       <div class="dugmeler">

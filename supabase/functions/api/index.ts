@@ -96,8 +96,8 @@ async function masrafDurumu(bolum = "muhasebe") {
   const gun = ilkIsGunu(bugun.slice(0, 7));
   return { ay: bugun.slice(0, 7), liste_ayi: oncekiAyAdi(bugun), paylasildi_at: data?.[0]?.created_at ?? null, bugun, gun, bugun_gunu: bugun === gun };
 }
-// Bu roller YK iş emrinin süresini görmez ve seçmez; süreyi YK Başkanı ve yönetim kurulu belirler
-const SURE_GORMEYEN: Rol[] = ["mudur", "sef", "muhasebe"];
+// İş emrinin süresini yalnız muhasebe görmez; müdür ve şef de görür (2026-12-30, YK Başkanı isteği)
+const SURE_GORMEYEN: Rol[] = ["muhasebe"];
 const kimeBildir = (k: { gizli?: boolean }): Hedef => (k.gizli ? YONETIM_ISI_GOREN : "hepsi");
 
 // ---------- Parsel temsilcileri ----------
@@ -1813,7 +1813,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         // Temsilci-ortak yazışmasını yalnızca ikisi ve YK Başkanı görür
         if (!x.temsilcisiyim && !x.benim && rol !== "baskan") delete x.temsilci_cevaplari;
         if (k.gizli) x.veren_rol = verenRol.get(c) ?? null;
-        if (k.gizli && SURE_GORMEYEN.includes(rol)) x.son_tarih = null;
+        if (k.gizli && SURE_GORMEYEN.includes(rol)) { x.son_tarih = null; x.baslangic = null; }
         return x;
       });
       let bekleyen: number | undefined;
@@ -1900,6 +1900,17 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (["mudur", "sef"].includes(rol) && !g.gizli) throw new Hata(`${({ mudur: "Müdür", sef: "Şef", muhasebe: "Muhasebe" } as Record<string, string>)[rol]} Saha Takip'e kayıt giremez; Yönetim Kurulu bölümünden iş emri verebilir.`, 403);
       // Ortağın kaydı önce parsel temsilcisinin onayına düşer
       const temsilci = rol === "uye" && (u as any).ortak_no ? await temsilciBul((u as any).ortak_no) : null;
+      // İş emrinde başlangıç ve bitiş tarihi (2026-12-30, YK Başkanı isteği): emri veren herkes seçer; boşsa varsayılan süre
+      const emirMi = !!g.gizli && YONETIM_ISI_GIREN.includes(rol);
+      const tarihAl = (x: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(x ?? "")) && !Number.isNaN(Date.parse(String(x))) ? String(x) : null;
+      let bas = emirMi ? tarihAl(g.baslangic) : null, bit = emirMi ? tarihAl(g.bitis) : null;
+      if (bas && !bit) bit = bas;
+      if (bit && !bas) bas = bit < sonGun(new Date(), 0) ? bit : sonGun(new Date(), 0);
+      if (bas && bit) {
+        if (bit < bas) throw new Hata("Bitiş tarihi başlangıçtan önce olamaz.");
+        if (bit < sonGun(new Date(), 0)) throw new Hata("Bitiş tarihi bugünden önce olamaz.");
+        if (bit > sonGun(new Date(), 730)) throw new Hata("Bitiş tarihi çok ileride. Tarihi kontrol edin.");
+      }
       const kayit = {
         temsilci_id: temsilci?.id ?? null,
         bildiren: u.ad,
@@ -1909,7 +1920,8 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
         foto_once: temiz(g.foto, 200) || null,
         gizli: !!g.gizli && YONETIM_ISI_GIREN.includes(rol),
         // YK iş emrinde süre emri veren tarafından seçilir (1-60 gün); diğer kayıtlarda varsayılan süre
-        son_tarih: sonGun(new Date(), !!g.gizli && YONETIM_ISI_GIREN.includes(rol) && !SURE_GORMEYEN.includes(rol) && Number.isInteger(Number(g.sure)) && Number(g.sure) >= 1 && Number(g.sure) <= 60
+        ...(bas ? { baslangic: bas } : {}),
+        son_tarih: bit ?? sonGun(new Date(), !!g.gizli && YONETIM_ISI_GIREN.includes(rol) && !SURE_GORMEYEN.includes(rol) && Number.isInteger(Number(g.sure)) && Number(g.sure) >= 1 && Number(g.sure) <= 60
           ? Number(g.sure) : await varsayilanSure()),
         onay_durumu: temsilci || !onaysizGirer(u) ? "bekliyor" : "onayli",
       };
@@ -1966,7 +1978,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       if (k.durum === "tamam") throw new Hata("Bu iş zaten yapıldı.");
       // YK iş emrinin süresini yalnızca emri veren değiştirir (YK Başkanı ve diğer YK üyeleri değiştiremez)
       const verenRolu = k.gizli && k.cihaz ? (await db.from("uyeler").select("rol").eq("cihaz", k.cihaz).maybeSingle()).data?.rol : null;
-      if (k.gizli && k.cihaz !== u.cihaz && kisiAnahtar(k.bildiren) !== kisiAnahtar(u.ad) && !SURE_GORMEYEN.includes(verenRolu)) {
+      if (k.gizli && k.cihaz !== u.cihaz && kisiAnahtar(k.bildiren) !== kisiAnahtar(u.ad) && !["mudur", "sef", "muhasebe"].includes(verenRolu)) {
         throw new Hata(`Bu YK iş emrinin süresini yalnızca emri veren (${k.bildiren}) değiştirebilir.`, 403);
       }
       const son_tarih = sonGun(k.created_at, gun);
@@ -1981,10 +1993,10 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const tarih = String(g.tarih ?? "");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih)) throw new Hata("Tarih seçin.");
       if (tarih < sonGun(new Date(), 0)) throw new Hata("Yapılma tarihi bugünden önce olamaz.");
-      const { data: k } = await db.from("kayitlar").select("id, durum").eq("id", g.id).maybeSingle();
+      const { data: k } = await db.from("kayitlar").select("id, durum, baslangic").eq("id", g.id).maybeSingle();
       if (!k) throw new Hata("Kayıt bulunamadı.");
       if (k.durum === "tamam") throw new Hata("Bu iş zaten yapıldı.");
-      const { error } = await db.from("kayitlar").update({ son_tarih: tarih }).eq("id", k.id);
+      const { error } = await db.from("kayitlar").update({ son_tarih: tarih, ...(k.baslangic && k.baslangic > tarih ? { baslangic: tarih } : {}) }).eq("id", k.id);
       if (error) throw error;
       return { son_tarih: tarih };
     }
@@ -3720,7 +3732,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       const ne: Record<string, string> = { yok: "", gunluk: " (her gün)", haftalik: " (her hafta)", aylik: " (her ay)", hafta: " (bu hafta, pazar hariç her gün)" };
       const tr = (x: string) => x.split("-").reverse().join(".");
       const zaman = !tarih ? "Tarih seçilmedi" : bitis && bitis !== tarih ? `${tr(tarih)} – ${tr(bitis)}` : tr(tarih);
-      await duyur(PROGRAM_GIREN, "📅 İş programına eklendi", `${zaman}${saat ? " " + saat : ""}${ne[tekrar]}: ${baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", vurgu: [yeni.id] });
+      await duyur(PROGRAM_GIREN, "🛠️ Yeni iş emri", `${zaman}${saat ? " " + saat : ""}${ne[tekrar]}: ${baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", vurgu: [yeni.id] });
       return { tamam: true };
     }
 
@@ -3739,7 +3751,7 @@ async function islem(eylem: string, u: { cihaz: string; ad: string; rol: Rol; du
       }
       if (x.yapildi_at) throw new Hata("Bu iş zaten yapıldı olarak işaretlenmiş.");
       await db.from("is_programi").update({ yapildi_at: new Date().toISOString(), yapildi_gun: sonGun(new Date(), 0), yapan: u.ad, yapan_cihaz: u.cihaz }).eq("id", x.id);
-      await duyur(PROGRAM_GIREN, "✅ İş programında yapıldı", `${x.baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", vurgu: [x.id] });
+      await duyur(PROGRAM_GIREN, "✅ İş emri yapıldı", `${x.baslik} · ${u.ad}`.slice(0, 180), { sayfa: "program", vurgu: [x.id] });
       return { tamam: true };
     }
 
@@ -4689,10 +4701,10 @@ async function programHatirlat() {
   const geciken = (data ?? []).filter((x: any) => (x.bitis || x.tarih) < bugun);
   const gun = (t: string) => Math.round((Date.parse(bugun) - Date.parse(t)) / 864e5);
   const sonuc: Record<string, unknown> = { bugun: bugunku.length, geciken: geciken.length };
-  if (bugunku.length) sonuc.b = await bildir(PROGRAM_GIREN, bugunku.length === 1 ? "📅 İş Programı: bugün yapılacak iş" : `📅 İş Programı: bugün yapılacak ${bugunku.length} iş`,
+  if (bugunku.length) sonuc.b = await bildir(PROGRAM_GIREN, bugunku.length === 1 ? "🛠️ İş Emri: bugün yapılacak iş" : `🛠️ İş Emri: bugün yapılacak ${bugunku.length} iş`,
     ozet(bugunku, (x) => x.bitis && x.bitis !== bugun ? ` (bitiş ${x.bitis.split("-").reverse().join(".")})` : ""), { sayfa: "program", vurgu: bugunku.map((x: any) => x.id) });
-  if (geciken.length) sonuc.g = await bildir(PROGRAM_GIREN, geciken.length === 1 ? "⚠ İş Programı: zamanında yapılmayan iş" : `⚠ İş Programı: zamanında yapılmayan ${geciken.length} iş`,
-    ozet(geciken, (x) => ` (${gun(x.bitis || x.tarih)} gün gecikti)`) + "\nYapılınca İş Programı'nda “Yapıldı” işaretleyin.", { sayfa: "program", vurgu: geciken.map((x: any) => x.id) });
+  if (geciken.length) sonuc.g = await bildir(PROGRAM_GIREN, geciken.length === 1 ? "⚠ İş Emri: zamanında yapılmayan iş" : `⚠ İş Emri: zamanında yapılmayan ${geciken.length} iş`,
+    ozet(geciken, (x) => ` (${gun(x.bitis || x.tarih)} gün gecikti)`) + "\nYapılınca İş Emri'nde “Yapıldı” işaretleyin.", { sayfa: "program", vurgu: geciken.map((x: any) => x.id) });
   return sonuc;
 }
 async function gunlukGecikme() {
