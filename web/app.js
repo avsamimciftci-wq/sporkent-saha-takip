@@ -5634,7 +5634,7 @@ ${TG_ADRESI}`;
     goster("tg");
     $("#tg-ekran").innerHTML = `
       <div class="ana-kutular tg-kutular">
-        <button type="button" class="ana-kutu ak-tguyeleri" data-tg-ac="tguyeleri"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span>TG Üyeleri</button>
+        <button type="button" class="ana-kutu ak-tguyeleri" data-tg-ac="tguyeleri"><span class="tg-resim" aria-hidden="true"></span>TG Üyeleri</button>
         <button type="button" class="ana-kutu ak-masraf" data-tg-ac="masraf"><span>📋</span>Aylık Masraflar Listesi</button>
         <button type="button" class="ana-kutu ak-belgeler" data-tg-ac="genelkurul"><span>📜</span>Genel Kurul Kararları</button>
         <button type="button" class="ana-kutu ak-butce" data-tg-ac="butce"><span>💰</span>Bütçe</button>
@@ -5704,7 +5704,7 @@ ${TG_ADRESI}`;
       <div class="wa-ust">
         <button type="button" class="wa-geri" data-genel-geri aria-label="Geri"><span class="geri-ok" aria-hidden="true">←</span></button>
         <button type="button" class="wa-grup-tus" data-sohbet-bilgi aria-label="TG üyeleri: ara ya da WhatsApp'tan yaz">
-          <span class="wa-avatar tg-filigran"><span class="kalabalik tg-kalabalik" aria-hidden="true"><i>👩‍💼</i><i>👨‍💼</i><i>🧑‍💼</i><i>👩‍💼</i><i>👨‍💼</i></span></span>
+          <span class="wa-avatar tg-filigran"><span class="tg-resim" aria-hidden="true"></span></span>
           <span class="wa-baslik"><b>TG Sohbeti</b><small id="sohbet-kisiler">Üyeler için dokunun</small></span>
         </button>
       </div>
