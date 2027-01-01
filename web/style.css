@@ -3005,22 +3005,18 @@ body.klavye-acik .wa-yaz { bottom: var(--klavye, 0px); }
 #yk-liste .satir.ip-vurgu { border: 2px solid #d32f2f; animation: ip-vurgu 1s ease-in-out infinite; }
 .emir-tarih { display: flex; gap: 8px; margin-bottom: 6px; } .emir-tarih label { flex: 1; min-width: 0; margin: 0; } .emir-tarih input { width: 100%; min-width: 0; }
 
-/* TG ve YK tuşlarında üyelerin çizgi film resmi (2027-01-01, YK Başkanı isteği): TG 15 kişi, YK 3 kişi.
-   Ana ekranda resim, yazıdan artan yeri doldurur; yüzler seçilsin diye bu iki satır öbürlerinden yüksektir. */
+/* TG tuşlarında üyelerin çizgi film resmi (2027-01-01, YK Başkanı isteği): 15 kişi.
+   Ana ekranda resim, yazıdan artan yeri doldurur; yüzler seçilsin diye bu satır öbürlerinden yüksektir. */
 .tg-resim { display: block; aspect-ratio: 3; background: url(tg-uyeler.webp) center / contain no-repeat; }
 .ana-kutu .tg-resim { height: 58px; max-width: 100%; }
-#ekran-ana .ana-kutular:has(> .tg-cift:not([hidden])) { grid-template-rows: minmax(0, 1.25fr) minmax(0, 1.75fr); }
+#ekran-ana .ana-kutular:has(> .tg-cift:not([hidden])) { grid-template-rows: minmax(0, 1fr) minmax(0, 1.75fr); }
 #ekran-ana .ana-kutu.tg-cift > .tg-resim, #ekran-ana .ana-kutu.tg-cift > .sohbet-simge { flex: 1 1 0; min-height: 0; width: 100%; height: auto; aspect-ratio: auto; }
 #ekran-ana .ana-kutu.tg-cift > .sohbet-simge > .tg-resim { width: 100%; height: 100%; aspect-ratio: auto; }
 #ekran-ana .ana-kutu.tg-cift > .sohbet-simge { position: static; }
 #ekran-ana .ana-kutu.tg-cift > .sohbet-simge em { top: auto; right: 9px; bottom: 7px; font-size: 20px; line-height: 1.3; } /* balon yüzleri örtmez, yazının yanında */
 #ekran-ana .ana-kutu.ak-tg.sabit-tam > .tg-resim { flex: none; height: calc(clamp(44px, 7.4dvh, 84px) * var(--olcek, 1)); }
 .wa-avatar.tg-filigran .tg-resim { width: 80px; height: 46px; aspect-ratio: auto; background-size: cover; }
-.ana-kutu.ak-yk::before, #ekran-ana .ana-kutu.ak-yk::before, #ekran-ana .ana-kutu.ak-yk.tam::before { opacity: 1; background-size: auto 100%; background-position: center 0; inset: 3px 0 auto; height: calc(100% - 1.5em - 6px);
-  -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 #ekran-ana .ana-kutu.ak-sohbet.tg-cift > .wa-rozet { top: auto; right: auto; left: 7px; bottom: 6px; min-width: 26px; height: 26px; font-size: 15px; padding: 0 6px; }
-#ekran-ana .ana-kutu.ak-yk .yanma-neden { max-width: 31%; }
 @media (max-width: 380px), (max-height: 680px) {
-  #ekran-ana .ana-kutu.ak-yk .yanma-neden { max-width: 35%; top: 4px; left: 6px; font-size: 12px; line-height: 1.2; padding: 3px 6px; }
   #ekran-ana .ana-kutu.ak-sohbet.tg-cift > .wa-rozet { min-width: 21px; height: 21px; font-size: 13px; left: 6px; bottom: 4px; padding: 0 4px; }
 }
